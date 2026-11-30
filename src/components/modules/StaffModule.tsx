@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetStaffQuery,
   useCreateStaffMutation,
+  useUpdateStaffMutation,
+  useDeleteStaffMutation,
 } from "@/redux/api/baseApi";
 import {
   Users,
@@ -12,13 +14,41 @@ import {
   Briefcase,
   BadgePercent,
   Coins,
+  Sparkles,
+  RefreshCw,
+  HeartPulse,
+  GraduationCap,
+  Calendar,
+  Phone,
+  CheckCircle2,
+  AlertCircle,
+  Edit2,
+  Trash2,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ShadcnSelect } from "@/components/ui/form-field";
+
+const ROLE_OPTIONS = [
+  { value: "TEACHER", label: "Teaching Faculty / Lecturer" },
+  { value: "SCHOOL_ADMIN", label: "School Administrator / Principal" },
+  { value: "ACCOUNTANT", label: "Accountant / Bursar" },
+  { value: "LIBRARIAN", label: "Head Librarian" },
+];
+
+const BLOOD_GROUP_OPTIONS = [
+  { value: "A_POSITIVE", label: "A+ (A Positive)" },
+  { value: "A_NEGATIVE", label: "A- (A Negative)" },
+  { value: "B_POSITIVE", label: "B+ (B Positive)" },
+  { value: "B_NEGATIVE", label: "B- (B Negative)" },
+  { value: "O_POSITIVE", label: "O+ (O Positive)" },
+  { value: "O_NEGATIVE", label: "O- (O Negative)" },
+  { value: "AB_POSITIVE", label: "AB+ (AB Positive)" },
+  { value: "AB_NEGATIVE", label: "AB- (AB Negative)" },
+];
 import {
   Table,
   TableBody,
@@ -40,21 +70,53 @@ export default function StaffModule() {
   });
 
   const [createStaff, { isLoading: isCreating }] = useCreateStaffMutation();
+  const [updateStaff, { isLoading: isUpdating }] = useUpdateStaffMutation();
+  const [deleteStaff, { isLoading: isDeleting }] = useDeleteStaffMutation();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [employeeId, setEmployeeId] = useState("");
   const [designation, setDesignation] = useState("");
+  const [qualification, setQualification] = useState("M.Sc in Physics / B.Ed");
+  const [bloodGroup, setBloodGroup] = useState("A_POSITIVE");
+  const [emergencyContact, setEmergencyContact] = useState("");
   const [salary, setSalary] = useState("65000");
   const [role, setRole] = useState("TEACHER");
   const [feedback, setFeedback] = useState("");
 
+  // Edit Staff State
+  const [editingStaff, setEditingStaff] = useState<any | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editRole, setEditRole] = useState("TEACHER");
+  const [editDesignation, setEditDesignation] = useState("");
+  const [editQualification, setEditQualification] = useState("");
+  const [editBloodGroup, setEditBloodGroup] = useState("A_POSITIVE");
+  const [editSalary, setEditSalary] = useState("65000");
+  const [editEmployeeId, setEditEmployeeId] = useState("");
+  const [editFeedback, setEditFeedback] = useState("");
+
+  // Delete Staff State
+  const [deletingStaff, setDeletingStaff] = useState<any | null>(null);
+  const [deleteFeedback, setDeleteFeedback] = useState("");
+
   const staffList = staffResponse?.data || [];
+
+  // Auto-generate next suggested Employee ID
+  const nextEmployeeId = `EMP-${String(101 + staffList.length).padStart(3, "0")}`;
+
+  // Automatically pre-populate Employee ID on open
+  useEffect(() => {
+    if (showAddModal && !employeeId) {
+      setEmployeeId(nextEmployeeId);
+    }
+  }, [showAddModal, nextEmployeeId, employeeId]);
 
   const handleAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !email || !employeeId || !designation) return;
+    if (!name || !email || !designation) return;
 
     try {
       await createStaff({
@@ -62,8 +124,11 @@ export default function StaffModule() {
         email,
         phone,
         role,
-        employeeId,
+        employeeId: employeeId || nextEmployeeId,
         designation,
+        qualification,
+        bloodGroup,
+        emergencyContact,
         baseSalary: Number(salary),
         tenantId: activeTenantId || "ideal-school",
       }).unwrap();
@@ -74,12 +139,74 @@ export default function StaffModule() {
       setPhone("");
       setEmployeeId("");
       setDesignation("");
+      setEmergencyContact("");
       setTimeout(() => {
         setShowAddModal(false);
         setFeedback("");
       }, 1500);
     } catch (err: any) {
       setFeedback(err?.data?.message || "Failed to add faculty member");
+    }
+  };
+
+  const handleOpenEdit = (staff: any) => {
+    setEditingStaff(staff);
+    setEditName(staff.user?.name || "");
+    setEditEmail(staff.user?.email || "");
+    setEditPhone(staff.user?.phone || "");
+    setEditRole(staff.user?.role || "TEACHER");
+    setEditDesignation(staff.designation || "");
+    setEditQualification(staff.qualification || "");
+    let bg = "A_POSITIVE";
+    if (staff.emergencyContact && staff.emergencyContact.includes("Blood: ")) {
+      bg = staff.emergencyContact.split("Blood: ")[1]?.trim() || "A_POSITIVE";
+    }
+    setEditBloodGroup(bg);
+    setEditSalary(String(staff.baseSalary || 65000));
+    setEditEmployeeId(staff.employeeId || "");
+    setEditFeedback("");
+  };
+
+  const handleUpdateStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStaff || !editName || !editEmail || !editDesignation) return;
+
+    try {
+      await updateStaff({
+        id: editingStaff.id,
+        name: editName,
+        email: editEmail,
+        phone: editPhone,
+        role: editRole,
+        employeeId: editEmployeeId,
+        designation: editDesignation,
+        qualification: editQualification,
+        bloodGroup: editBloodGroup,
+        baseSalary: Number(editSalary),
+      }).unwrap();
+
+      setEditFeedback(`Updated profile for ${editName} successfully!`);
+      setTimeout(() => {
+        setEditingStaff(null);
+        setEditFeedback("");
+      }, 1200);
+    } catch (err: any) {
+      setEditFeedback(err?.data?.message || "Failed to update staff member");
+    }
+  };
+
+  const handleDeleteStaff = async () => {
+    if (!deletingStaff) return;
+
+    try {
+      await deleteStaff({ id: deletingStaff.id }).unwrap();
+      setDeleteFeedback("Staff member permanently removed.");
+      setTimeout(() => {
+        setDeletingStaff(null);
+        setDeleteFeedback("");
+      }, 1000);
+    } catch (err: any) {
+      setDeleteFeedback(err?.data?.message || "Failed to delete staff member");
     }
   };
 
@@ -103,59 +230,172 @@ export default function StaffModule() {
         open={showAddModal}
         onOpenChange={setShowAddModal}
         title="Appoint New Faculty or Staff Member"
-        description="Creates staff record with employee ID, designation, and base salary in PostgreSQL."
+        description="Creates staff profile, departmental assignment, and payroll profile in PostgreSQL."
         icon={Users}
-        maxWidth="xl"
+        badgeText="HR Onboarding"
+        maxWidth="lg"
       >
         <form onSubmit={handleAddStaff} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="space-y-1">
+          {feedback && (
+            <div className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
+              feedback.includes("Successfully") || feedback.includes("added")
+                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                : "bg-destructive/10 text-destructive border border-destructive/20"
+            }`}>
+              {feedback.includes("Successfully") || feedback.includes("added") ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              )}
+              <span>{feedback}</span>
+            </div>
+          )}
+
+          {/* Section 1: Basic Identity */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
               <Label>Full Name *</Label>
-              <Input placeholder="e.g. Dr. Mahmudul Hasan" value={name} onChange={(e) => setName(e.target.value)} required />
+              <Input
+                placeholder="e.g. Dr. Mahmudul Hasan"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="h-9 text-xs rounded-lg"
+                required
+              />
             </div>
-            <div className="space-y-1">
-              <Label>Email *</Label>
-              <Input type="email" placeholder="faculty@school.edu" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            </div>
-            <div className="space-y-1">
-              <Label>Employee ID *</Label>
-              <Input placeholder="EMP-2026-105" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required />
-            </div>
-            <div className="space-y-1">
-              <Label>Role Type</Label>
-              <NativeSelect
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-              >
-                <option value="TEACHER">Teacher / Faculty</option>
-                <option value="ACCOUNTANT">Accountant</option>
-                <option value="LIBRARIAN">Librarian</option>
-                <option value="SCHOOL_ADMIN">School Administrator</option>
-              </NativeSelect>
-            </div>
-            <div className="md:col-span-2 space-y-1">
-              <Label>Designation *</Label>
-              <Input placeholder="e.g. Senior Lecturer in Physics" value={designation} onChange={(e) => setDesignation(e.target.value)} required />
-            </div>
-            <div className="space-y-1">
-              <Label>Base Monthly Salary (BDT) *</Label>
-              <Input type="number" placeholder="65000" value={salary} onChange={(e) => setSalary(e.target.value)} required />
-            </div>
-            <div className="space-y-1">
-              <Label>Phone Number</Label>
-              <Input placeholder="+8801700112233" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <div className="space-y-1.5">
+              <Label>Official Email Address *</Label>
+              <Input
+                type="email"
+                placeholder="faculty@school.edu"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="h-9 text-xs rounded-lg"
+                required
+              />
             </div>
           </div>
 
-          {feedback && (
-            <p className="text-xs font-medium text-primary">{feedback}</p>
-          )}
+          {/* Section 2: Role, Designation & Department */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Institutional Role</Label>
+              <ShadcnSelect
+                value={role}
+                onValueChange={setRole}
+                options={ROLE_OPTIONS}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Official Designation *</Label>
+              <Input
+                placeholder="e.g. Senior Lecturer in Physics"
+                value={designation}
+                onChange={(e) => setDesignation(e.target.value)}
+                className="h-9 text-xs rounded-lg"
+                required
+              />
+            </div>
+          </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-border/80">
-            <Button type="button" variant="outline" size="sm" onClick={() => setShowAddModal(false)}>
+          {/* Section 3: Qualification, Blood Group & Contact */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="space-y-1.5">
+              <Label>Academic Qualification</Label>
+              <Input
+                placeholder="e.g. M.Sc in Mathematics, B.Ed"
+                value={qualification}
+                onChange={(e) => setQualification(e.target.value)}
+                className="h-9 text-xs rounded-lg"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Blood Group</Label>
+              <ShadcnSelect
+                value={bloodGroup}
+                onValueChange={setBloodGroup}
+                options={BLOOD_GROUP_OPTIONS}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Primary Phone</Label>
+              <Input
+                placeholder="+8801700112233"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="h-9 text-xs rounded-lg"
+              />
+            </div>
+          </div>
+
+          {/* Section 4: Employee ID & Salary Card */}
+          <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <Sparkles className="h-3.5 w-3.5 text-primary" />
+                <span>Faculty Identification & Compensation (Auto-Assigned)</span>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEmployeeId(nextEmployeeId)}
+                className="h-7 px-2.5 text-[11px] gap-1.5 border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Auto-Generate ID
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <Label className="text-[11px] font-medium text-foreground">Employee ID</Label>
+                  <Badge variant="outline" className="text-[9px] py-0 font-mono text-primary border-primary/30">
+                    Auto-Filled
+                  </Badge>
+                </div>
+                <Input
+                  placeholder={nextEmployeeId}
+                  value={employeeId}
+                  onChange={(e) => setEmployeeId(e.target.value)}
+                  className="h-9 text-xs rounded-lg font-mono bg-card"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <Label className="text-[11px] font-medium text-foreground">Base Monthly Salary (BDT) *</Label>
+                  <span className="text-[10px] text-muted-foreground font-mono">Gross Pay</span>
+                </div>
+                <Input
+                  type="number"
+                  placeholder="65000"
+                  value={salary}
+                  onChange={(e) => setSalary(e.target.value)}
+                  className="h-9 text-xs rounded-lg font-mono bg-card"
+                  required
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowAddModal(false)}
+              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+            >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={isCreating}>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={isCreating}
+              className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+            >
               {isCreating ? "Saving..." : "Save Appointment"}
             </Button>
           </div>
@@ -203,6 +443,7 @@ export default function StaffModule() {
                   <TableHead className="text-xs font-semibold h-10">Role</TableHead>
                   <TableHead className="text-xs font-semibold h-10">Base Salary</TableHead>
                   <TableHead className="text-xs font-semibold h-10">Contact</TableHead>
+                  <TableHead className="text-xs font-semibold h-10 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -231,6 +472,33 @@ export default function StaffModule() {
                     <TableCell className="text-xs text-muted-foreground py-3">
                       {st.user?.phone || "+8801711002233"}
                     </TableCell>
+                    <TableCell className="text-right py-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleOpenEdit(st)}
+                          className="h-7 w-7 p-0 rounded-md border-border hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+                          title="Edit staff details"
+                        >
+                          <Edit2 className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setDeletingStaff(st);
+                            setDeleteFeedback("");
+                          }}
+                          className="h-7 w-7 p-0 rounded-md border-destructive/20 text-destructive hover:bg-destructive/10 cursor-pointer"
+                          title="Delete staff record"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -238,6 +506,205 @@ export default function StaffModule() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Edit Staff Form Dialog */}
+      <FormDialog
+        open={!!editingStaff}
+        onOpenChange={(open) => !open && setEditingStaff(null)}
+        title="Edit Faculty / Staff Member"
+        description="Update profile credentials, institutional designation, salary and roles."
+        icon={Edit2}
+        badgeText="Update Record"
+        maxWidth="lg"
+      >
+        <form onSubmit={handleUpdateStaff} className="space-y-4">
+          {editFeedback && (
+            <div className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
+              editFeedback.includes("successfully") || editFeedback.includes("Updated")
+                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                : "bg-destructive/10 text-destructive border border-destructive/20"
+            }`}>
+              {editFeedback.includes("successfully") || editFeedback.includes("Updated") ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              )}
+              <span>{editFeedback}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Full Name *</Label>
+              <Input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="h-9 text-xs rounded-lg"
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Official Email Address *</Label>
+              <Input
+                type="email"
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+                className="h-9 text-xs rounded-lg"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Institutional Role</Label>
+              <ShadcnSelect
+                value={editRole}
+                onValueChange={setEditRole}
+                options={ROLE_OPTIONS}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Official Designation *</Label>
+              <Input
+                value={editDesignation}
+                onChange={(e) => setEditDesignation(e.target.value)}
+                className="h-9 text-xs rounded-lg"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="space-y-1.5">
+              <Label>Academic Qualification</Label>
+              <Input
+                value={editQualification}
+                onChange={(e) => setEditQualification(e.target.value)}
+                className="h-9 text-xs rounded-lg"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Blood Group</Label>
+              <ShadcnSelect
+                value={editBloodGroup}
+                onValueChange={setEditBloodGroup}
+                options={BLOOD_GROUP_OPTIONS}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Primary Phone</Label>
+              <Input
+                value={editPhone}
+                onChange={(e) => setEditPhone(e.target.value)}
+                className="h-9 text-xs rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div className="space-y-1.5">
+              <Label>Employee ID</Label>
+              <Input
+                value={editEmployeeId}
+                onChange={(e) => setEditEmployeeId(e.target.value)}
+                className="h-9 text-xs rounded-lg font-mono bg-muted/30"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Monthly Base Salary (BDT) *</Label>
+              <Input
+                type="number"
+                value={editSalary}
+                onChange={(e) => setEditSalary(e.target.value)}
+                className="h-9 text-xs rounded-lg font-mono"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditingStaff(null)}
+              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={isUpdating}
+              className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              {isUpdating ? "Saving Changes..." : "Update Staff Profile"}
+            </Button>
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* Delete Staff Confirmation Dialog */}
+      <FormDialog
+        open={!!deletingStaff}
+        onOpenChange={(open) => !open && setDeletingStaff(null)}
+        title="Remove Staff / Faculty Member"
+        description="Permanently delete this staff member's record and revoke associated system account."
+        icon={Trash2}
+        badgeText="Permanent Deletion"
+        maxWidth="md"
+      >
+        <div className="space-y-4">
+          {deleteFeedback && (
+            <div className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
+              deleteFeedback.includes("permanently") || deleteFeedback.includes("removed")
+                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                : "bg-destructive/10 text-destructive border border-destructive/20"
+            }`}>
+              {deleteFeedback.includes("permanently") || deleteFeedback.includes("removed") ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              )}
+              <span>{deleteFeedback}</span>
+            </div>
+          )}
+
+          <div className="p-3.5 rounded-xl border border-destructive/20 bg-destructive/5 space-y-2">
+            <p className="text-xs font-medium text-foreground">
+              Are you sure you want to delete <span className="font-semibold text-destructive">{deletingStaff?.user?.name}</span> ({deletingStaff?.employeeId})?
+            </p>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              Designation: <span className="font-medium text-foreground">{deletingStaff?.designation}</span> &bull; Role: <span className="font-medium text-foreground">{deletingStaff?.user?.role}</span>
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              This action cannot be undone. All login credentials and departmental associations for this member will be permanently removed.
+            </p>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDeletingStaff(null)}
+              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={isDeleting}
+              onClick={handleDeleteStaff}
+              className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isDeleting ? "Deleting..." : "Permanently Delete"}
+            </Button>
+          </div>
+        </div>
+      </FormDialog>
     </div>
   );
 }

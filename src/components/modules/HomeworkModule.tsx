@@ -22,7 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ShadcnSelect } from "@/components/ui/form-field";
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
@@ -248,30 +248,28 @@ export default function HomeworkModule() {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Select Section *</Label>
-              <NativeSelect
+              <ShadcnSelect
                 value={sectionId}
-                onChange={(e) => setSectionId(e.target.value)}
-              >
-                {allSections.map((sec: any) => (
-                  <option key={sec.id} value={sec.id}>
-                    {sec.className} &mdash; Sec {sec.name}
-                  </option>
-                ))}
-              </NativeSelect>
+                onValueChange={setSectionId}
+                placeholder="Select section"
+                options={allSections.map((sec: any) => ({
+                  value: sec.id,
+                  label: `${sec.className} — Sec ${sec.name}`,
+                }))}
+              />
             </div>
 
             <div className="space-y-1.5">
               <Label>Subject *</Label>
-              <NativeSelect
+              <ShadcnSelect
                 value={subjectId}
-                onChange={(e) => setSubjectId(e.target.value)}
-              >
-                {allSubjects.map((sub: any) => (
-                  <option key={sub.id} value={sub.id}>
-                    {sub.name} ({sub.code})
-                  </option>
-                ))}
-              </NativeSelect>
+                onValueChange={setSubjectId}
+                placeholder="Select subject"
+                options={allSubjects.map((sub: any) => ({
+                  value: sub.id,
+                  label: `${sub.name} (${sub.code})`,
+                }))}
+              />
             </div>
           </div>
 

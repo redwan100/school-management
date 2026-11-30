@@ -34,7 +34,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { title, content, targetAudience, isPinned, createdById, tenantId: rawTenantId } = body;
+    const { title, content, targetAudience, isPinned, attachmentUrl, createdById, tenantId: rawTenantId } = body;
 
     const tenantId = await resolveTenantId(rawTenantId);
 
@@ -61,6 +61,7 @@ export async function POST(request: Request) {
         content,
         targetAudience: targetAudience || "ALL",
         isPinned: !!isPinned,
+        attachmentUrl: attachmentUrl || null,
         createdById: authorId,
         tenantId,
       },
@@ -73,6 +74,28 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { success: false, message: "Failed to create notice", error: String(error) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+
+    if (!id) {
+      return NextResponse.json({ success: false, message: "Notice ID is required for deletion" }, { status: 400 });
+    }
+
+    await prisma.notice.delete({
+      where: { id },
+    });
+
+    return NextResponse.json({ success: true, message: "Notice deleted successfully" });
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: "Failed to delete notice", error: String(error) },
       { status: 500 }
     );
   }

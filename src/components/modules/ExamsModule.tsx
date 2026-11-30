@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ShadcnSelect } from "@/components/ui/form-field";
 import {
   Table,
   TableBody,
@@ -468,34 +468,34 @@ export default function ExamsModule() {
 
           <div className="space-y-1.5">
             <Label>Select Exam Schedule *</Label>
-            <NativeSelect
+            <ShadcnSelect
               value={selectedScheduleId}
-              onChange={(e) => setSelectedScheduleId(e.target.value)}
-              required
-            >
-              <option value="">-- Choose Subject Schedule --</option>
-              {allSchedules.map((sch: any) => (
-                <option key={sch.id} value={sch.id}>
-                  {sch.groupName} &mdash; {sch.subject?.name} ({sch.gradeLevel?.name})
-                </option>
-              ))}
-            </NativeSelect>
+              onValueChange={setSelectedScheduleId}
+              placeholder="-- Choose Subject Schedule --"
+              options={[
+                { value: "", label: "-- Choose Subject Schedule --" },
+                ...allSchedules.map((sch: any) => ({
+                  value: sch.id,
+                  label: `${sch.groupName} — ${sch.subject?.name} (${sch.gradeLevel?.name})`,
+                })),
+              ]}
+            />
           </div>
 
           <div className="space-y-1.5">
             <Label>Select Student *</Label>
-            <NativeSelect
+            <ShadcnSelect
               value={selectedStudentId}
-              onChange={(e) => setSelectedStudentId(e.target.value)}
-              required
-            >
-              <option value="">-- Choose Student --</option>
-              {students.map((st: any) => (
-                <option key={st.id} value={st.id}>
-                  Roll: {st.rollNumber} &mdash; {st.user?.name} ({st.admissionNumber})
-                </option>
-              ))}
-            </NativeSelect>
+              onValueChange={setSelectedStudentId}
+              placeholder="-- Choose Student --"
+              options={[
+                { value: "", label: "-- Choose Student --" },
+                ...students.map((st: any) => ({
+                  value: st.id,
+                  label: `Roll: ${st.rollNumber} — ${st.user?.name} (${st.admissionNumber})`,
+                })),
+              ]}
+            />
           </div>
 
           <div className="grid grid-cols-3 gap-3">

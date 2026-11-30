@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetStudentsQuery,
@@ -15,12 +15,17 @@ import {
   Trash2,
   ExternalLink,
   Users,
+  Sparkles,
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ShadcnSelect } from "@/components/ui/form-field";
 import {
   Table,
   TableBody,
@@ -61,26 +66,54 @@ export default function StudentsModule() {
   const students = studentsResponse?.data || [];
   const classes = classesResponse?.data || [];
 
+  // Extract all sections with their parent class
+  const allSections = classes.flatMap((cls: any) =>
+    (cls.sections || []).map((sec: any) => ({
+      ...sec,
+      gradeLevelId: cls.id,
+      className: cls.name,
+    }))
+  );
+
+  // Auto-generate next suggested Admission No and Roll No
+  const currentYear = new Date().getFullYear();
+  const nextAdmissionNo = `ADM-${currentYear}-${String(1001 + students.length).padStart(4, "0")}`;
+  const nextRollNo = String(students.length + 1).padStart(2, "0");
+
+  // Automatically pre-populate Admission No & Roll No whenever modal opens
+  useEffect(() => {
+    if (showEnrollModal) {
+      if (!admissionNo) setAdmissionNo(nextAdmissionNo);
+      if (!rollNo) setRollNo(nextRollNo);
+    }
+  }, [showEnrollModal, nextAdmissionNo, nextRollNo]);
+
+  const generateAutoIds = () => {
+    setAdmissionNo(nextAdmissionNo);
+    setRollNo(nextRollNo);
+  };
+
   const handleEnroll = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !email || !admissionNo || !rollNo) return;
+    if (!name || !email) return;
 
-    const chosenGrade = gradeLevelId || classes[0]?.id;
-    const chosenSection = sectionId || classes[0]?.sections[0]?.id;
+    // Use selected section and its grade, or fallback to first available section in database
+    let chosenSection = sectionId;
+    let chosenGrade = gradeLevelId;
 
-    if (!chosenGrade || !chosenSection) {
-      setFeedback("Please make sure at least one Class and Section exists first.");
-      return;
+    if (!chosenSection && allSections.length > 0) {
+      chosenSection = allSections[0].id;
+      chosenGrade = allSections[0].gradeLevelId;
     }
 
     try {
       await createStudent({
         name,
         email,
-        admissionNumber: admissionNo,
-        rollNumber: rollNo,
-        gradeLevelId: chosenGrade,
-        sectionId: chosenSection,
+        admissionNumber: admissionNo || nextAdmissionNo,
+        rollNumber: rollNo || nextRollNo,
+        gradeLevelId: chosenGrade || undefined,
+        sectionId: chosenSection || undefined,
         tenantId: activeTenantId || "ideal-school",
       }).unwrap();
 
@@ -126,58 +159,152 @@ export default function StudentsModule() {
         title="New Student Admission"
         description="Directly provisions student profile and user authentication account in PostgreSQL."
         icon={GraduationCap}
-        maxWidth="xl"
+        badgeText="Enrollment Form"
+        maxWidth="lg"
       >
         <form onSubmit={handleEnroll} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="space-y-1">
+          {feedback && (
+            <div className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
+              feedback.includes("Success") || feedback.includes("enrolled")
+                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                : "bg-destructive/10 text-destructive border border-destructive/20"
+            }`}>
+              {feedback.includes("Success") || feedback.includes("enrolled") ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              )}
+              <span>{feedback}</span>
+            </div>
+          )}
+
+          {/* Student Personal Info */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
               <Label>Full Name *</Label>
               <Input
                 placeholder="e.g. Shakib Al Hasan"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                className="h-9 text-xs rounded-lg"
                 required
               />
             </div>
-            <div className="space-y-1">
-              <Label>Email *</Label>
+            <div className="space-y-1.5">
+              <Label>Email Address *</Label>
               <Input
                 type="email"
                 placeholder="student@school.edu"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Admission No *</Label>
-              <Input
-                placeholder="ADM-2026-102"
-                value={admissionNo}
-                onChange={(e) => setAdmissionNo(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Roll Number *</Label>
-              <Input
-                placeholder="12"
-                value={rollNo}
-                onChange={(e) => setRollNo(e.target.value)}
+                className="h-9 text-xs rounded-lg"
                 required
               />
             </div>
           </div>
 
-          {feedback && (
-            <p className="text-xs font-medium text-primary">{feedback}</p>
-          )}
+          {/* Academic Placement */}
+          <div className="space-y-1.5">
+            <Label>Class & Section Placement</Label>
+            <ShadcnSelect
+              value={sectionId}
+              onValueChange={(val) => {
+                const sec = allSections.find((s: any) => s.id === val);
+                setSectionId(val);
+                if (sec) setGradeLevelId(sec.gradeLevelId);
+              }}
+              options={
+                allSections.length === 0
+                  ? [{ value: "", label: "Class 10 — Section A (Default Campus Section)" }]
+                  : allSections.map((sec: any) => ({
+                      value: sec.id,
+                      label: `${sec.className} — Section ${sec.name} (Max: ${sec.capacity || 40})`,
+                    }))
+              }
+            />
+          </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-border/80">
-            <Button type="button" variant="outline" size="sm" onClick={() => setShowEnrollModal(false)}>
+          {/* Auto-Generation Panel for Admission & Roll */}
+          <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <Sparkles className="h-3.5 w-3.5 text-primary" />
+                <span>Student ID & Roll Generation (Auto-Filled)</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setRollNo(nextRollNo)}
+                  className="h-7 px-2 text-[10px] gap-1 border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
+                  title="Auto calculate next roll number"
+                >
+                  <RefreshCw className="h-2.5 w-2.5" />
+                  Auto Roll
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={generateAutoIds}
+                  className="h-7 px-2.5 text-[11px] gap-1 border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Auto Both
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <Label className="text-[11px] font-medium text-foreground">Admission No</Label>
+                  <Badge variant="outline" className="text-[9px] py-0 font-mono text-primary border-primary/30">
+                    Auto Generated
+                  </Badge>
+                </div>
+                <Input
+                  placeholder={nextAdmissionNo}
+                  value={admissionNo}
+                  onChange={(e) => setAdmissionNo(e.target.value)}
+                  className="h-9 text-xs rounded-lg font-mono bg-card"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <Label className="text-[11px] font-medium text-foreground">Roll Number</Label>
+                  <Badge variant="outline" className="text-[9px] py-0 font-mono text-primary border-primary/30">
+                    Auto Roll
+                  </Badge>
+                </div>
+                <Input
+                  placeholder={nextRollNo}
+                  value={rollNo}
+                  onChange={(e) => setRollNo(e.target.value)}
+                  className="h-9 text-xs rounded-lg font-mono bg-card"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowEnrollModal(false)}
+              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+            >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={isCreating}>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={isCreating}
+              className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+            >
               {isCreating ? "Saving..." : "Enroll Student"}
             </Button>
           </div>

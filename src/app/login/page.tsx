@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FormCheckbox } from "@/components/ui/form-field";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 
 export default function LoginPage() {
@@ -202,6 +203,14 @@ export default function LoginPage() {
                   className="h-10 rounded-lg text-xs"
                   required
                 />
+              </div>
+
+              <div className="flex items-center justify-between pt-0.5">
+                <FormCheckbox
+                  label="Remember this device"
+                  defaultChecked={true}
+                />
+                <span className="text-[11px] text-muted-foreground font-mono">30-day session</span>
               </div>
 
               <div className="p-2.5 rounded-lg bg-muted/40 border border-border text-[11px] text-muted-foreground flex items-center justify-between">

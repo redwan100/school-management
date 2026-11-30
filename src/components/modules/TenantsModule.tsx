@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { FormSwitch, ShadcnSelect } from "@/components/ui/form-field";
 import {
   Table,
   TableBody,
@@ -281,7 +281,7 @@ export default function TenantsModule() {
           )}
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-foreground">Institution / School Name *</label>
+            <Label>Institution / School Name *</Label>
             <Input
               placeholder="e.g. St. Joseph Higher Secondary School"
               value={name}
@@ -293,7 +293,7 @@ export default function TenantsModule() {
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-foreground">Subdomain Slug *</label>
+              <Label>Subdomain Slug *</Label>
               <Input
                 placeholder="e.g. st-joseph"
                 value={slug}
@@ -303,7 +303,7 @@ export default function TenantsModule() {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-foreground">Custom Domain (Optional)</label>
+              <Label>Custom Domain (Optional)</Label>
               <Input
                 placeholder="e.g. portal.josephite.edu.bd"
                 value={customDomain}
@@ -315,15 +315,24 @@ export default function TenantsModule() {
 
           <div className="space-y-1.5">
             <Label>Subscription Tier</Label>
-            <NativeSelect
+            <ShadcnSelect
               value={plan}
-              onChange={(e) => setPlan(e.target.value)}
-            >
-              <option value="STARTER">Starter Tier ($49/mo)</option>
-              <option value="PROFESSIONAL">Professional Tier ($149/mo)</option>
-              <option value="ENTERPRISE">Enterprise Multi-Campus ($299/mo)</option>
-            </NativeSelect>
+              onValueChange={setPlan}
+              options={[
+                { value: "STARTER", label: "Starter Tier ($49/mo)" },
+                { value: "PROFESSIONAL", label: "Professional Tier ($149/mo)" },
+                { value: "ENTERPRISE", label: "Enterprise Multi-Campus ($299/mo)" },
+              ]}
+            />
           </div>
+
+          {/* Shadcn Reusable Switch for Tenant Activation */}
+          <FormSwitch
+            label="Instant Tenant Activation"
+            description="Immediately provision multi-tenant PostgreSQL schema and grant live login access."
+            checked={true}
+            disabled={true}
+          />
 
           <div className="p-3 rounded-lg bg-muted/40 border border-border space-y-3">
             <p className="text-xs font-semibold text-foreground">
@@ -331,7 +340,7 @@ export default function TenantsModule() {
             </p>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <label className="text-[10px] text-muted-foreground uppercase font-semibold">Admin Name</label>
+                <Label className="text-[10px] text-muted-foreground uppercase font-semibold">Admin Name</Label>
                 <Input
                   placeholder="Principal / Admin"
                   value={adminName}
@@ -340,7 +349,7 @@ export default function TenantsModule() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[10px] text-muted-foreground uppercase font-semibold">Admin Email</label>
+                <Label className="text-[10px] text-muted-foreground uppercase font-semibold">Admin Email</Label>
                 <Input
                   type="email"
                   placeholder={`admin@${slug || "school"}.edu.bd`}

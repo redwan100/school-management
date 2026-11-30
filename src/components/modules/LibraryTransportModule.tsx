@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ShadcnSelect } from "@/components/ui/form-field";
 import {
   Table,
   TableBody,
@@ -640,16 +640,15 @@ export default function LibraryTransportModule() {
         <form onSubmit={handleIssueBookSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label>Select Student Borrower *</Label>
-            <NativeSelect
+            <ShadcnSelect
               value={selectedStudentId}
-              onChange={(e) => setSelectedStudentId(e.target.value)}
-            >
-              {students.map((st: any) => (
-                <option key={st.id} value={st.id}>
-                  {st.user?.name} (Roll: {st.rollNumber}) &bull; {st.gradeLevel?.name}
-                </option>
-              ))}
-            </NativeSelect>
+              onValueChange={setSelectedStudentId}
+              placeholder="Select student"
+              options={students.map((st: any) => ({
+                value: st.id,
+                label: `${st.user?.name} (Roll: ${st.rollNumber}) • ${st.gradeLevel?.name}`,
+              }))}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Return Due Date</Label>

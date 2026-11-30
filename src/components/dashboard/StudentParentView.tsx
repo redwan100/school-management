@@ -35,7 +35,11 @@ import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 
-export default function StudentParentView() {
+interface StudentParentViewProps {
+  onNavigate?: (tab: string) => void;
+}
+
+export default function StudentParentView({ onNavigate }: StudentParentViewProps) {
   const { user, activeRole, activeTenantId, activeTenantName } = useAppSelector((state) => state.auth);
 
   // Live queries

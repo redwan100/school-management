@@ -44,6 +44,13 @@ export default function CommunicationModule() {
   const conversations = convResponse?.data || [];
   const activeConversation = conversations.find((c: any) => c.id === selectedConvId) || conversations[0];
 
+  const formatMessageTime = (dateValue?: string | Date | null) => {
+    if (!dateValue) return "Just now";
+    const d = new Date(dateValue);
+    if (Number.isNaN(d.getTime())) return "Just now";
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!messageText.trim()) return;
@@ -172,7 +179,7 @@ export default function CommunicationModule() {
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-foreground truncate">{c.title}</span>
                       <span className="text-[10px] text-muted-foreground font-mono">
-                        {new Date(c.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        {formatMessageTime(c.updatedAt || c.createdAt)}
                       </span>
                     </div>
                     <p className="text-[11px] text-muted-foreground line-clamp-1">
@@ -194,7 +201,7 @@ export default function CommunicationModule() {
                 <div>
                   <h3 className="text-xs font-bold text-foreground">{activeConversation.title}</h3>
                   <p className="text-[10px] text-muted-foreground">
-                    Participants: {activeConversation.participants?.map((p: any) => p.user?.name).filter(Boolean).join(", ") || "School Stakeholders"}
+                    Participants: {(activeConversation.members || activeConversation.participants)?.map((p: any) => p.user?.name).filter(Boolean).join(", ") || "School Stakeholders"}
                   </p>
                 </div>
                 <Badge variant="outline" className="text-[10px] text-primary bg-primary/5">
@@ -230,7 +237,7 @@ export default function CommunicationModule() {
                           {m.content}
                         </div>
                         <span className="text-[9px] text-muted-foreground font-mono px-1 pt-0.5">
-                          {new Date(m.sentAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          {formatMessageTime(m.createdAt || m.sentAt)}
                         </span>
                       </div>
                     );

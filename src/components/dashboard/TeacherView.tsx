@@ -40,7 +40,11 @@ import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 
-export default function TeacherView() {
+interface TeacherViewProps {
+  onNavigate?: (tab: string) => void;
+}
+
+export default function TeacherView({ onNavigate }: TeacherViewProps) {
   const { user, activeTenantId, activeTenantName } = useAppSelector((state) => state.auth);
 
   const { data: routinesResponse } = useGetRoutinesQuery({

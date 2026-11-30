@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ShadcnSelect } from "@/components/ui/form-field";
 import {
   Table,
   TableBody,
@@ -28,7 +28,11 @@ import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 
-export default function SuperAdminView() {
+interface SuperAdminViewProps {
+  onNavigate?: (tab: string) => void;
+}
+
+export default function SuperAdminView({ onNavigate }: SuperAdminViewProps) {
   const { data: statsData } = useGetDashboardStatsQuery({
     role: "SUPER_ADMIN",
   });
@@ -144,14 +148,15 @@ export default function SuperAdminView() {
             </div>
             <div className="space-y-1.5">
               <Label>SaaS Plan</Label>
-              <NativeSelect
+              <ShadcnSelect
                 value={plan}
-                onChange={(e) => setPlan(e.target.value)}
-              >
-                <option value="BASIC">Basic (Up to 500 Students)</option>
-                <option value="PRO">Pro (Up to 2,000 Students)</option>
-                <option value="ENTERPRISE">Enterprise (Unlimited)</option>
-              </NativeSelect>
+                onValueChange={setPlan}
+                options={[
+                  { value: "BASIC", label: "Basic (Up to 500 Students)" },
+                  { value: "PRO", label: "Pro (Up to 2,000 Students)" },
+                  { value: "ENTERPRISE", label: "Enterprise (Unlimited)" },
+                ]}
+              />
             </div>
           </div>
 

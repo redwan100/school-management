@@ -41,7 +41,19 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { dayOfWeek, sectionId, subjectId, teacherId, timeSlotId, classroom, roomNumber, tenantId: rawTenantId } = body;
+    const {
+      dayOfWeek,
+      periodNumber,
+      startTime,
+      endTime,
+      sectionId,
+      subjectId,
+      teacherId,
+      timeSlotId,
+      classroom,
+      roomNumber,
+      tenantId: rawTenantId,
+    } = body;
 
     const tenantId = await resolveTenantId(rawTenantId);
 
@@ -56,7 +68,34 @@ export async function POST(request: Request) {
     }
 
     let resolvedSlotId = timeSlotId;
-    if (!resolvedSlotId) {
+    if (startTime && endTime) {
+      // Find or create exact timeSlot matching dayOfWeek and start/end time
+      const day = typeof dayOfWeek === "number" ? dayOfWeek : 0;
+      const period = periodNumber ? Number(periodNumber) : 1;
+      const existingSlot = await prisma.timeSlot.findFirst({
+        where: {
+          tenantId,
+          dayOfWeek: day,
+          startTime,
+          endTime,
+        },
+      });
+
+      if (existingSlot) {
+        resolvedSlotId = existingSlot.id;
+      } else {
+        const slot = await prisma.timeSlot.create({
+          data: {
+            dayOfWeek: day,
+            periodNumber: period,
+            startTime,
+            endTime,
+            tenantId,
+          },
+        });
+        resolvedSlotId = slot.id;
+      }
+    } else if (!resolvedSlotId) {
       const firstSlot = await prisma.timeSlot.findFirst({ where: { tenantId } });
       resolvedSlotId = firstSlot?.id;
     }
@@ -74,27 +113,77 @@ export async function POST(request: Request) {
       resolvedSlotId = slot.id;
     }
 
-    const routine = await prisma.classRoutine.create({
-      data: {
-        sectionId,
-        subjectId,
-        teacherId: resolvedTeacherId,
-        timeSlotId: resolvedSlotId,
-        roomNumber: roomNumber || classroom || "Room 201",
-        tenantId,
-      },
-      include: {
-        subject: true,
-        section: true,
-        teacher: { include: { user: true } },
-        timeSlot: true,
+    // Upsert or create routine to avoid unique constraint collision
+    const existing = await prisma.classRoutine.findUnique({
+      where: {
+        sectionId_timeSlotId: {
+          sectionId,
+          timeSlotId: resolvedSlotId,
+        },
       },
     });
 
-    return NextResponse.json({ success: true, data: routine, message: "Routine slot scheduled!" }, { status: 201 });
+    let routine;
+    if (existing) {
+      routine = await prisma.classRoutine.update({
+        where: { id: existing.id },
+        data: {
+          subjectId,
+          teacherId: resolvedTeacherId,
+          roomNumber: roomNumber || classroom || "Room 101",
+        },
+        include: {
+          subject: true,
+          section: { include: { gradeLevel: true } },
+          teacher: { include: { user: true } },
+          timeSlot: true,
+        },
+      });
+    } else {
+      routine = await prisma.classRoutine.create({
+        data: {
+          sectionId,
+          subjectId,
+          teacherId: resolvedTeacherId,
+          timeSlotId: resolvedSlotId,
+          roomNumber: roomNumber || classroom || "Room 101",
+          tenantId,
+        },
+        include: {
+          subject: true,
+          section: { include: { gradeLevel: true } },
+          teacher: { include: { user: true } },
+          timeSlot: true,
+        },
+      });
+    }
+
+    return NextResponse.json({ success: true, data: routine, message: "Class period routine scheduled successfully!" }, { status: 201 });
   } catch (error) {
     return NextResponse.json(
       { success: false, message: "Failed to create routine slot", error: String(error) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+
+    if (!id) {
+      return NextResponse.json({ success: false, message: "Routine ID is required for deletion" }, { status: 400 });
+    }
+
+    await prisma.classRoutine.delete({
+      where: { id },
+    });
+
+    return NextResponse.json({ success: true, message: "Routine period removed successfully" });
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: "Failed to delete routine period", error: String(error) },
       { status: 500 }
     );
   }

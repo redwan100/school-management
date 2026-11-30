@@ -24,7 +24,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ShadcnSelect } from "@/components/ui/form-field";
+import { Switch } from "@/components/ui/switch";
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
@@ -183,16 +184,17 @@ export default function LessonPlanModule() {
                       {plan.title}
                     </CardTitle>
                   </div>
-                  <Button
-                    size="sm"
-                    variant={plan.isCompleted ? "outline" : "default"}
-                    onClick={() => handleToggle(plan.id, plan.isCompleted)}
-                    className={`h-7 px-2.5 text-[11px] rounded-md font-medium cursor-pointer ${
-                      plan.isCompleted ? "text-emerald-600 border-emerald-500/30" : "bg-emerald-600 text-white hover:bg-emerald-700"
-                    }`}
-                  >
-                    {plan.isCompleted ? "✓ Completed" : "Mark Done"}
-                  </Button>
+                  <div className="flex items-center gap-2 pt-1">
+                    <span className={`text-[11px] font-medium ${
+                      plan.isCompleted ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-muted-foreground"
+                    }`}>
+                      {plan.isCompleted ? "Completed" : "In Progress"}
+                    </span>
+                    <Switch
+                      checked={Boolean(plan.isCompleted)}
+                      onCheckedChange={() => handleToggle(plan.id, plan.isCompleted)}
+                    />
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="pt-4 space-y-3 text-xs">
@@ -244,16 +246,15 @@ export default function LessonPlanModule() {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Select Subject *</Label>
-              <NativeSelect
+              <ShadcnSelect
                 value={subjectId}
-                onChange={(e) => setSubjectId(e.target.value)}
-              >
-                {allSubjects.map((sub: any) => (
-                  <option key={sub.id} value={sub.id}>
-                    {sub.name} ({sub.code})
-                  </option>
-                ))}
-              </NativeSelect>
+                onValueChange={setSubjectId}
+                placeholder="Select subject"
+                options={allSubjects.map((sub: any) => ({
+                  value: sub.id,
+                  label: `${sub.name} (${sub.code})`,
+                }))}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Target Completion Date</Label>

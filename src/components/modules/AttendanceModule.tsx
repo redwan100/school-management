@@ -36,7 +36,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ShadcnSelect } from "@/components/ui/form-field";
 import {
   Table,
   TableBody,
@@ -390,13 +390,11 @@ export default function AttendanceModule() {
 
       {/* Tab Switcher */}
       <div className="flex items-center gap-2 border-b border-border pb-3">
-        <button
+        <Button
+          variant={activeTab === "STUDENTS" ? "default" : "ghost"}
+          size="sm"
           onClick={() => setActiveTab("STUDENTS")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === "STUDENTS"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-          }`}
+          className="gap-2 text-xs font-semibold h-9 rounded-lg"
         >
           <GraduationCap className="h-4 w-4" />
           Student Roll Call
@@ -408,15 +406,13 @@ export default function AttendanceModule() {
           >
             {studentTotal}
           </Badge>
-        </button>
+        </Button>
 
-        <button
+        <Button
+          variant={activeTab === "STAFF" ? "default" : "ghost"}
+          size="sm"
           onClick={() => setActiveTab("STAFF")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === "STAFF"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-          }`}
+          className="gap-2 text-xs font-semibold h-9 rounded-lg"
         >
           <Briefcase className="h-4 w-4" />
           Teacher & Staff Attendance
@@ -428,15 +424,13 @@ export default function AttendanceModule() {
           >
             {staffTotal}
           </Badge>
-        </button>
+        </Button>
 
-        <button
+        <Button
+          variant={activeTab === "HISTORY" ? "default" : "ghost"}
+          size="sm"
           onClick={() => setActiveTab("HISTORY")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === "HISTORY"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-          }`}
+          className="gap-2 text-xs font-semibold h-9 rounded-lg"
         >
           <History className="h-4 w-4" />
           Attendance Logs (Edit / Delete)
@@ -448,19 +442,17 @@ export default function AttendanceModule() {
           >
             Admin CRUD
           </Badge>
-        </button>
+        </Button>
 
-        <button
+        <Button
+          variant={activeTab === "ANALYTICS" ? "default" : "ghost"}
+          size="sm"
           onClick={() => setActiveTab("ANALYTICS")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === "ANALYTICS"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-          }`}
+          className="gap-2 text-xs font-semibold h-9 rounded-lg"
         >
           <BarChart3 className="h-4 w-4" />
           Monthly Attendance Analytics & Alerts
-        </button>
+        </Button>
       </div>
 
       {feedback && (
@@ -521,18 +513,17 @@ export default function AttendanceModule() {
                   />
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-[200px]">
                   <Label>Class & Section</Label>
-                  <NativeSelect
+                  <ShadcnSelect
                     value={selectedSectionId}
-                    onChange={(e) => setSelectedSectionId(e.target.value)}
-                  >
-                    {allSections.map((sec: any) => (
-                      <option key={sec.id} value={sec.id}>
-                        {sec.className} &mdash; Section {sec.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                    onValueChange={setSelectedSectionId}
+                    placeholder="Select class section"
+                    options={allSections.map((sec: any) => ({
+                      value: sec.id,
+                      label: `${sec.className} — Section ${sec.name}`,
+                    }))}
+                  />
                 </div>
               </div>
 
@@ -965,15 +956,16 @@ export default function AttendanceModule() {
           <Card className="rounded-xl border border-border bg-card p-4 shadow-xs">
             <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-3">
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-[210px]">
                   <Label>Roster Target</Label>
-                  <NativeSelect
+                  <ShadcnSelect
                     value={historyTarget}
-                    onChange={(e) => setHistoryTarget(e.target.value as "STUDENT" | "STAFF")}
-                  >
-                    <option value="STUDENT">Students Attendance</option>
-                    <option value="STAFF">Teachers & Staff Attendance</option>
-                  </NativeSelect>
+                    onValueChange={(val) => setHistoryTarget(val as "STUDENT" | "STAFF")}
+                    options={[
+                      { value: "STUDENT", label: "Students Attendance" },
+                      { value: "STAFF", label: "Teachers & Staff Attendance" },
+                    ]}
+                  />
                 </div>
 
                 <div className="space-y-1">
@@ -1335,16 +1327,17 @@ export default function AttendanceModule() {
         <form onSubmit={handleSaveEdit} className="space-y-4">
           <div className="space-y-1.5">
             <Label>Attendance Status</Label>
-            <NativeSelect
+            <ShadcnSelect
               value={editStatus}
-              onChange={(e) => setEditStatus(e.target.value as AttendanceStatus)}
-            >
-              <option value="PRESENT">PRESENT (Attended)</option>
-              <option value="ABSENT">ABSENT (Unexcused)</option>
-              <option value="LATE">LATE (Delayed arrival)</option>
-              <option value="HALF_DAY">HALF_DAY (Half-day session)</option>
-              <option value="EXCUSED">EXCUSED (Medical / Approved Leave)</option>
-            </NativeSelect>
+              onValueChange={(val) => setEditStatus(val as AttendanceStatus)}
+              options={[
+                { value: "PRESENT", label: "PRESENT (Attended)" },
+                { value: "ABSENT", label: "ABSENT (Unexcused)" },
+                { value: "LATE", label: "LATE (Delayed arrival)" },
+                { value: "HALF_DAY", label: "HALF_DAY (Half-day session)" },
+                { value: "EXCUSED", label: "EXCUSED (Medical / Approved Leave)" },
+              ]}
+            />
           </div>
 
           {editingRecord?._type === "STAFF" && (

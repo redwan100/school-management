@@ -38,16 +38,35 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { name, email, phone, role, employeeId, designation, qualification, basicSalary, baseSalary, departmentId, tenantId: rawTenantId } = body;
+    const {
+      name,
+      email,
+      phone,
+      role,
+      employeeId,
+      designation,
+      qualification,
+      bloodGroup,
+      emergencyContact,
+      joiningDate,
+      basicSalary,
+      baseSalary,
+      departmentId,
+      tenantId: rawTenantId,
+    } = body;
 
     const tenantId = await resolveTenantId(rawTenantId);
 
-    if (!name || !email || !employeeId) {
+    if (!name || !email) {
       return NextResponse.json(
-        { success: false, message: "Name, email, and employeeId are required" },
+        { success: false, message: "Name and email are required" },
         { status: 400 }
       );
     }
+
+    // Auto-generate Employee ID if not explicitly specified
+    const staffCount = await prisma.staffProfile.count({ where: { tenantId } });
+    const autoEmployeeId = employeeId || `EMP-${String(101 + staffCount).padStart(3, "0")}`;
 
     let resolvedDeptId = departmentId;
     if (!resolvedDeptId) {
@@ -68,13 +87,21 @@ export async function POST(request: Request) {
       },
     });
 
+    // Format emergency contact string to include blood group if specified
+    const formattedEmergency = bloodGroup
+      ? emergencyContact
+        ? `${emergencyContact} | Blood: ${bloodGroup}`
+        : `Blood: ${bloodGroup}`
+      : emergencyContact || null;
+
     const staff = await prisma.staffProfile.create({
       data: {
-        employeeId,
+        employeeId: autoEmployeeId,
         designation: designation || "Teacher",
-        qualification: qualification || "B.Sc / M.Sc",
+        qualification: qualification || "B.Sc / M.Sc in Education",
+        emergencyContact: formattedEmergency,
         baseSalary: salary,
-        joiningDate: new Date(),
+        joiningDate: joiningDate ? new Date(joiningDate) : new Date(),
         departmentId: resolvedDeptId,
         userId: newUser.id,
         tenantId,
@@ -89,6 +116,109 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { success: false, message: "Failed to create staff member", error: String(error) },
+      { status: 500 }
+    );
+  }
+}
+
+// Update faculty or staff profile
+export async function PUT(request: Request) {
+  try {
+    const body = await request.json();
+    const { id, name, email, phone, role, employeeId, designation, qualification, bloodGroup, emergencyContact, baseSalary } = body;
+
+    if (!id) {
+      return NextResponse.json({ success: false, message: "Staff ID is required" }, { status: 400 });
+    }
+
+    const currentStaff = await prisma.staffProfile.findUnique({
+      where: { id },
+      include: { user: true },
+    });
+
+    if (!currentStaff) {
+      return NextResponse.json({ success: false, message: "Staff member not found" }, { status: 404 });
+    }
+
+    // Update User identity info
+    if (name || email || phone || role) {
+      await prisma.user.update({
+        where: { id: currentStaff.userId },
+        data: {
+          name: name || undefined,
+          email: email ? email.toLowerCase().trim() : undefined,
+          phone: phone !== undefined ? phone : undefined,
+          role: role || undefined,
+        },
+      });
+    }
+
+    // Update Staff Profile info
+    const formattedEmergency = bloodGroup
+      ? emergencyContact
+        ? `${emergencyContact} | Blood: ${bloodGroup}`
+        : `Blood: ${bloodGroup}`
+      : emergencyContact;
+
+    const updatedStaff = await prisma.staffProfile.update({
+      where: { id },
+      data: {
+        employeeId: employeeId || undefined,
+        designation: designation || undefined,
+        qualification: qualification !== undefined ? qualification : undefined,
+        emergencyContact: formattedEmergency !== undefined ? formattedEmergency : undefined,
+        baseSalary: baseSalary ? Number(baseSalary) : undefined,
+      },
+      include: {
+        user: true,
+        department: true,
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: updatedStaff,
+      message: `Staff member ${updatedStaff.user.name} updated successfully!`,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: "Failed to update staff member", error: String(error) },
+      { status: 500 }
+    );
+  }
+}
+
+// Delete staff and associated user
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+
+    if (!id) {
+      return NextResponse.json({ success: false, message: "Staff ID is required" }, { status: 400 });
+    }
+
+    const staff = await prisma.staffProfile.findUnique({
+      where: { id },
+      select: { userId: true },
+    });
+
+    if (!staff) {
+      return NextResponse.json({ success: false, message: "Staff member not found" }, { status: 404 });
+    }
+
+    // Cascade delete via User relation removes staff profile and links
+    await prisma.user.delete({
+      where: { id: staff.userId },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: "Staff member and credentials permanently removed",
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: "Failed to delete staff member", error: String(error) },
       { status: 500 }
     );
   }

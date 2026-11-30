@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ShadcnSelect } from "@/components/ui/form-field";
 import {
   Table,
   TableBody,
@@ -141,29 +141,28 @@ export default function PayrollModule() {
       <Card className="rounded-xl border border-border bg-card p-4 shadow-xs">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-[140px]">
               <Label>Select Month</Label>
-              <NativeSelect
+              <ShadcnSelect
                 value={selectedMonth}
-                onChange={(e) => setSelectedMonth(e.target.value)}
-              >
-                {[...Array(12)].map((_, i) => (
-                  <option key={i + 1} value={i + 1}>
-                    {new Date(2026, i, 1).toLocaleString("default", { month: "long" })}
-                  </option>
-                ))}
-              </NativeSelect>
+                onValueChange={setSelectedMonth}
+                options={[...Array(12)].map((_, i) => ({
+                  value: String(i + 1),
+                  label: new Date(2026, i, 1).toLocaleString("default", { month: "long" }),
+                }))}
+              />
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-[100px]">
               <Label>Select Year</Label>
-              <NativeSelect
+              <ShadcnSelect
                 value={selectedYear}
-                onChange={(e) => setSelectedYear(e.target.value)}
-              >
-                <option value="2026">2026</option>
-                <option value="2027">2027</option>
-              </NativeSelect>
+                onValueChange={setSelectedYear}
+                options={[
+                  { value: "2026", label: "2026" },
+                  { value: "2027", label: "2027" },
+                ]}
+              />
             </div>
           </div>
 

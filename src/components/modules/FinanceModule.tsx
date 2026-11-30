@@ -28,7 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ShadcnSelect } from "@/components/ui/form-field";
 import {
   Table,
   TableBody,
@@ -207,28 +207,24 @@ export default function FinanceModule() {
 
       {/* Tabs Switcher */}
       <div className="flex items-center gap-2 border-b border-border pb-3">
-        <button
+        <Button
+          variant={activeTab === "invoices" ? "default" : "ghost"}
+          size="sm"
           onClick={() => setActiveTab("invoices")}
-          className={`h-9 px-4 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-            activeTab === "invoices"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          }`}
+          className="h-9 px-4 rounded-lg text-xs font-semibold flex items-center gap-2"
         >
           <Receipt className="h-4 w-4" />
           Student Fee Invoices ({invoices.length})
-        </button>
-        <button
+        </Button>
+        <Button
+          variant={activeTab === "expenses" ? "default" : "ghost"}
+          size="sm"
           onClick={() => setActiveTab("expenses")}
-          className={`h-9 px-4 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-            activeTab === "expenses"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          }`}
+          className="h-9 px-4 rounded-lg text-xs font-semibold flex items-center gap-2"
         >
           <TrendingDown className="h-4 w-4" />
           Campus Expenses & Outflows ({expenses.length})
-        </button>
+        </Button>
       </div>
 
       {feedback && (
@@ -253,16 +249,19 @@ export default function FinanceModule() {
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
-              <NativeSelect
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs text-foreground w-36"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-              >
-                <option value="">All Statuses</option>
-                <option value="PAID">Paid</option>
-                <option value="UNPAID">Unpaid</option>
-                <option value="PARTIALLY_PAID">Partially Paid</option>
-              </NativeSelect>
+              <div className="w-36">
+                <ShadcnSelect
+                  size="sm"
+                  value={statusFilter}
+                  onValueChange={setStatusFilter}
+                  options={[
+                    { value: "", label: "All Statuses" },
+                    { value: "PAID", label: "Paid" },
+                    { value: "UNPAID", label: "Unpaid" },
+                    { value: "PARTIALLY_PAID", label: "Partially Paid" },
+                  ]}
+                />
+              </div>
               <Button
                 size="sm"
                 onClick={() => setShowCreateInvModal(true)}
@@ -435,16 +434,15 @@ export default function FinanceModule() {
         <form onSubmit={handleCreateInvoice} className="space-y-4">
           <div className="space-y-1.5">
             <Label>Select Student *</Label>
-            <NativeSelect
+            <ShadcnSelect
               value={selectedStudentId}
-              onChange={(e) => setSelectedStudentId(e.target.value)}
-            >
-              {students.map((st: any) => (
-                <option key={st.id} value={st.id}>
-                  {st.user?.name} (Roll: {st.rollNumber}) &mdash; {st.gradeLevel?.name}
-                </option>
-              ))}
-            </NativeSelect>
+              onValueChange={setSelectedStudentId}
+              placeholder="Select student"
+              options={students.map((st: any) => ({
+                value: st.id,
+                label: `${st.user?.name} (Roll: ${st.rollNumber}) — ${st.gradeLevel?.name}`,
+              }))}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Invoice Description</Label>
@@ -516,16 +514,17 @@ export default function FinanceModule() {
 
             <div className="space-y-1.5">
               <Label>Collection Channel</Label>
-              <NativeSelect
+              <ShadcnSelect
                 value={paymentMethod}
-                onChange={(e: any) => setPaymentMethod(e.target.value)}
-              >
-                <option value="BKASH">bKash Merchant Pay</option>
-                <option value="NAGAD">Nagad Online</option>
-                <option value="CREDIT_CARD">POS / Card Terminal</option>
-                <option value="BANK_TRANSFER">Bank Deposit / EFT</option>
-                <option value="CASH">Cash at Campus Cashier</option>
-              </NativeSelect>
+                onValueChange={(val) => setPaymentMethod(val as any)}
+                options={[
+                  { value: "BKASH", label: "bKash Merchant Pay" },
+                  { value: "NAGAD", label: "Nagad Online" },
+                  { value: "CREDIT_CARD", label: "POS / Card Terminal" },
+                  { value: "BANK_TRANSFER", label: "Bank Deposit / EFT" },
+                  { value: "CASH", label: "Cash at Campus Cashier" },
+                ]}
+              />
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/80">

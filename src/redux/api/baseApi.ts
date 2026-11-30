@@ -116,6 +116,21 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["Staff", "Stats"],
     }),
+    updateStaff: builder.mutation<any, any>({
+      query: (staffData) => ({
+        url: "/staff",
+        method: "PUT",
+        body: staffData,
+      }),
+      invalidatesTags: ["Staff", "Stats"],
+    }),
+    deleteStaff: builder.mutation<any, { id: string }>({
+      query: ({ id }) => ({
+        url: `/staff?id=${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Staff", "Stats"],
+    }),
 
     // Academics: Classes, Sections, Subjects
     getClasses: builder.query<any, { tenantId?: string | null }>({
@@ -151,6 +166,13 @@ export const baseApi = createApi({
         url: "/academics/routines",
         method: "POST",
         body: slot,
+      }),
+      invalidatesTags: ["Routine"],
+    }),
+    deleteRoutineSlot: builder.mutation<any, { id: string }>({
+      query: ({ id }) => ({
+        url: `/academics/routines?id=${id}`,
+        method: "DELETE",
       }),
       invalidatesTags: ["Routine"],
     }),
@@ -480,10 +502,13 @@ export const {
   useDeleteStudentMutation,
   useGetStaffQuery,
   useCreateStaffMutation,
+  useUpdateStaffMutation,
+  useDeleteStaffMutation,
   useGetClassesQuery,
   useCreateAcademicEntityMutation,
   useGetRoutinesQuery,
   useCreateRoutineSlotMutation,
+  useDeleteRoutineSlotMutation,
   useGetExamsQuery,
   useRecordMarksMutation,
   useGenerateReportCardMutation,

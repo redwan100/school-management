@@ -76,12 +76,18 @@ export async function POST(request: Request) {
 
     const tenantId = await resolveTenantId(rawTenantId);
 
-    if (!name || !email || !admissionNumber || !rollNumber) {
+    if (!name || !email) {
       return NextResponse.json(
-        { success: false, message: "Name, email, admission number, and roll number are required" },
+        { success: false, message: "Name and email are required" },
         { status: 400 }
       );
     }
+
+    // Auto-generate Admission Number & Roll Number if not provided
+    const currentYear = new Date().getFullYear();
+    const studentCount = await prisma.studentProfile.count({ where: { tenantId } });
+    const autoAdmissionNumber = admissionNumber || `ADM-${currentYear}-${String(1001 + studentCount).padStart(4, "0")}`;
+    const autoRollNumber = rollNumber || String(studentCount + 1).padStart(2, "0");
 
     // Resolve GradeLevel and Section if not valid CUIDs
     let resolvedGradeId = gradeLevelId;
@@ -116,8 +122,8 @@ export async function POST(request: Request) {
 
     const student = await prisma.studentProfile.create({
       data: {
-        admissionNumber,
-        rollNumber,
+        admissionNumber: autoAdmissionNumber,
+        rollNumber: autoRollNumber,
         gender: gender || "MALE",
         dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : new Date("2010-01-01"),
         bloodGroup: bloodGroup || "O_POSITIVE",

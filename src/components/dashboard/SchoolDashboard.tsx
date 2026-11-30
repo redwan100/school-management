@@ -163,17 +163,17 @@ export default function SchoolDashboard({ initialTab }: SchoolDashboardProps) {
   const renderActiveRoleOverview = () => {
     switch (activeRole) {
       case "SUPER_ADMIN":
-        return <SuperAdminView />;
+        return <SuperAdminView onNavigate={handleTabChange} />;
       case "TEACHER":
-        return <TeacherView />;
+        return <TeacherView onNavigate={handleTabChange} />;
       case "STUDENT":
       case "PARENT":
-        return <StudentParentView />;
+        return <StudentParentView onNavigate={handleTabChange} />;
       case "SCHOOL_ADMIN":
       case "ACCOUNTANT":
       case "LIBRARIAN":
       default:
-        return <SchoolAdminView />;
+        return <SchoolAdminView onNavigate={handleTabChange} />;
     }
   };
 

@@ -47,19 +47,19 @@ export function FormDialog({
 }: FormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn(maxWidthMap[maxWidth], className)}>
-        <DialogHeader>
-          <div className="flex items-center justify-between pr-6">
-            <div className="flex items-center gap-2">
+      <DialogContent className={cn(maxWidthMap[maxWidth], "overflow-hidden", className)}>
+        <DialogHeader className="min-w-0">
+          <div className="flex items-center justify-between gap-2 pr-6 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               {Icon && (
-                <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
+                <div className="p-1.5 rounded-lg bg-primary/10 text-primary shrink-0">
                   <Icon className="h-4 w-4" />
                 </div>
               )}
-              <DialogTitle>{title}</DialogTitle>
+              <DialogTitle className="truncate">{title}</DialogTitle>
             </div>
             {badgeText && (
-              <Badge variant="outline" className="text-[10px] font-mono">
+              <Badge variant="outline" className="text-[10px] font-mono shrink-0">
                 {badgeText}
               </Badge>
             )}
@@ -67,7 +67,7 @@ export function FormDialog({
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
 
-        <div className="py-2">{children}</div>
+        <div className="py-2 min-w-0 w-full">{children}</div>
 
         {footer && <DialogFooter>{footer}</DialogFooter>}
       </DialogContent>
