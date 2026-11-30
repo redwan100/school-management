@@ -100,7 +100,15 @@ export async function POST(request: Request) {
         name,
         orderIndex: orderIndex ? Number(orderIndex) : 1,
         tenantId,
+        sections: {
+          create: {
+            name: "Section A",
+            capacity: 40,
+            tenantId,
+          },
+        },
       },
+      include: { sections: true },
     });
 
     return NextResponse.json({ success: true, data: gradeLevel, message: "Class created successfully!" }, { status: 201 });

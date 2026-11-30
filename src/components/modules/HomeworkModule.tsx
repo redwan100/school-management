@@ -102,14 +102,16 @@ export default function HomeworkModule() {
     }
   };
 
+  const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN" || activeRole === "TEACHER";
+
   return (
     <div className="space-y-6">
       <DashboardBanner
         badgeText="Homework & Tasks"
         title="Homework Assignment & Review Portal"
-        description={`Broadcast curriculum assignments, review student submissions, and monitor completion rates for ${activeTenantName}.`}
-        buttonText="Assign New Homework"
-        onButtonClick={() => setShowAssignModal(true)}
+        description={`Curriculum assignments, student submissions, and completion tracking for ${activeTenantName}.`}
+        buttonText={canModify ? "Assign New Homework" : undefined}
+        onButtonClick={canModify ? () => setShowAssignModal(true) : undefined}
       />
 
       {/* Metrics Row */}

@@ -42,7 +42,7 @@ import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 
 export default function FinanceModule() {
-  const { activeTenantId, activeTenantName } = useAppSelector((state) => state.auth);
+  const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
   const [activeTab, setActiveTab] = useState<"invoices" | "expenses">("invoices");
   const [statusFilter, setStatusFilter] = useState("");
 
@@ -163,6 +163,8 @@ export default function FinanceModule() {
     }
   };
 
+  const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN" || activeRole === "ACCOUNTANT";
+
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
       <DashboardBanner
@@ -170,11 +172,15 @@ export default function FinanceModule() {
         badgeSubtext={activeTenantName}
         title="Finance, Fees & Outflow Management"
         description="Student fee invoicing, payment gateway reconciliation (bKash/Nagad/Cards), and institutional expense auditing."
-        buttonText={activeTab === "invoices" ? "Generate Student Invoice" : "Record Campus Expense"}
-        onButtonClick={() => {
-          if (activeTab === "invoices") setShowCreateInvModal(true);
-          else setShowExpenseModal(true);
-        }}
+        buttonText={canModify ? (activeTab === "invoices" ? "Generate Student Invoice" : "Record Campus Expense") : undefined}
+        onButtonClick={
+          canModify
+            ? () => {
+                if (activeTab === "invoices") setShowCreateInvModal(true);
+                else setShowExpenseModal(true);
+              }
+            : undefined
+        }
       />
 
       {/* Metrics Row */}

@@ -53,7 +53,10 @@ type TabType = "STUDENTS" | "STAFF" | "HISTORY" | "ANALYTICS";
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY" | "EXCUSED";
 
 export default function AttendanceModule() {
-  const { activeTenantId, activeTenantName } = useAppSelector((state) => state.auth);
+  const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
+  const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
+  const canActivityModify = canModify || activeRole === "TEACHER";
+  const canDelete = canModify;
 
   const todayStr = new Date().toISOString().split("T")[0];
   const [activeTab, setActiveTab] = useState<TabType>("STUDENTS");
@@ -408,41 +411,45 @@ export default function AttendanceModule() {
           </Badge>
         </Button>
 
-        <Button
-          variant={activeTab === "STAFF" ? "default" : "ghost"}
-          size="sm"
-          onClick={() => setActiveTab("STAFF")}
-          className="gap-2 text-xs font-semibold h-9 rounded-lg"
-        >
-          <Briefcase className="h-4 w-4" />
-          Teacher & Staff Attendance
-          <Badge
-            variant="outline"
-            className={`ml-1 text-[10px] px-1.5 py-0 ${
-              activeTab === "STAFF" ? "border-primary-foreground/30 text-primary-foreground" : ""
-            }`}
+        {canModify && (
+          <Button
+            variant={activeTab === "STAFF" ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setActiveTab("STAFF")}
+            className="gap-2 text-xs font-semibold h-9 rounded-lg"
           >
-            {staffTotal}
-          </Badge>
-        </Button>
+            <Briefcase className="h-4 w-4" />
+            Teacher & Staff Attendance
+            <Badge
+              variant="outline"
+              className={`ml-1 text-[10px] px-1.5 py-0 ${
+                activeTab === "STAFF" ? "border-primary-foreground/30 text-primary-foreground" : ""
+              }`}
+            >
+              {staffTotal}
+            </Badge>
+          </Button>
+        )}
 
-        <Button
-          variant={activeTab === "HISTORY" ? "default" : "ghost"}
-          size="sm"
-          onClick={() => setActiveTab("HISTORY")}
-          className="gap-2 text-xs font-semibold h-9 rounded-lg"
-        >
-          <History className="h-4 w-4" />
-          Attendance Logs (Edit / Delete)
-          <Badge
-            variant="outline"
-            className={`ml-1 text-[10px] px-1.5 py-0 ${
-              activeTab === "HISTORY" ? "border-primary-foreground/30 text-primary-foreground" : ""
-            }`}
+        {canActivityModify && (
+          <Button
+            variant={activeTab === "HISTORY" ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setActiveTab("HISTORY")}
+            className="gap-2 text-xs font-semibold h-9 rounded-lg"
           >
-            Admin CRUD
-          </Badge>
-        </Button>
+            <History className="h-4 w-4" />
+            {canDelete ? "Attendance Logs (Edit / Delete)" : "Attendance Logs (Edit)"}
+            <Badge
+              variant="outline"
+              className={`ml-1 text-[10px] px-1.5 py-0 ${
+                activeTab === "HISTORY" ? "border-primary-foreground/30 text-primary-foreground" : ""
+              }`}
+            >
+              {canDelete ? "Admin CRUD" : "Edit Only"}
+            </Badge>
+          </Button>
+        )}
 
         <Button
           variant={activeTab === "ANALYTICS" ? "default" : "ghost"}
@@ -527,26 +534,32 @@ export default function AttendanceModule() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 self-end md:self-center">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={markAllStudentsPresent}
-                  className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
-                >
-                  <CheckCheck className="h-3.5 w-3.5 mr-1.5 text-emerald-600 dark:text-emerald-400" />
-                  Mark All Present
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={handleSaveStudentAttendance}
-                  disabled={isSubmitting || sectionStudents.length === 0}
-                  className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
-                >
-                  <Save className="h-3.5 w-3.5 mr-1.5" />
-                  {isSubmitting ? "Saving..." : "Save Roll Call"}
-                </Button>
-              </div>
+              {canActivityModify ? (
+                <div className="flex items-center gap-2 self-end md:self-center">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={markAllStudentsPresent}
+                    className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+                  >
+                    <CheckCheck className="h-3.5 w-3.5 mr-1.5 text-emerald-600 dark:text-emerald-400" />
+                    Mark All Present
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={handleSaveStudentAttendance}
+                    disabled={isSubmitting || sectionStudents.length === 0}
+                    className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+                  >
+                    <Save className="h-3.5 w-3.5 mr-1.5" />
+                    {isSubmitting ? "Saving..." : "Save Roll Call"}
+                  </Button>
+                </div>
+              ) : (
+                <Badge variant="outline" className="text-xs py-1 px-3 self-end md:self-center">
+                  Read-Only Roll Call
+                </Badge>
+              )}
             </div>
           </Card>
 
@@ -620,76 +633,84 @@ export default function AttendanceModule() {
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right">
-                              <div className="flex items-center justify-end gap-1">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant={status === "PRESENT" ? "default" : "outline"}
-                                  onClick={() => handleStudentStatusChange(st.id, "PRESENT")}
-                                  className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
-                                    status === "PRESENT" ? "bg-emerald-600 text-white" : ""
-                                  }`}
-                                >
-                                  Present
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant={status === "ABSENT" ? "default" : "outline"}
-                                  onClick={() => handleStudentStatusChange(st.id, "ABSENT")}
-                                  className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
-                                    status === "ABSENT" ? "bg-destructive text-destructive-foreground" : ""
-                                  }`}
-                                >
-                                  Absent
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant={status === "LATE" ? "default" : "outline"}
-                                  onClick={() => handleStudentStatusChange(st.id, "LATE")}
-                                  className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
-                                    status === "LATE" ? "bg-amber-600 text-white" : ""
-                                  }`}
-                                >
-                                  Late
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant={status === "EXCUSED" ? "default" : "outline"}
-                                  onClick={() => handleStudentStatusChange(st.id, "EXCUSED")}
-                                  className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
-                                    status === "EXCUSED" ? "bg-blue-600 text-white" : ""
-                                  }`}
-                                >
-                                  Excused
-                                </Button>
-                                {existingLog && (
-                                  <>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="ghost"
-                                      onClick={() => handleOpenEdit(existingLog, "STUDENT")}
-                                      className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
-                                      title="Edit Student Attendance"
-                                    >
-                                      <Edit2 className="h-3.5 w-3.5" />
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="ghost"
-                                      onClick={() => setDeletingRecord({ ...existingLog, _type: "STUDENT", label: `${st.user?.name || "Student"} (${selectedDate})` })}
-                                      className="h-7 w-7 p-0 text-destructive/70 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                                      title="Delete Attendance Record"
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </>
-                                )}
-                              </div>
+                              {canActivityModify ? (
+                                <div className="flex items-center justify-end gap-1">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={status === "PRESENT" ? "default" : "outline"}
+                                    onClick={() => handleStudentStatusChange(st.id, "PRESENT")}
+                                    className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
+                                      status === "PRESENT" ? "bg-emerald-600 text-white" : ""
+                                    }`}
+                                  >
+                                    Present
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={status === "ABSENT" ? "default" : "outline"}
+                                    onClick={() => handleStudentStatusChange(st.id, "ABSENT")}
+                                    className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
+                                      status === "ABSENT" ? "bg-destructive text-destructive-foreground" : ""
+                                    }`}
+                                  >
+                                    Absent
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={status === "LATE" ? "default" : "outline"}
+                                    onClick={() => handleStudentStatusChange(st.id, "LATE")}
+                                    className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
+                                      status === "LATE" ? "bg-amber-600 text-white" : ""
+                                    }`}
+                                  >
+                                    Late
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={status === "EXCUSED" ? "default" : "outline"}
+                                    onClick={() => handleStudentStatusChange(st.id, "EXCUSED")}
+                                    className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
+                                      status === "EXCUSED" ? "bg-blue-600 text-white" : ""
+                                    }`}
+                                  >
+                                    Excused
+                                  </Button>
+                                  {existingLog && (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => handleOpenEdit(existingLog, "STUDENT")}
+                                        className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
+                                        title="Edit Student Attendance"
+                                      >
+                                        <Edit2 className="h-3.5 w-3.5" />
+                                      </Button>
+                                      {canDelete && (
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="ghost"
+                                          onClick={() => setDeletingRecord({ ...existingLog, _type: "STUDENT", label: `${st.user?.name || "Student"} (${selectedDate})` })}
+                                          className="h-7 w-7 p-0 text-destructive/70 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                                          title="Delete Attendance Record"
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" />
+                                        </Button>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                              ) : (
+                                <Badge variant="outline" className="text-[10px] font-mono text-muted-foreground">
+                                  View Only
+                                </Badge>
+                              )}
                             </TableCell>
                           </TableRow>
                         );
@@ -1086,14 +1107,16 @@ export default function AttendanceModule() {
                                 <Edit2 className="h-3 w-3" />
                                 Edit
                               </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setDeletingRecord({ ...row, _type: historyTarget, label: `${name} (${dateDisplay})` })}
-                                className="h-7 px-2 text-[11px] rounded-md border-destructive/30 text-destructive hover:bg-destructive/10 cursor-pointer"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </Button>
+                              {canDelete && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setDeletingRecord({ ...row, _type: historyTarget, label: `${name} (${dateDisplay})` })}
+                                  className="h-7 px-2 text-[11px] rounded-md border-destructive/30 text-destructive hover:bg-destructive/10 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </Button>
+                              )}
                             </div>
                           </TableCell>
                         </TableRow>

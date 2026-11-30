@@ -43,6 +43,31 @@ export const baseApi = createApi({
       invalidatesTags: ["Stats", "User"],
     }),
 
+    // User Profile (Teacher Self-Update / Student Info View)
+    getProfile: builder.query<any, { userId?: string; email?: string }>({
+      query: ({ userId, email }) => {
+        const params = new URLSearchParams();
+        if (userId) params.append("userId", userId);
+        if (email) params.append("email", email);
+        return `/profile?${params.toString()}`;
+      },
+      providesTags: ["User"],
+    }),
+    updateProfile: builder.mutation<any, any>({
+      query: (data) => ({
+        url: "/profile",
+        method: "PUT",
+        body: data,
+      }),
+      invalidatesTags: ["User", "Staff", "Stats"],
+    }),
+
+    // Public Institute Overview (No Auth Required)
+    getPublicOverview: builder.query<any, void>({
+      query: () => "/public/overview",
+      providesTags: ["Notice", "Stats", "Class", "Staff", "Student"],
+    }),
+
     // Dashboard Stats
     getDashboardStats: builder.query<any, { tenantId?: string | null; role?: string }>({
       query: ({ tenantId, role }) => {
@@ -493,6 +518,9 @@ export const baseApi = createApi({
 
 export const {
   useLoginMutation,
+  useGetProfileQuery,
+  useUpdateProfileMutation,
+  useGetPublicOverviewQuery,
   useGetDashboardStatsQuery,
   useGetTenantsQuery,
   useCreateTenantMutation,

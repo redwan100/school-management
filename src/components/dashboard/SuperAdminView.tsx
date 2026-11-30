@@ -1,296 +1,232 @@
 "use client";
 
-import { useState } from "react";
-import { useGetDashboardStatsQuery, useGetTenantsQuery, useCreateTenantMutation } from "@/redux/api/baseApi";
+import { useAppSelector } from "@/redux/hooks";
+import { useGetDashboardStatsQuery, useGetStudentsQuery, useGetStaffQuery, useGetNoticesQuery } from "@/redux/api/baseApi";
 import {
-  Building2,
+  ShieldCheck,
   Users,
   GraduationCap,
-  TrendingUp,
-  Plus,
-  ExternalLink,
+  CalendarCheck,
+  Receipt,
+  BookOpen,
+  Bell,
+  Coins,
+  ArrowRight,
+  Library,
+  Award,
+  CheckCircle2,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ShadcnSelect } from "@/components/ui/form-field";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
-import { FormDialog } from "@/components/common/FormDialog";
 
 interface SuperAdminViewProps {
   onNavigate?: (tab: string) => void;
 }
 
 export default function SuperAdminView({ onNavigate }: SuperAdminViewProps) {
+  const { activeTenantId, activeTenantName, user } = useAppSelector((state) => state.auth);
+
   const { data: statsData } = useGetDashboardStatsQuery({
+    tenantId: activeTenantId,
     role: "SUPER_ADMIN",
   });
-  const { data: tenantsData } = useGetTenantsQuery();
-  const [createTenant, { isLoading: isCreating }] = useCreateTenantMutation();
+  const { data: studentsRes } = useGetStudentsQuery({ tenantId: activeTenantId });
+  const { data: staffRes } = useGetStaffQuery({ tenantId: activeTenantId });
+  const { data: noticesRes } = useGetNoticesQuery({ tenantId: activeTenantId });
 
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [email, setEmail] = useState("");
-  const [plan, setPlan] = useState("PRO");
-  const [feedbackMsg, setFeedbackMsg] = useState("");
+  const students = studentsRes?.data || [];
+  const staff = staffRes?.data || [];
+  const notices = noticesRes?.data || [];
+  const stats = statsData?.stats || {};
 
-  const stats = statsData?.stats || {
-    totalTenants: 2,
-    totalUsers: 6,
-    totalStudents: 2,
-    totalTeachers: 1,
-    mrr: 25000,
-  };
+  const totalStudents = stats.totalStudents ?? students.length;
+  const totalStaff = stats.totalTeachers ?? staff.length;
+  const totalRevenue = stats.totalRevenue ?? stats.collectedFees ?? 0;
 
-  const tenants = tenantsData?.data || [];
-
-  const handleCreateTenant = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name || !slug || !email) return;
-
-    try {
-      const res = await createTenant({
-        name,
-        slug,
-        email,
-        subscriptionPlan: plan,
-      }).unwrap();
-
-      if (res?.success) {
-        setFeedbackMsg(`Successfully onboarded school: ${name}`);
-        setName("");
-        setSlug("");
-        setEmail("");
-        setTimeout(() => {
-          setShowAddModal(false);
-          setFeedbackMsg("");
-        }, 1500);
-      }
-    } catch (err: any) {
-      setFeedbackMsg(err?.data?.message || "Failed to create tenant");
-    }
-  };
+  const quickModules = [
+    {
+      id: "students",
+      title: "Students & Admissions",
+      desc: "Add, edit, promote, or remove student records and roll assignments.",
+      icon: GraduationCap,
+      action: "Manage Students",
+    },
+    {
+      id: "staff",
+      title: "Faculty & Staff Directory",
+      desc: "Appoint teachers, edit designations/salaries, or remove staff.",
+      icon: Users,
+      action: "Manage Faculty",
+    },
+    {
+      id: "attendance",
+      title: "Attendance Administration",
+      desc: "Mark, edit, or delete daily student and teacher attendance logs.",
+      icon: CalendarCheck,
+      action: "Manage Attendance",
+    },
+    {
+      id: "academics",
+      title: "Classes, Subjects & Routine",
+      desc: "Create classes, sections, subjects, and timetable period slots.",
+      icon: BookOpen,
+      action: "Manage Academics",
+    },
+    {
+      id: "exams",
+      title: "Exams & Marksheet",
+      desc: "Record marks, manage schedules, and generate student report cards.",
+      icon: Award,
+      action: "Manage Exams",
+    },
+    {
+      id: "finance",
+      title: "Fees, Invoices & Expenses",
+      desc: "Generate student invoices, process payments, and log expenses.",
+      icon: Receipt,
+      action: "Manage Finance",
+    },
+    {
+      id: "payroll",
+      title: "HR & Monthly Payroll",
+      desc: "Generate and disburse faculty and staff monthly salary sheets.",
+      icon: Coins,
+      action: "Manage Payroll",
+    },
+    {
+      id: "notices",
+      title: "Notice Board & Circulars",
+      desc: "Publish campus notices with PDF/image attachments and pinning.",
+      icon: Bell,
+      action: "Manage Notices",
+    },
+    {
+      id: "library",
+      title: "Library & Transport Fleet",
+      desc: "Catalog library books, track issues, and manage transport routes.",
+      icon: Library,
+      action: "Manage Operations",
+    },
+  ];
 
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
-      {/* Top Banner */}
       <DashboardBanner
-        badgeText="SaaS Multi-Tenant Control Center"
-        badgeSubtext="PostgreSQL Schema Isolated"
-        title="Super Admin SaaS Platform"
-        description="Global management of registered school tenants, subscription licenses, cloud storage quotas, and platform scalability."
+        badgeText="Super Admin Full Authority"
+        badgeSubtext={activeTenantName || "Ideal International School"}
+        title={`Welcome, ${user?.name || "Super Admin"}`}
+        description="Full institutional control to create, edit, and delete any student, faculty, academic, attendance, financial, or circular record."
         actions={
-          <Button
-            onClick={() => setShowAddModal(!showAddModal)}
-            className="shadow-xs"
-          >
-            <Plus className="h-4 w-4" />
-            Onboard New School
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button size="sm" onClick={() => onNavigate?.("students")} className="cursor-pointer">
+              Manage Students
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => onNavigate?.("staff")} className="cursor-pointer">
+              Manage Faculty
+            </Button>
+          </div>
         }
       />
 
-      {/* Onboard Tenant Form Dialog */}
-      <FormDialog
-        open={showAddModal}
-        onOpenChange={setShowAddModal}
-        title="Provision New School Tenant"
-        description="Creates a dedicated tenant domain slug, default academic year, and initial schema isolation."
-        icon={Building2}
-        maxWidth="xl"
-      >
-        <form onSubmit={handleCreateTenant} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>School Name *</Label>
-              <Input
-                placeholder="e.g. St. Joseph Academy"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (!slug) {
-                    setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, "-"));
-                  }
-                }}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Subdomain Slug *</Label>
-              <Input
-                placeholder="e.g. st-joseph"
-                value={slug}
-                onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Official Email *</Label>
-              <Input
-                type="email"
-                placeholder="admin@school.edu"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>SaaS Plan</Label>
-              <ShadcnSelect
-                value={plan}
-                onValueChange={setPlan}
-                options={[
-                  { value: "BASIC", label: "Basic (Up to 500 Students)" },
-                  { value: "PRO", label: "Pro (Up to 2,000 Students)" },
-                  { value: "ENTERPRISE", label: "Enterprise (Unlimited)" },
-                ]}
-              />
-            </div>
-          </div>
-
-          {feedbackMsg && (
-            <p className="text-xs font-medium text-primary">
-              {feedbackMsg}
-            </p>
-          )}
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-border/80">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setShowAddModal(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" disabled={isCreating}>
-              {isCreating ? "Provisioning..." : "Create Tenant"}
-            </Button>
-          </div>
-        </form>
-      </FormDialog>
-
-      {/* 4 Standardized Metric Cards */}
+      {/* Institutional KPI Overview */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
-          title="Onboarded Schools"
-          value={stats.totalTenants}
-          subtitle="All active tenants"
-          icon={Building2}
-          trend="+100%"
-          trendPositive={true}
-        />
-        <MetricCard
-          title="Total Platform Users"
-          value={stats.totalUsers}
-          subtitle="Across 6 RBAC roles"
-          icon={Users}
-          trend="+18%"
-          trendPositive={true}
-        />
-        <MetricCard
-          title="Total Students Enrolled"
-          value={stats.totalStudents}
-          subtitle="Active campus learners"
+          title="Enrolled Students"
+          value={totalStudents}
+          subtitle="Active institutional learners"
           icon={GraduationCap}
         />
         <MetricCard
-          title="Monthly Recurring (MRR)"
-          value={`৳ ${Number(stats.mrr).toLocaleString()}`}
-          subtitle="Enterprise subscriptions"
-          icon={TrendingUp}
-          trend="+24%"
-          trendPositive={true}
+          title="Faculty & Staff"
+          value={totalStaff}
+          subtitle="Teaching & admin personnel"
+          icon={Users}
+        />
+        <MetricCard
+          title="Fee Collections"
+          value={`৳ ${Number(totalRevenue || 0).toLocaleString()}`}
+          subtitle="Recorded tuition revenue"
+          icon={Receipt}
+        />
+        <MetricCard
+          title="Published Notices"
+          value={notices.length}
+          subtitle="Active campus circulars"
+          icon={Bell}
         />
       </div>
 
-      {/* Tenants Table */}
-      <Card className="rounded-xl border border-border bg-card text-card-foreground shadow-xs">
-        <CardHeader className="p-5 pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-sm font-semibold">Active Tenant Organizations</CardTitle>
-              <CardDescription className="text-xs">
-                List of registered schools with their domain mapping and database isolation metrics
-              </CardDescription>
+      {/* Role Governance Summary */}
+      <Card className="rounded-xl border border-primary/20 bg-primary/5 shadow-xs">
+        <CardContent className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-primary/10 text-primary">
+              <ShieldCheck className="h-5 w-5" />
             </div>
-            <Badge variant="outline" className="font-mono text-xs">
-              {tenants.length} Tenants Found
-            </Badge>
+            <div>
+              <p className="text-xs font-bold text-foreground">
+                Institutional Access Policy Active
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Super Admin has full modify permissions &bull; Teachers can update only their own profile &bull; Students have read-only information access.
+              </p>
+            </div>
           </div>
-        </CardHeader>
-        <CardContent className="p-5 pt-0">
-          <div className="rounded-lg border border-border overflow-hidden">
-            <Table>
-              <TableHeader className="bg-muted/50">
-                <TableRow className="border-b border-border">
-                  <TableHead className="text-xs font-semibold h-10">School Name</TableHead>
-                  <TableHead className="text-xs font-semibold h-10">Subdomain Slug</TableHead>
-                  <TableHead className="text-xs font-semibold h-10">Plan</TableHead>
-                  <TableHead className="text-xs font-semibold h-10">Status</TableHead>
-                  <TableHead className="text-xs font-semibold h-10">Students</TableHead>
-                  <TableHead className="text-xs font-semibold h-10">Staff</TableHead>
-                  <TableHead className="text-xs font-semibold h-10 text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {tenants.map((t: any) => (
-                  <TableRow key={t.id} className="hover:bg-muted/40 border-b border-border last:border-none">
-                    <TableCell className="font-medium text-xs text-foreground py-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0">
-                          {t.name.slice(0, 1)}
-                        </div>
-                        <div className="truncate">
-                          <p className="font-semibold text-xs text-foreground truncate">{t.name}</p>
-                          <p className="text-[10px] text-muted-foreground truncate">{t.email}</p>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground py-3">
-                      {t.slug}.domain.com
-                    </TableCell>
-                    <TableCell className="py-3">
-                      <Badge variant="outline" className="text-[10px] uppercase font-bold">
-                        {t.subscriptionPlan}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="py-3">
-                      <Badge variant="success" className="text-[10px]">
-                        {t.subscriptionStatus}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground py-3">
-                      {t._count?.studentProfiles ?? 0}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground py-3">
-                      {t._count?.staffProfiles ?? 0}
-                    </TableCell>
-                    <TableCell className="text-right py-3">
-                      <Button variant="ghost" size="sm" className="h-8 text-xs gap-1 text-primary">
-                        Manage
-                        <ExternalLink className="h-3 w-3" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <Badge variant="outline" className="text-[10px] font-mono text-emerald-600 border-emerald-500/30 bg-emerald-500/10 gap-1 shrink-0">
+            <CheckCircle2 className="h-3 w-3" />
+            RBAC Enforced
+          </Badge>
         </CardContent>
       </Card>
+
+      {/* Full Data Modification Modules Grid */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-bold text-foreground">All Institutional Modules (Full Modify Access)</h2>
+            <p className="text-xs text-muted-foreground">Select any module to inspect or modify records in PostgreSQL</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {quickModules.map((mod) => {
+            const Icon = mod.icon;
+            return (
+              <Card
+                key={mod.id}
+                className="rounded-xl border border-border bg-card hover:border-primary/40 transition-all shadow-xs flex flex-col justify-between"
+              >
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <div className="p-2 rounded-lg bg-primary/10 text-primary">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <Badge variant="outline" className="text-[9px] font-mono text-muted-foreground">
+                      Read / Write / Delete
+                    </Badge>
+                  </div>
+                  <CardTitle className="text-sm font-semibold pt-2">{mod.title}</CardTitle>
+                  <CardDescription className="text-xs leading-relaxed">{mod.desc}</CardDescription>
+                </CardHeader>
+                <CardContent className="pt-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onNavigate?.(mod.id)}
+                    className="w-full h-8 text-xs font-medium justify-between cursor-pointer"
+                  >
+                    <span>{mod.action}</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

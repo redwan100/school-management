@@ -108,14 +108,16 @@ export default function LessonPlanModule() {
     }
   };
 
+  const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN" || activeRole === "TEACHER";
+
   return (
     <div className="space-y-6">
       <DashboardBanner
         badgeText="Pedagogy & Curriculum"
         title="Teacher Lesson Planning & Syllabus Tracker"
-        description={`Organize unit objectives, schedule upcoming lecture topics, and track curriculum coverage for ${activeTenantName}.`}
-        buttonText="Plan New Lesson"
-        onButtonClick={() => setShowModal(true)}
+        description={`Unit objectives, upcoming lecture topics, and curriculum coverage for ${activeTenantName}.`}
+        buttonText={canModify ? "Plan New Lesson" : undefined}
+        onButtonClick={canModify ? () => setShowModal(true) : undefined}
       />
 
       {/* Metrics Row */}

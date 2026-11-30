@@ -225,21 +225,25 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
         badgeText="Faculty & Teacher Portal"
         badgeSubtext={activeTenantName}
         title={`Welcome back, ${user?.name || "Professor Abdur Rahim"}`}
-        description="Department of Science • Senior Faculty. Track assigned lecture periods, student attendance, broadcast homework, review personal payslips, and apply for leaves."
+        description="View your assigned class schedules, student attendance logs, syllabus plans, payslips, and manage your personal faculty profile."
         actions={
           <div className="flex gap-2">
             <Button
               size="sm"
+              onClick={() => onNavigate?.("profile")}
+              className="h-9 px-3.5 text-xs cursor-pointer"
+            >
+              Update My Profile
+            </Button>
+            <Button
+              size="sm"
               variant="outline"
               onClick={() => setShowLeaveModal(true)}
-              className="h-9 px-3 text-xs"
+              className="h-9 px-3 text-xs cursor-pointer"
             >
               <CalendarDays className="h-3.5 w-3.5 mr-1" />
               Apply Leave
             </Button>
-            <Badge variant="outline" className="text-xs py-1">
-              Duty: Active
-            </Badge>
           </div>
         }
       />

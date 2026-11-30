@@ -34,7 +34,9 @@ export async function GET(request: Request) {
         parent: {
           select: {
             fatherName: true,
+            motherName: true,
             fatherPhone: true,
+            guardianPhone: true,
           },
         },
       },
@@ -61,9 +63,14 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const {
+      firstName,
+      lastName,
       name,
       email,
       phone,
+      fatherName,
+      motherName,
+      fatherPhone,
       admissionNumber,
       rollNumber,
       gradeLevelId,
@@ -72,13 +79,31 @@ export async function POST(request: Request) {
       gender,
       dateOfBirth,
       bloodGroup,
+      religion,
+      village,
+      city,
+      district,
+      postalCode,
+      address,
     } = body;
 
-    const tenantId = await resolveTenantId(rawTenantId);
+    const resolvedAddress =
+      address?.trim() ||
+      [
+        village?.trim(),
+        city?.trim(),
+        district?.trim(),
+        postalCode?.trim() ? `Post: ${postalCode.trim()}` : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
 
-    if (!name || !email) {
+    const tenantId = await resolveTenantId(rawTenantId);
+    const fullName = (name || [firstName, lastName].filter(Boolean).join(" ")).trim();
+
+    if (!fullName || !email) {
       return NextResponse.json(
-        { success: false, message: "Name and email are required" },
+        { success: false, message: "First/Last name and email are required" },
         { status: 400 }
       );
     }
@@ -86,7 +111,8 @@ export async function POST(request: Request) {
     // Auto-generate Admission Number & Roll Number if not provided
     const currentYear = new Date().getFullYear();
     const studentCount = await prisma.studentProfile.count({ where: { tenantId } });
-    const autoAdmissionNumber = admissionNumber || `ADM-${currentYear}-${String(1001 + studentCount).padStart(4, "0")}`;
+    const autoAdmissionNumber =
+      admissionNumber || `ADM-${currentYear}-${String(1001 + studentCount).padStart(4, "0")}`;
     const autoRollNumber = rollNumber || String(studentCount + 1).padStart(2, "0");
 
     // Resolve GradeLevel and Section if not valid CUIDs
@@ -120,24 +146,56 @@ export async function POST(request: Request) {
       );
     }
 
+    // Create ParentProfile if father/mother info is provided
+    let createdParentId: string | undefined;
+    if (fatherName || motherName || fatherPhone) {
+      const parentEmail = `parent.${autoAdmissionNumber.toLowerCase()}.${Date.now()}@ideal.edu`;
+      const parentUser = await prisma.user.create({
+        data: {
+          name: fatherName || motherName || `${fullName}'s Guardian`,
+          email: parentEmail,
+          phone: fatherPhone || phone || null,
+          role: "PARENT",
+          tenantId,
+          passwordHash: "$2b$10$EpRnTzVlqHNP0.fUbXUwSOuDkGZ/vV2gGSmj7KovLg2oO32E4fR6W",
+          parentProfile: {
+            create: {
+              tenantId,
+              fatherName: fatherName || null,
+              motherName: motherName || null,
+              fatherPhone: fatherPhone || phone || null,
+              guardianName: fatherName || motherName || null,
+              guardianPhone: fatherPhone || phone || null,
+              residentialAddress: resolvedAddress || null,
+            },
+          },
+        },
+        include: { parentProfile: true },
+      });
+      createdParentId = parentUser.parentProfile?.id;
+    }
+
     const student = await prisma.studentProfile.create({
       data: {
         admissionNumber: autoAdmissionNumber,
         rollNumber: autoRollNumber,
         gender: gender || "MALE",
-        dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : new Date("2010-01-01"),
+        dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : new Date("2012-01-01"),
         bloodGroup: bloodGroup || "O_POSITIVE",
+        religion: religion || null,
+        address: resolvedAddress || null,
         gradeLevel: { connect: { id: resolvedGradeId } },
         section: { connect: { id: resolvedSectionId } },
         tenant: { connect: { id: tenantId } },
+        ...(createdParentId ? { parent: { connect: { id: createdParentId } } } : {}),
         user: {
           create: {
-            name,
+            name: fullName,
             email: email.toLowerCase().trim(),
-            phone: phone || null,
+            phone: phone || fatherPhone || null,
             role: "STUDENT",
             tenantId,
-            passwordHash: "$2b$10$EpRnTzVlqHNP0.fUbXUwSOuDkGZ/vV2gGSmj7KovLg2oO32E4fR6W", // default password
+            passwordHash: "$2b$10$EpRnTzVlqHNP0.fUbXUwSOuDkGZ/vV2gGSmj7KovLg2oO32E4fR6W",
           },
         },
       },
@@ -145,6 +203,7 @@ export async function POST(request: Request) {
         user: true,
         gradeLevel: true,
         section: true,
+        parent: true,
       },
     });
 
@@ -152,7 +211,7 @@ export async function POST(request: Request) {
       {
         success: true,
         data: student,
-        message: `Student ${name} successfully enrolled!`,
+        message: `Student ${fullName} successfully enrolled!`,
       },
       { status: 201 }
     );
@@ -160,7 +219,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        message: "Failed to create student enrollment",
+        message: "Failed to enroll student",
         error: error instanceof Error ? error.message : "Unknown error",
       },
       { status: 500 }

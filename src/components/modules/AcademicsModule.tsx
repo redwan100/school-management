@@ -32,7 +32,7 @@ import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 
 export default function AcademicsModule() {
-  const { activeTenantId, activeTenantName } = useAppSelector((state) => state.auth);
+  const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
   const { data: classesResponse } = useGetClassesQuery({ tenantId: activeTenantId });
   const { data: routinesResponse, refetch: refetchRoutines } = useGetRoutinesQuery({ tenantId: activeTenantId });
   const { data: staffResponse } = useGetStaffQuery({ tenantId: activeTenantId });
@@ -154,23 +154,29 @@ export default function AcademicsModule() {
         title="Classes, Sections & Routines"
         description="Configuration of academic grade levels, student section capacity, subject curriculums, and lecture timetables."
         actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setShowAddRoutine(true)}
-              className="cursor-pointer"
-            >
-              <Clock className="h-4 w-4 mr-1.5 text-primary" />
-              + Add Period Routine
-            </Button>
-            <Button
-              onClick={() => setShowAddClass(true)}
-              className="cursor-pointer"
-            >
-              <Plus className="h-4 w-4 mr-1.5" />
-              Add New Grade Level
-            </Button>
-          </div>
+          activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN" ? (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setShowAddRoutine(true)}
+                className="cursor-pointer"
+              >
+                <Clock className="h-4 w-4 mr-1.5 text-primary" />
+                + Add Period Routine
+              </Button>
+              <Button
+                onClick={() => setShowAddClass(true)}
+                className="cursor-pointer"
+              >
+                <Plus className="h-4 w-4 mr-1.5" />
+                Add New Grade Level
+              </Button>
+            </div>
+          ) : (
+            <Badge variant="outline" className="text-xs py-1">
+              Read-Only Timetable
+            </Badge>
+          )
         }
       />
 

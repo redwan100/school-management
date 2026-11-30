@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "EduSaaS - Multi-Tenant School Management Platform",
-  description: "Enterprise School Management SaaS built with Next.js, Shadcn UI, Tailwind CSS, Redux Toolkit, and Prisma PostgreSQL",
+  title: "Ideal International School — Institutional Management Portal",
+  description: "Single-Institution School Management Portal built with Next.js, Shadcn UI, Tailwind CSS, Redux Toolkit, and Prisma PostgreSQL",
 };
 
 export default function RootLayout({

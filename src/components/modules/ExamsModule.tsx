@@ -167,14 +167,16 @@ export default function ExamsModule() {
     }
   };
 
+  const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN" || activeRole === "TEACHER";
+
   return (
     <div className="space-y-6">
       <DashboardBanner
         badgeText="Academic Evaluation"
         title="Examinations, Online Quizzes & Marksheets"
         description={`Examination scheduling, online mock testing, marks entry, and automated GPA marksheet generation for ${activeTenantName}.`}
-        buttonText={activeRole === "STUDENT" ? undefined : "Record Student Marks"}
-        onButtonClick={activeRole === "STUDENT" ? undefined : () => setShowMarkModal(true)}
+        buttonText={canModify ? "Record Student Marks" : undefined}
+        onButtonClick={canModify ? () => setShowMarkModal(true) : undefined}
       />
 
       {/* Tabs */}

@@ -1,6 +1,8 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { UserRole } from "@/generated/prisma/client";
 
+const AUTH_STORAGE_KEY = "school_portal_auth";
+
 export interface AuthState {
   user: {
     id: string;
@@ -16,29 +18,44 @@ export interface AuthState {
   activeTenantSlug: string;
   activeTenantName: string;
   isAuthenticated: boolean;
+  hydrated: boolean;
 }
 
 const initialState: AuthState = {
-  user: {
-    id: "cmwjwsyrn000a7wuxt0ikzkz9",
-    name: "Dr. Farhan Chowdhury",
-    email: "admin@ideal.edu",
-    role: "SCHOOL_ADMIN",
-    tenantId: "cmwjwsyps00017wux0117ghfk",
-    tenantName: "Ideal International School",
-    tenantSlug: "ideal-school",
-  },
-  activeRole: "SCHOOL_ADMIN",
-  activeTenantId: "cmwjwsyps00017wux0117ghfk",
+  user: null,
+  activeRole: "STUDENT",
+  activeTenantId: null,
   activeTenantSlug: "ideal-school",
   activeTenantName: "Ideal International School",
-  isAuthenticated: true,
+  isAuthenticated: false,
+  hydrated: false,
 };
 
 export const authSlice = createSlice({
   name: "auth",
   initialState,
   reducers: {
+    hydrateAuth: (state) => {
+      if (typeof window !== "undefined") {
+        try {
+          const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed?.user?.id) {
+              state.user = parsed.user;
+              state.isAuthenticated = true;
+              state.activeRole = parsed.user.role || "STUDENT";
+              state.activeTenantId = parsed.user.tenantId || null;
+              if (parsed.user.tenantName) state.activeTenantName = parsed.user.tenantName;
+              if (parsed.user.tenantSlug) state.activeTenantSlug = parsed.user.tenantSlug;
+            }
+          }
+        } catch {
+          // Ignore malformed localStorage payload
+        }
+      }
+      state.hydrated = true;
+    },
     setCredentials: (
       state,
       action: PayloadAction<{
@@ -47,6 +64,7 @@ export const authSlice = createSlice({
     ) => {
       state.user = action.payload.user;
       state.isAuthenticated = !!action.payload.user;
+      state.hydrated = true;
       if (action.payload.user?.role) {
         state.activeRole = action.payload.user.role;
       }
@@ -59,34 +77,30 @@ export const authSlice = createSlice({
       if (action.payload.user?.tenantName) {
         state.activeTenantName = action.payload.user.tenantName;
       }
+      if (typeof window !== "undefined" && action.payload.user) {
+        try {
+          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user: action.payload.user }));
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+    },
+    updateUserProfile: (state, action: PayloadAction<Partial<NonNullable<AuthState["user"]>>>) => {
+      if (state.user) {
+        state.user = { ...state.user, ...action.payload };
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user: state.user }));
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      }
     },
     switchRole: (state, action: PayloadAction<UserRole>) => {
       state.activeRole = action.payload;
       if (state.user) {
         state.user.role = action.payload;
-        // Adjust demo user name and email according to active role for realistic preview
-        if (action.payload === "SUPER_ADMIN") {
-          state.user.name = "Super Admin (SaaS Owner)";
-          state.user.email = "superadmin@edusaas.com";
-        } else if (action.payload === "TEACHER") {
-          state.user.name = "Professor Abdur Rahim";
-          state.user.email = "teacher.rahim@ideal.edu";
-        } else if (action.payload === "STUDENT") {
-          state.user.name = "Arif Hossain";
-          state.user.email = "student.arif@ideal.edu";
-        } else if (action.payload === "PARENT") {
-          state.user.name = "Kamal Hossain (Guardian)";
-          state.user.email = "parent.kamal@ideal.edu";
-        } else if (action.payload === "ACCOUNTANT") {
-          state.user.name = "Tariqul Islam (CFO)";
-          state.user.email = "accounts@ideal.edu";
-        } else if (action.payload === "LIBRARIAN") {
-          state.user.name = "Nasrin Sultana";
-          state.user.email = "library@ideal.edu";
-        } else {
-          state.user.name = "Dr. Farhan Chowdhury";
-          state.user.email = "admin@ideal.edu";
-        }
       }
     },
     switchTenant: (
@@ -105,9 +119,17 @@ export const authSlice = createSlice({
     logout: (state) => {
       state.user = null;
       state.isAuthenticated = false;
+      state.hydrated = true;
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.removeItem(AUTH_STORAGE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+      }
     },
   },
 });
 
-export const { setCredentials, switchRole, switchTenant, logout } = authSlice.actions;
+export const { hydrateAuth, setCredentials, updateUserProfile, switchRole, switchTenant, logout } = authSlice.actions;
 export default authSlice.reducer;

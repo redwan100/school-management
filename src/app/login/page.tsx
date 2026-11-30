@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAppDispatch } from "@/redux/hooks";
+import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { setCredentials } from "@/redux/features/authSlice";
 import { useLoginMutation } from "@/redux/api/baseApi";
 import {
@@ -29,13 +30,20 @@ import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 export default function LoginPage() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const { isAuthenticated, hydrated } = useAppSelector((state) => state.auth);
   const [login, { isLoading }] = useLoginMutation();
 
-  const [selectedRole, setSelectedRole] = useState<"STUDENT" | "TEACHER" | "SCHOOL_ADMIN" | "SUPER_ADMIN">("SCHOOL_ADMIN");
-  const [email, setEmail] = useState("admin@ideal.edu");
+  const [selectedRole, setSelectedRole] = useState<"STUDENT" | "TEACHER" | "SCHOOL_ADMIN" | "SUPER_ADMIN">("SUPER_ADMIN");
+  const [email, setEmail] = useState("superadmin@saas.com");
   const [password, setPassword] = useState("password123");
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+
+  useEffect(() => {
+    if (hydrated && isAuthenticated) {
+      router.replace("/dashboard");
+    }
+  }, [hydrated, isAuthenticated, router]);
 
   const handleRoleSelect = (role: "STUDENT" | "TEACHER" | "SCHOOL_ADMIN" | "SUPER_ADMIN") => {
     setSelectedRole(role);
@@ -64,7 +72,7 @@ export default function LoginPage() {
         email,
         password,
         roleQuickLogin: selectedRole,
-        tenantSlug: "ideal-school",
+        tenantSlug: selectedRole === "SUPER_ADMIN" ? undefined : "ideal-school",
       }).unwrap();
 
       if (res?.success && res?.user) {
@@ -75,8 +83,8 @@ export default function LoginPage() {
           })
         );
         setTimeout(() => {
-          router.push("/");
-        }, 800);
+          router.push("/dashboard");
+        }, 500);
       }
     } catch (err: any) {
       setErrorMessage(err?.data?.message || "Invalid email or password. Please verify your credentials.");
@@ -87,16 +95,25 @@ export default function LoginPage() {
     <div className="min-h-screen w-full bg-background flex flex-col justify-between p-4 sm:p-6 md:p-8 font-sans">
       {/* Top Header */}
       <div className="flex items-center justify-between max-w-5xl mx-auto w-full">
-        <div className="flex items-center gap-2.5">
+        <Link href="/" className="flex items-center gap-2.5 group">
           <div className="h-9 w-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm shadow-xs">
-            S
+            <GraduationCap className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="font-bold text-sm text-foreground tracking-tight">EduSaaS Platform</h1>
-            <p className="text-[11px] text-muted-foreground">Multi-Tenant School Management</p>
+            <h1 className="font-bold text-sm text-foreground tracking-tight group-hover:text-primary transition-colors">
+              Ideal International School
+            </h1>
+            <p className="text-[11px] text-muted-foreground">Official Institutional Portal</p>
           </div>
+        </Link>
+        <div className="flex items-center gap-2.5">
+          <Link href="/">
+            <Button variant="outline" size="sm" className="h-9 text-xs cursor-pointer">
+              Public Home
+            </Button>
+          </Link>
+          <ThemeSwitcher />
         </div>
-        <ThemeSwitcher />
       </div>
 
       {/* Main Login Card */}
@@ -236,7 +253,7 @@ export default function LoginPage() {
                 onClick={() => handleRoleSelect("SUPER_ADMIN")}
                 className="text-[11px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer text-center"
               >
-                Are you a SaaS Platform Owner? Click for Super Admin Login
+                Institution Super Admin? Click for full-access credentials
               </button>
             </CardFooter>
           </form>
@@ -245,7 +262,7 @@ export default function LoginPage() {
 
       {/* Footer */}
       <div className="max-w-md mx-auto text-center text-xs text-muted-foreground">
-        &copy; 2026 EduSaaS Multi-Tenant School Infrastructure &bull; Strict PostgreSQL RBAC Isolation
+        &copy; 2026 Ideal International School &bull; Role-Protected Institutional Portal
       </div>
     </div>
   );

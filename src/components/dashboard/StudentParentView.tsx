@@ -146,11 +146,20 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
         badgeText={activeRole === "PARENT" ? "Parental Progress Portal" : "Student Learning Portal"}
         badgeSubtext={activeTenantName}
         title={activeRole === "PARENT" ? "Ward: Arif Hossain (Roll 01)" : `Hello, ${user?.name || "Arif Hossain"}`}
-        description="Class 10 • Section A • Admission ID: ADM-2026-1001. View live attendance records, pay institutional invoices with bKash/Nagad/Card, submit homework, and view official marksheets."
+        description="Class 10 • Section A • Admission ID: ADM-2026-1001. View all your academic records, class routine, attendance standing, exam marksheets, and fee statements."
         actions={
-          <Badge variant="outline" className="text-xs py-1">
-            Status: Regular Enrolled
-          </Badge>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              onClick={() => onNavigate?.("profile")}
+              className="h-9 px-3.5 text-xs cursor-pointer"
+            >
+              View Info &amp; Update Profile
+            </Button>
+            <Badge variant="outline" className="text-xs py-1">
+              Profile Editable • Info Read-Only
+            </Badge>
+          </div>
         }
       />
 
@@ -234,34 +243,18 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
             )}
 
             {dueInvoice && dueInvoice.status !== "PAID" ? (
-              <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">
-                  Instant settlement via bKash, Nagad, or Debit/Credit Cards:
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    onClick={() => {
-                      setSelectedInvoice(dueInvoice);
-                      setSelectedMethod("BKASH");
-                      setShowPaymentModal(true);
-                    }}
-                    className="flex-1 text-xs h-9 gap-1.5 bg-[#E2136E] hover:bg-[#c20f5c] text-white"
-                  >
-                    Pay with bKash
-                  </Button>
-                  <Button
-                    onClick={() => {
-                      setSelectedInvoice(dueInvoice);
-                      setSelectedMethod("CREDIT_CARD");
-                      setShowPaymentModal(true);
-                    }}
-                    variant="outline"
-                    className="flex-1 text-xs h-9 gap-1.5"
-                  >
-                    <CreditCard className="h-3.5 w-3.5" />
-                    Pay with Card
-                  </Button>
-                </div>
+              <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-2 text-xs">
+                <span className="text-amber-700 dark:text-amber-300 font-medium">
+                  Payment pending &mdash; contact accounts office or view full fee statement.
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onNavigate?.("finance")}
+                  className="h-7 px-2.5 text-[11px] shrink-0 cursor-pointer"
+                >
+                  View Fees
+                </Button>
               </div>
             ) : (
               <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-center text-xs text-emerald-600 dark:text-emerald-400 font-medium">
@@ -436,16 +429,9 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
                       Due: {new Date(hw.dueDate).toLocaleDateString()} &bull; Teacher: {hw.teacher?.user?.name || "Faculty"}
                     </span>
                   </div>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setSelectedHw(hw);
-                      setShowSubmitHwModal(true);
-                    }}
-                    className="h-8 rounded-lg px-3 text-xs bg-primary text-primary-foreground hover:bg-primary/90 shrink-0"
-                  >
-                    Submit Work
-                  </Button>
+                  <Badge variant="outline" className="text-[10px] font-mono shrink-0">
+                    Assigned
+                  </Badge>
                 </div>
               ))
             )}

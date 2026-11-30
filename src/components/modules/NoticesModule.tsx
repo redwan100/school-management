@@ -36,7 +36,8 @@ import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 
 export default function NoticesModule() {
-  const { activeTenantId, activeTenantName, user } = useAppSelector((state) => state.auth);
+  const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector((state) => state.auth);
+  const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
 
   const { data: noticesResponse, isLoading } = useGetNoticesQuery({
     tenantId: activeTenantId,
@@ -155,9 +156,9 @@ export default function NoticesModule() {
       <DashboardBanner
         badgeText="Communication"
         title="Institutional Notice Board & Bulletins"
-        description={`Broadcast official circulars, exam schedules, and holiday announcements to all stakeholders in ${activeTenantName}.`}
-        buttonText="Publish Notice"
-        onButtonClick={() => setShowNoticeModal(true)}
+        description={`Official circulars, exam schedules, and holiday announcements for ${activeTenantName}.`}
+        buttonText={canModify ? "Publish Notice" : undefined}
+        onButtonClick={canModify ? () => setShowNoticeModal(true) : undefined}
       />
 
       {/* Metrics Row */}

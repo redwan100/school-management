@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     // 1. Quick demo login switcher by role (ideal for evaluating all portals)
     if (roleQuickLogin) {
       let whereClause: any = { role: roleQuickLogin };
-      if (tenantSlug) {
+      if (tenantSlug && roleQuickLogin !== "SUPER_ADMIN") {
         whereClause.tenant = { slug: tenantSlug };
       }
       const demoUser = await prisma.user.findFirst({
@@ -19,9 +19,18 @@ export async function POST(request: Request) {
       });
 
       if (demoUser) {
+        const sanitized = sanitizeUser(demoUser);
+        if (!sanitized.tenantId) {
+          const defaultInst = await prisma.tenant.findFirst({ orderBy: { createdAt: "asc" } });
+          if (defaultInst) {
+            sanitized.tenantId = defaultInst.id;
+            sanitized.tenantName = defaultInst.name;
+            sanitized.tenantSlug = defaultInst.slug;
+          }
+        }
         return NextResponse.json({
           success: true,
-          user: sanitizeUser(demoUser),
+          user: sanitized,
           message: `Logged in as ${demoUser.name} (${demoUser.role})`,
         });
       }
