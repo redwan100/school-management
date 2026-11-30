@@ -1,0 +1,521 @@
+import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+
+export const baseApi = createApi({
+  reducerPath: "api",
+  baseQuery: fetchBaseQuery({
+    baseUrl: "/api",
+    prepareHeaders: (headers, { getState }: any) => {
+      const activeTenantId = getState()?.auth?.activeTenantId;
+      if (activeTenantId) {
+        headers.set("x-tenant-id", activeTenantId);
+      }
+      return headers;
+    },
+  }),
+  tagTypes: [
+    "Tenant",
+    "Student",
+    "Staff",
+    "Class",
+    "Routine",
+    "Exam",
+    "Finance",
+    "Attendance",
+    "Homework",
+    "Library",
+    "Transport",
+    "Notice",
+    "Stats",
+    "User",
+    "Payroll",
+    "Leave",
+    "Expense",
+    "Message",
+  ],
+  endpoints: (builder) => ({
+    // Auth endpoints
+    login: builder.mutation<any, { email?: string; password?: string; roleQuickLogin?: string; tenantSlug?: string }>({
+      query: (credentials) => ({
+        url: "/auth/login",
+        method: "POST",
+        body: credentials,
+      }),
+      invalidatesTags: ["Stats", "User"],
+    }),
+
+    // Dashboard Stats
+    getDashboardStats: builder.query<any, { tenantId?: string | null; role?: string }>({
+      query: ({ tenantId, role }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (role) params.append("role", role);
+        return `/dashboard/stats?${params.toString()}`;
+      },
+      providesTags: ["Stats"],
+    }),
+
+    // Tenants
+    getTenants: builder.query<any, void>({
+      query: () => "/tenants",
+      providesTags: ["Tenant"],
+    }),
+    createTenant: builder.mutation<any, Partial<any>>({
+      query: (newTenant) => ({
+        url: "/tenants",
+        method: "POST",
+        body: newTenant,
+      }),
+      invalidatesTags: ["Tenant", "Stats"],
+    }),
+
+    // Students
+    getStudents: builder.query<any, { tenantId?: string | null; search?: string }>({
+      query: ({ tenantId, search }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (search) params.append("search", search);
+        return `/students?${params.toString()}`;
+      },
+      providesTags: ["Student"],
+    }),
+    getStudentById: builder.query<any, string>({
+      query: (id) => `/students/${id}`,
+      providesTags: (result, error, id) => [{ type: "Student", id }],
+    }),
+    createStudent: builder.mutation<any, any>({
+      query: (newStudent) => ({
+        url: "/students",
+        method: "POST",
+        body: newStudent,
+      }),
+      invalidatesTags: ["Student", "Stats"],
+    }),
+    deleteStudent: builder.mutation<any, string>({
+      query: (id) => ({
+        url: `/students/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Student", "Stats"],
+    }),
+
+    // Staff & Faculty
+    getStaff: builder.query<any, { tenantId?: string | null; departmentId?: string }>({
+      query: ({ tenantId, departmentId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (departmentId) params.append("departmentId", departmentId);
+        return `/staff?${params.toString()}`;
+      },
+      providesTags: ["Staff"],
+    }),
+    createStaff: builder.mutation<any, any>({
+      query: (newStaff) => ({
+        url: "/staff",
+        method: "POST",
+        body: newStaff,
+      }),
+      invalidatesTags: ["Staff", "Stats"],
+    }),
+
+    // Academics: Classes, Sections, Subjects
+    getClasses: builder.query<any, { tenantId?: string | null }>({
+      query: ({ tenantId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        return `/academics/classes?${params.toString()}`;
+      },
+      providesTags: ["Class"],
+    }),
+    createAcademicEntity: builder.mutation<any, any>({
+      query: (entity) => ({
+        url: "/academics/classes",
+        method: "POST",
+        body: entity,
+      }),
+      invalidatesTags: ["Class", "Stats"],
+    }),
+
+    // Class Routines & Timetables
+    getRoutines: builder.query<any, { tenantId?: string | null; sectionId?: string; teacherId?: string }>({
+      query: ({ tenantId, sectionId, teacherId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (sectionId) params.append("sectionId", sectionId);
+        if (teacherId) params.append("teacherId", teacherId);
+        return `/academics/routines?${params.toString()}`;
+      },
+      providesTags: ["Routine"],
+    }),
+    createRoutineSlot: builder.mutation<any, any>({
+      query: (slot) => ({
+        url: "/academics/routines",
+        method: "POST",
+        body: slot,
+      }),
+      invalidatesTags: ["Routine"],
+    }),
+
+    // Examinations
+    getExams: builder.query<any, { tenantId?: string | null; studentId?: string }>({
+      query: ({ tenantId, studentId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (studentId) params.append("studentId", studentId);
+        return `/exams?${params.toString()}`;
+      },
+      providesTags: ["Exam"],
+    }),
+    recordMarks: builder.mutation<any, any>({
+      query: (markData) => ({
+        url: "/exams",
+        method: "POST",
+        body: { type: "MARKS_ENTRY", ...markData },
+      }),
+      invalidatesTags: ["Exam"],
+    }),
+    generateReportCard: builder.mutation<any, any>({
+      query: (reportData) => ({
+        url: "/exams",
+        method: "POST",
+        body: { type: "GENERATE_REPORT_CARD", ...reportData },
+      }),
+      invalidatesTags: ["Exam"],
+    }),
+
+    // Finance & Invoices
+    getInvoices: builder.query<any, { tenantId?: string | null; studentId?: string; status?: string }>({
+      query: ({ tenantId, studentId, status }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (studentId) params.append("studentId", studentId);
+        if (status) params.append("status", status);
+        return `/finance/invoices?${params.toString()}`;
+      },
+      providesTags: ["Finance"],
+    }),
+    payInvoice: builder.mutation<any, { invoiceId: string; amount: number; paymentMethod?: string; tenantId: string }>({
+      query: (payData) => ({
+        url: "/finance/invoices",
+        method: "POST",
+        body: { type: "PAYMENT", ...payData },
+      }),
+      invalidatesTags: ["Finance", "Stats"],
+    }),
+    createInvoice: builder.mutation<any, any>({
+      query: (invoiceData) => ({
+        url: "/finance/invoices",
+        method: "POST",
+        body: invoiceData,
+      }),
+      invalidatesTags: ["Finance", "Stats"],
+    }),
+
+    // Expenses
+    getExpenses: builder.query<any, { tenantId?: string | null }>({
+      query: ({ tenantId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        return `/finance/expenses?${params.toString()}`;
+      },
+      providesTags: ["Expense"],
+    }),
+    createExpense: builder.mutation<any, any>({
+      query: (expense) => ({
+        url: "/finance/expenses",
+        method: "POST",
+        body: expense,
+      }),
+      invalidatesTags: ["Expense", "Stats"],
+    }),
+
+    // Payroll & HR
+    getPayroll: builder.query<any, { tenantId?: string | null; staffId?: string; month?: number; year?: number }>({
+      query: ({ tenantId, staffId, month, year }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (staffId) params.append("staffId", staffId);
+        if (month) params.append("month", month.toString());
+        if (year) params.append("year", year.toString());
+        return `/payroll?${params.toString()}`;
+      },
+      providesTags: ["Payroll"],
+    }),
+    generatePayroll: builder.mutation<any, any>({
+      query: (payrollData) => ({
+        url: "/payroll",
+        method: "POST",
+        body: payrollData,
+      }),
+      invalidatesTags: ["Payroll", "Stats"],
+    }),
+    disbursePayroll: builder.mutation<any, { payrollId: string; paymentMethod?: string; tenantId: string }>({
+      query: (disburseData) => ({
+        url: "/payroll",
+        method: "POST",
+        body: { type: "DISBURSE", ...disburseData },
+      }),
+      invalidatesTags: ["Payroll", "Stats"],
+    }),
+
+    // Leave Management
+    getLeaves: builder.query<any, { tenantId?: string | null; staffId?: string; status?: string }>({
+      query: ({ tenantId, staffId, status }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (staffId) params.append("staffId", staffId);
+        if (status) params.append("status", status);
+        return `/leaves?${params.toString()}`;
+      },
+      providesTags: ["Leave"],
+    }),
+    applyLeave: builder.mutation<any, any>({
+      query: (leaveData) => ({
+        url: "/leaves",
+        method: "POST",
+        body: leaveData,
+      }),
+      invalidatesTags: ["Leave"],
+    }),
+    reviewLeave: builder.mutation<any, { leaveId: string; status: "APPROVED" | "REJECTED"; reviewNotes?: string; tenantId: string }>({
+      query: (reviewData) => ({
+        url: "/leaves",
+        method: "POST",
+        body: { type: "REVIEW", ...reviewData },
+      }),
+      invalidatesTags: ["Leave"],
+    }),
+
+    // Attendance
+    getAttendance: builder.query<any, { tenantId?: string | null; sectionId?: string; date?: string; studentId?: string; staffId?: string; target?: string }>({
+      query: ({ tenantId, sectionId, date, studentId, staffId, target }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (sectionId) params.append("sectionId", sectionId);
+        if (date) params.append("date", date);
+        if (studentId) params.append("studentId", studentId);
+        if (staffId) params.append("staffId", staffId);
+        if (target) params.append("target", target);
+        return `/attendance?${params.toString()}`;
+      },
+      providesTags: ["Attendance"],
+    }),
+    submitAttendance: builder.mutation<any, any>({
+      query: (attData) => ({
+        url: "/attendance",
+        method: "POST",
+        body: attData,
+      }),
+      invalidatesTags: ["Attendance", "Stats"],
+    }),
+    updateAttendance: builder.mutation<any, { id: string; type?: "STUDENT" | "STAFF"; status?: string; remarks?: string; checkIn?: string; checkOut?: string }>({
+      query: (updateData) => ({
+        url: "/attendance",
+        method: "PUT",
+        body: updateData,
+      }),
+      invalidatesTags: ["Attendance", "Stats"],
+    }),
+    deleteAttendance: builder.mutation<any, { id: string; type?: "STUDENT" | "STAFF" }>({
+      query: ({ id, type = "STUDENT" }) => ({
+        url: `/attendance?id=${id}&type=${type}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Attendance", "Stats"],
+    }),
+
+    // Homework
+    getHomework: builder.query<any, { tenantId?: string | null; sectionId?: string; teacherId?: string }>({
+      query: ({ tenantId, sectionId, teacherId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (sectionId) params.append("sectionId", sectionId);
+        if (teacherId) params.append("teacherId", teacherId);
+        return `/homework?${params.toString()}`;
+      },
+      providesTags: ["Homework"],
+    }),
+    assignHomework: builder.mutation<any, any>({
+      query: (hw) => ({
+        url: "/homework",
+        method: "POST",
+        body: hw,
+      }),
+      invalidatesTags: ["Homework"],
+    }),
+    submitHomework: builder.mutation<any, { homeworkId: string; studentId?: string; content: string; tenantId: string }>({
+      query: (subData) => ({
+        url: "/homework",
+        method: "POST",
+        body: { type: "SUBMIT", ...subData },
+      }),
+      invalidatesTags: ["Homework"],
+    }),
+
+    // Library
+    getLibraryBooks: builder.query<any, { tenantId?: string | null }>({
+      query: ({ tenantId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        return `/library?${params.toString()}`;
+      },
+      providesTags: ["Library"],
+    }),
+    addBook: builder.mutation<any, any>({
+      query: (book) => ({
+        url: "/library",
+        method: "POST",
+        body: book,
+      }),
+      invalidatesTags: ["Library"],
+    }),
+    issueBook: builder.mutation<any, { bookId: string; studentId?: string; dueDate?: string; tenantId: string }>({
+      query: (issueData) => ({
+        url: "/library",
+        method: "POST",
+        body: { type: "ISSUE", ...issueData },
+      }),
+      invalidatesTags: ["Library"],
+    }),
+    returnBook: builder.mutation<any, { issueId: string; tenantId: string }>({
+      query: (returnData) => ({
+        url: "/library",
+        method: "POST",
+        body: { type: "RETURN", ...returnData },
+      }),
+      invalidatesTags: ["Library"],
+    }),
+
+    // Lesson Plans
+    getLessonPlans: builder.query<any, { tenantId?: string | null; subjectId?: string; teacherId?: string }>({
+      query: ({ tenantId, subjectId, teacherId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (subjectId) params.append("subjectId", subjectId);
+        if (teacherId) params.append("teacherId", teacherId);
+        return `/academics/lessons?${params.toString()}`;
+      },
+      providesTags: ["Class"],
+    }),
+    createLessonPlan: builder.mutation<any, any>({
+      query: (lesson) => ({
+        url: "/academics/lessons",
+        method: "POST",
+        body: lesson,
+      }),
+      invalidatesTags: ["Class"],
+    }),
+    toggleLessonComplete: builder.mutation<any, { lessonId: string; isCompleted: boolean; tenantId: string }>({
+      query: (toggleData) => ({
+        url: "/academics/lessons",
+        method: "POST",
+        body: { type: "TOGGLE_COMPLETE", ...toggleData },
+      }),
+      invalidatesTags: ["Class"],
+    }),
+
+    // Transport
+    getTransportRoutes: builder.query<any, { tenantId?: string | null }>({
+      query: ({ tenantId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        return `/transport?${params.toString()}`;
+      },
+      providesTags: ["Transport"],
+    }),
+    createTransportRoute: builder.mutation<any, any>({
+      query: (route) => ({
+        url: "/transport",
+        method: "POST",
+        body: route,
+      }),
+      invalidatesTags: ["Transport"],
+    }),
+
+    // Notices
+    getNotices: builder.query<any, { tenantId?: string | null }>({
+      query: ({ tenantId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        return `/notices?${params.toString()}`;
+      },
+      providesTags: ["Notice"],
+    }),
+    createNotice: builder.mutation<any, any>({
+      query: (notice) => ({
+        url: "/notices",
+        method: "POST",
+        body: notice,
+      }),
+      invalidatesTags: ["Notice", "Stats"],
+    }),
+
+    // Communication / Messages
+    getConversations: builder.query<any, { tenantId?: string | null }>({
+      query: ({ tenantId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        return `/communication/messages?${params.toString()}`;
+      },
+      providesTags: ["Message"],
+    }),
+    sendMessage: builder.mutation<any, any>({
+      query: (msg) => ({
+        url: "/communication/messages",
+        method: "POST",
+        body: msg,
+      }),
+      invalidatesTags: ["Message"],
+    }),
+  }),
+});
+
+export const {
+  useLoginMutation,
+  useGetDashboardStatsQuery,
+  useGetTenantsQuery,
+  useCreateTenantMutation,
+  useGetStudentsQuery,
+  useGetStudentByIdQuery,
+  useCreateStudentMutation,
+  useDeleteStudentMutation,
+  useGetStaffQuery,
+  useCreateStaffMutation,
+  useGetClassesQuery,
+  useCreateAcademicEntityMutation,
+  useGetRoutinesQuery,
+  useCreateRoutineSlotMutation,
+  useGetExamsQuery,
+  useRecordMarksMutation,
+  useGenerateReportCardMutation,
+  useGetInvoicesQuery,
+  usePayInvoiceMutation,
+  useCreateInvoiceMutation,
+  useGetExpensesQuery,
+  useCreateExpenseMutation,
+  useGetPayrollQuery,
+  useGeneratePayrollMutation,
+  useDisbursePayrollMutation,
+  useGetLeavesQuery,
+  useApplyLeaveMutation,
+  useReviewLeaveMutation,
+  useGetAttendanceQuery,
+  useSubmitAttendanceMutation,
+  useUpdateAttendanceMutation,
+  useDeleteAttendanceMutation,
+  useGetHomeworkQuery,
+  useAssignHomeworkMutation,
+  useSubmitHomeworkMutation,
+  useGetLibraryBooksQuery,
+  useAddBookMutation,
+  useIssueBookMutation,
+  useReturnBookMutation,
+  useGetLessonPlansQuery,
+  useCreateLessonPlanMutation,
+  useToggleLessonCompleteMutation,
+  useGetTransportRoutesQuery,
+  useCreateTransportRouteMutation,
+  useGetNoticesQuery,
+  useCreateNoticeMutation,
+  useGetConversationsQuery,
+  useSendMessageMutation,
+} = baseApi;

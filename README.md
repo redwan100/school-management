@@ -1,36 +1,92 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# School Management System
 
-## Getting Started
+A full-stack modern School Management platform built with Next.js 16, Tailwind CSS v4, shadcn/ui, Redux Toolkit, and Prisma ORM with PostgreSQL.
 
-First, run the development server:
+---
+
+## 🚀 Tech Stack
+
+- **Framework:** Next.js `16.4.6` (App Router + Turbopack)
+- **UI Components:** [shadcn/ui](https://ui.shadcn.com) (`button`, `card`, `input`, `badge`, etc.)
+- **Styling:** Tailwind CSS `v4.3.3`
+- **State Management:** Redux Toolkit (`@reduxjs/toolkit` + `react-redux`)
+- **Database ORM:** Prisma `7.10.1` with `@prisma/adapter-pg`
+- **Database:** PostgreSQL
+- **Language:** TypeScript 5+ & React 19
+
+---
+
+## 📁 Project Structure
+
+```text
+├── prisma/
+│   ├── schema.prisma         # Prisma schema (User, Student, Teacher, Course)
+│   └── prisma7.config.ts     # Prisma configuration
+├── src/
+│   ├── app/
+│   │   ├── api/
+│   │   │   └── students/     # Next.js API route for Prisma CRUD
+│   │   ├── globals.css       # Tailwind CSS v4 & theme variables
+│   │   ├── layout.tsx        # Root layout with Redux Provider
+│   │   └── page.tsx          # Interactive Dashboard demo
+│   ├── components/
+│   │   ├── dashboard/        # Dashboard demo with Redux & Shadcn
+│   │   └── ui/               # shadcn UI components (button, card, input, badge)
+│   ├── generated/
+│   │   └── prisma/           # Generated Prisma Client
+│   ├── lib/
+│   │   ├── prisma.ts         # Prisma client singleton instance with PostgreSQL adapter
+│   │   └── utils.ts          # Classnames & UI utility functions
+│   └── redux/
+│       ├── features/
+│       │   └── schoolSlice.ts # Redux state slice for School/Student management
+│       ├── hooks.ts          # Typed Redux hooks (useAppDispatch, useAppSelector)
+│       ├── provider.tsx      # Client-side Redux Provider
+│       └── store.ts          # Redux Store configuration
+├── .env                      # Environment variables (DATABASE_URL)
+├── .env.example              # Template environment variables
+├── package.json
+└── tsconfig.json
+```
+
+---
+
+## 🛠️ Getting Started
+
+### 1. Configure PostgreSQL Database
+
+Update `.env` with your PostgreSQL connection URL:
+```env
+DATABASE_URL="postgresql://<USER>:<PASSWORD>@localhost:5432/<DB_NAME>?schema=public"
+```
+
+### 2. Push Database Schema or Run Migrations
+
+```bash
+# Push schema directly to your PostgreSQL database
+npm run prisma:push
+
+# Or run migrations:
+npm run prisma:migrate
+```
+
+### 3. Start Development Server
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 🗄️ Database Management
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Open Prisma Studio:**
+  ```bash
+  npm run prisma:studio
+  ```
+- **Re-generate Prisma Client:**
+  ```bash
+  npm run prisma:generate
+  ```
