@@ -24,10 +24,11 @@ import {
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 import { Button } from "@/components/ui/button";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
+import { getRouteForTab } from "@/lib/portal-routes";
 
 interface AppSidebarProps {
   currentTab: string;
-  onTabChange: (tab: string) => void;
+  onTabChange?: (tab: string) => void;
 }
 
 export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps) {
@@ -168,10 +169,13 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = currentTab === item.id;
+            const href = getRouteForTab(item.id);
             return (
-              <button
+              <Link
                 key={item.id}
-                onClick={() => onTabChange(item.id)}
+                href={href}
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => onTabChange?.(item.id)}
                 className={`w-full h-9 flex items-center gap-2.5 px-3 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer ${
                   isActive
                     ? "bg-primary/10 text-primary font-semibold"
@@ -187,7 +191,7 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
                 {isActive && (
                   <div className="h-1.5 w-1.5 rounded-full bg-primary"></div>
                 )}
-              </button>
+              </Link>
             );
           })}
         </div>

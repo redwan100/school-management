@@ -1,18 +1,20 @@
-import { Suspense } from "react";
-import SchoolDashboard from "@/components/dashboard/SchoolDashboard";
+import { redirect } from "next/navigation";
+import DashboardOverview from "@/components/dashboard/DashboardOverview";
+import { getRouteForTab, isKnownPortalTab } from "@/lib/portal-routes";
 
 export const dynamic = "force-dynamic";
 
-export default function DashboardPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="h-screen w-full flex items-center justify-center bg-background text-foreground text-sm font-medium">
-          Loading Institutional Dashboard...
-        </div>
-      }
-    >
-      <SchoolDashboard />
-    </Suspense>
-  );
+interface DashboardPageProps {
+  searchParams: Promise<{ tab?: string }>;
+}
+
+export default async function DashboardPage({ searchParams }: DashboardPageProps) {
+  const resolved = await searchParams;
+  const tab = resolved?.tab;
+
+  if (tab && tab !== "overview" && isKnownPortalTab(tab)) {
+    redirect(getRouteForTab(tab));
+  }
+
+  return <DashboardOverview />;
 }

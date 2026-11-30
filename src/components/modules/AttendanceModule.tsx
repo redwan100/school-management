@@ -382,6 +382,13 @@ export default function AttendanceModule() {
     return name.includes(query) || email.includes(query) || dept.includes(query);
   });
 
+  const getTabBadgeClass = (isActive: boolean) =>
+    `ml-1 text-[10px] px-1.5 py-0 ${
+      isActive
+        ? "bg-primary-foreground/20 hover:bg-primary-foreground/25 border-primary-foreground/35 text-primary-foreground"
+        : ""
+    }`;
+
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
       <DashboardBanner
@@ -399,7 +406,7 @@ export default function AttendanceModule() {
       />
 
       {/* Tab Switcher */}
-      <div className="flex items-center gap-2 border-b border-border pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
         <Button
           variant={activeTab === "STUDENTS" ? "default" : "ghost"}
           size="sm"
@@ -409,10 +416,8 @@ export default function AttendanceModule() {
           <GraduationCap className="h-4 w-4" />
           Student Roll Call
           <Badge
-            variant="outline"
-            className={`ml-1 text-[10px] px-1.5 py-0 ${
-              activeTab === "STUDENTS" ? "border-primary-foreground/30 text-primary-foreground" : ""
-            }`}
+            variant={activeTab === "STUDENTS" ? "ghost" : "outline"}
+            className={getTabBadgeClass(activeTab === "STUDENTS")}
           >
             {studentTotal}
           </Badge>
@@ -428,10 +433,8 @@ export default function AttendanceModule() {
             <Briefcase className="h-4 w-4" />
             Teacher & Staff Attendance
             <Badge
-              variant="outline"
-              className={`ml-1 text-[10px] px-1.5 py-0 ${
-                activeTab === "STAFF" ? "border-primary-foreground/30 text-primary-foreground" : ""
-              }`}
+              variant={activeTab === "STAFF" ? "ghost" : "outline"}
+              className={getTabBadgeClass(activeTab === "STAFF")}
             >
               {staffTotal}
             </Badge>
@@ -448,10 +451,8 @@ export default function AttendanceModule() {
             <History className="h-4 w-4" />
             {canDelete ? "Attendance Logs (Edit / Delete)" : "Attendance Logs (Edit)"}
             <Badge
-              variant="outline"
-              className={`ml-1 text-[10px] px-1.5 py-0 ${
-                activeTab === "HISTORY" ? "border-primary-foreground/30 text-primary-foreground" : ""
-              }`}
+              variant={activeTab === "HISTORY" ? "ghost" : "outline"}
+              className={getTabBadgeClass(activeTab === "HISTORY")}
             >
               {canDelete ? "Admin CRUD" : "Edit Only"}
             </Badge>

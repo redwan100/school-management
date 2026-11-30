@@ -1,5 +1,5 @@
-import { Suspense } from "react";
-import SchoolDashboard from "@/components/dashboard/SchoolDashboard";
+import { notFound, redirect } from "next/navigation";
+import { getRouteForTab, isKnownPortalTab } from "@/lib/portal-routes";
 
 export const dynamic = "force-dynamic";
 
@@ -13,15 +13,9 @@ export default async function ModulePage({ params }: ModulePageProps) {
   const resolvedParams = await params;
   const moduleName = resolvedParams.module;
 
-  return (
-    <Suspense
-      fallback={
-        <div className="h-screen w-full flex items-center justify-center bg-background text-foreground text-sm font-medium">
-          Loading {moduleName}...
-        </div>
-      }
-    >
-      <SchoolDashboard initialTab={moduleName} />
-    </Suspense>
-  );
+  if (!isKnownPortalTab(moduleName)) {
+    notFound();
+  }
+
+  redirect(getRouteForTab(moduleName));
 }

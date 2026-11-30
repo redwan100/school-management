@@ -1,0 +1,154 @@
+export const PORTAL_TAB_ROUTES = {
+  overview: "/dashboard",
+  students: "/dashboard/students",
+  staff: "/dashboard/staff",
+  attendance: "/dashboard/attendance",
+  payroll: "/dashboard/payroll",
+  leaves: "/dashboard/leaves",
+  academics: "/dashboard/academics",
+  routine: "/dashboard/routine",
+  lessons: "/dashboard/lessons",
+  homework: "/dashboard/homework",
+  exams: "/dashboard/exams",
+  marks: "/dashboard/exams",
+  finance: "/dashboard/finance",
+  fees: "/dashboard/finance",
+  library: "/dashboard/library",
+  transport: "/dashboard/library",
+  notices: "/dashboard/notices",
+  messages: "/dashboard/messages",
+  profile: "/dashboard/profile",
+  security: "/dashboard/security",
+} as const;
+
+export type PortalTab = keyof typeof PORTAL_TAB_ROUTES;
+
+export const ROLE_PERMISSIONS: Record<string, string[]> = {
+  STUDENT: [
+    "overview",
+    "profile",
+    "routine",
+    "attendance",
+    "homework",
+    "exams",
+    "finance",
+    "fees",
+    "messages",
+    "notices",
+    "library",
+  ],
+  PARENT: [
+    "overview",
+    "profile",
+    "routine",
+    "attendance",
+    "homework",
+    "exams",
+    "finance",
+    "fees",
+    "messages",
+    "notices",
+    "library",
+  ],
+  TEACHER: [
+    "overview",
+    "profile",
+    "routine",
+    "attendance",
+    "homework",
+    "exams",
+    "marks",
+    "leaves",
+    "payroll",
+    "lessons",
+    "messages",
+    "notices",
+    "library",
+  ],
+  SCHOOL_ADMIN: [
+    "overview",
+    "profile",
+    "students",
+    "staff",
+    "attendance",
+    "payroll",
+    "leaves",
+    "academics",
+    "routine",
+    "exams",
+    "marks",
+    "finance",
+    "fees",
+    "library",
+    "transport",
+    "notices",
+    "messages",
+    "lessons",
+    "security",
+  ],
+  ACCOUNTANT: [
+    "overview",
+    "profile",
+    "finance",
+    "fees",
+    "payroll",
+    "notices",
+    "messages",
+  ],
+  LIBRARIAN: [
+    "overview",
+    "profile",
+    "library",
+    "transport",
+    "notices",
+    "messages",
+  ],
+  SUPER_ADMIN: [
+    "overview",
+    "profile",
+    "students",
+    "staff",
+    "attendance",
+    "payroll",
+    "leaves",
+    "academics",
+    "routine",
+    "exams",
+    "marks",
+    "finance",
+    "fees",
+    "library",
+    "transport",
+    "notices",
+    "messages",
+    "lessons",
+    "security",
+  ],
+};
+
+export function isKnownPortalTab(tab: string): tab is PortalTab {
+  return tab in PORTAL_TAB_ROUTES;
+}
+
+export function getRouteForTab(tab: string): string {
+  if (isKnownPortalTab(tab)) {
+    return PORTAL_TAB_ROUTES[tab];
+  }
+  return "/dashboard";
+}
+
+export function getTabFromPathname(pathname: string | null): string {
+  if (!pathname || pathname === "/dashboard" || pathname === "/dashboard/") {
+    return "overview";
+  }
+  if (pathname.startsWith("/dashboard/")) {
+    const segment = pathname.slice("/dashboard/".length).split("/")[0];
+    return segment || "overview";
+  }
+  return "overview";
+}
+
+export function isRoleAuthorizedForTab(role: string, tab: string): boolean {
+  const allowedTabs = ROLE_PERMISSIONS[role] || ["overview", "profile"];
+  return allowedTabs.includes(tab);
+}
