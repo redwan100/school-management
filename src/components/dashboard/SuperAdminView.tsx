@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import { useGetDashboardStatsQuery, useGetStudentsQuery, useGetStaffQuery, useGetNoticesQuery } from "@/redux/api/baseApi";
 import {
@@ -15,12 +16,14 @@ import {
   Library,
   Award,
   CheckCircle2,
+  Plus,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
+import { CreateClassModal } from "@/components/modules/CreateClassModal";
 
 interface SuperAdminViewProps {
   onNavigate?: (tab: string) => void;
@@ -28,6 +31,7 @@ interface SuperAdminViewProps {
 
 export default function SuperAdminView({ onNavigate }: SuperAdminViewProps) {
   const { activeTenantId, activeTenantName, user } = useAppSelector((state) => state.auth);
+  const [showCreateClass, setShowCreateClass] = useState(false);
 
   const { data: statsData } = useGetDashboardStatsQuery({
     tenantId: activeTenantId,
@@ -120,7 +124,11 @@ export default function SuperAdminView({ onNavigate }: SuperAdminViewProps) {
         title={`Welcome, ${user?.name || "Super Admin"}`}
         description="Full institutional control to create, edit, and delete any student, faculty, academic, attendance, financial, or circular record."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" onClick={() => setShowCreateClass(true)} className="cursor-pointer">
+              <Plus className="h-3.5 w-3.5 mr-1" />
+              Create Class
+            </Button>
             <Button size="sm" onClick={() => onNavigate?.("students")} className="cursor-pointer">
               Manage Students
             </Button>
@@ -227,6 +235,8 @@ export default function SuperAdminView({ onNavigate }: SuperAdminViewProps) {
           })}
         </div>
       </div>
+
+      <CreateClassModal open={showCreateClass} onOpenChange={setShowCreateClass} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useAppSelector } from "@/redux/hooks";
 import {
@@ -18,8 +19,11 @@ import {
   UserCircle,
   ExternalLink,
   Award,
+  Plus,
 } from "lucide-react";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
+import { Button } from "@/components/ui/button";
+import { CreateClassModal } from "@/components/modules/CreateClassModal";
 
 interface AppSidebarProps {
   currentTab: string;
@@ -99,6 +103,8 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
 
   const navItems = getNavItems();
   const schoolName = activeTenantName || "Ideal International School";
+  const canCreateClass = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
+  const [showCreateClass, setShowCreateClass] = useState(false);
 
   return (
     <aside className="w-64 border-r border-border bg-sidebar text-sidebar-foreground flex flex-col justify-between shrink-0 select-none">
@@ -120,7 +126,7 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
         </div>
 
         {/* Role Clearance Badge */}
-        <div className="px-4 pt-4">
+        <div className="px-4 pt-4 space-y-2.5">
           <div className="px-3 py-2 rounded-lg bg-sidebar-accent/50 border border-sidebar-border flex items-center justify-between">
             <div className="flex flex-col truncate">
               <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
@@ -140,6 +146,18 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
               {activeRole}
             </span>
           </div>
+
+          {canCreateClass && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setShowCreateClass(true)}
+              className="w-full h-8 rounded-lg text-xs font-medium justify-center gap-1.5 shadow-xs cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Create Class
+            </Button>
+          )}
         </div>
 
         {/* Navigation Section */}
@@ -190,6 +208,10 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
           <ThemeSwitcher />
         </div>
       </div>
+
+      {canCreateClass && (
+        <CreateClassModal open={showCreateClass} onOpenChange={setShowCreateClass} />
+      )}
     </aside>
   );
 }

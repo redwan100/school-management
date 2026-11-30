@@ -48,6 +48,11 @@ export async function POST(request: Request) {
       qualification,
       bloodGroup,
       emergencyContact,
+      village,
+      city,
+      district,
+      postalCode,
+      address,
       joiningDate,
       basicSalary,
       baseSalary,
@@ -87,12 +92,18 @@ export async function POST(request: Request) {
       },
     });
 
-    // Format emergency contact string to include blood group if specified
-    const formattedEmergency = bloodGroup
-      ? emergencyContact
-        ? `${emergencyContact} | Blood: ${bloodGroup}`
-        : `Blood: ${bloodGroup}`
-      : emergencyContact || null;
+    // Format emergency contact metadata cleanly (comma-safe tagged storage)
+    const metaParts: string[] = [];
+    if (emergencyContact?.trim()) metaParts.push(emergencyContact.trim());
+    if (bloodGroup) metaParts.push(`Blood: ${bloodGroup}`);
+    if (village?.trim()) metaParts.push(`Village: ${village.trim()}`);
+    if (city?.trim()) metaParts.push(`City: ${city.trim()}`);
+    if (district?.trim()) metaParts.push(`District: ${district.trim()}`);
+    if (postalCode?.trim()) metaParts.push(`Post: ${postalCode.trim()}`);
+    if (!village?.trim() && !city?.trim() && !district?.trim() && !postalCode?.trim() && address?.trim()) {
+      metaParts.push(`Address: ${address.trim()}`);
+    }
+    const formattedEmergency = metaParts.length > 0 ? metaParts.join(" | ") : null;
 
     const staff = await prisma.staffProfile.create({
       data: {
@@ -125,7 +136,24 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   try {
     const body = await request.json();
-    const { id, name, email, phone, role, employeeId, designation, qualification, bloodGroup, emergencyContact, baseSalary } = body;
+    const {
+      id,
+      name,
+      email,
+      phone,
+      role,
+      employeeId,
+      designation,
+      qualification,
+      bloodGroup,
+      emergencyContact,
+      village,
+      city,
+      district,
+      postalCode,
+      address,
+      baseSalary,
+    } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, message: "Staff ID is required" }, { status: 400 });
@@ -153,12 +181,18 @@ export async function PUT(request: Request) {
       });
     }
 
-    // Update Staff Profile info
-    const formattedEmergency = bloodGroup
-      ? emergencyContact
-        ? `${emergencyContact} | Blood: ${bloodGroup}`
-        : `Blood: ${bloodGroup}`
-      : emergencyContact;
+    // Update Staff Profile metadata (comma-safe tagged storage)
+    const metaParts: string[] = [];
+    if (emergencyContact?.trim()) metaParts.push(emergencyContact.trim());
+    if (bloodGroup) metaParts.push(`Blood: ${bloodGroup}`);
+    if (village?.trim()) metaParts.push(`Village: ${village.trim()}`);
+    if (city?.trim()) metaParts.push(`City: ${city.trim()}`);
+    if (district?.trim()) metaParts.push(`District: ${district.trim()}`);
+    if (postalCode?.trim()) metaParts.push(`Post: ${postalCode.trim()}`);
+    if (!village?.trim() && !city?.trim() && !district?.trim() && !postalCode?.trim() && address?.trim()) {
+      metaParts.push(`Address: ${address.trim()}`);
+    }
+    const formattedEmergency = metaParts.length > 0 ? metaParts.join(" | ") : undefined;
 
     const updatedStaff = await prisma.staffProfile.update({
       where: { id },

@@ -40,7 +40,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { type, name, orderIndex, gradeLevelId, capacity, code, tenantId: rawTenantId } = body;
+    const { type, name, orderIndex, gradeLevelId, capacity, sectionName, code, tenantId: rawTenantId } = body;
 
     const tenantId = await resolveTenantId(rawTenantId);
 
@@ -102,8 +102,8 @@ export async function POST(request: Request) {
         tenantId,
         sections: {
           create: {
-            name: "Section A",
-            capacity: 40,
+            name: sectionName?.trim() || "Section A",
+            capacity: capacity ? Number(capacity) : 40,
             tenantId,
           },
         },

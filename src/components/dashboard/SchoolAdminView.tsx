@@ -44,6 +44,7 @@ import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 import { StudentAdmissionModal } from "@/components/modules/StudentAdmissionModal";
+import { CreateClassModal } from "@/components/modules/CreateClassModal";
 
 interface SchoolAdminViewProps {
   onNavigate?: (tab: string) => void;
@@ -66,6 +67,7 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
   const [createStudent, { isLoading: isEnrolling }] = useCreateStudentMutation();
 
   const [showEnrollModal, setShowEnrollModal] = useState(false);
+  const [showCreateClass, setShowCreateClass] = useState(false);
   const [studentName, setStudentName] = useState("");
   const [studentEmail, setStudentEmail] = useState("");
   const [admissionNo, setAdmissionNo] = useState("");
@@ -137,13 +139,23 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
         title={activeTenantName}
         description="Comprehensive administration of campus admissions, faculty schedules, tuition invoicing, student attendance, and circulars."
         actions={
-          <Button
-            onClick={() => setShowEnrollModal(!showEnrollModal)}
-            className="shadow-xs"
-          >
-            <Plus className="h-4 w-4" />
-            Enroll New Student
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setShowCreateClass(true)}
+              className="shadow-xs cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              Create Class
+            </Button>
+            <Button
+              onClick={() => setShowEnrollModal(!showEnrollModal)}
+              className="shadow-xs cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              Enroll New Student
+            </Button>
+          </div>
         }
       />
 
@@ -151,6 +163,11 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
       <StudentAdmissionModal
         open={showEnrollModal}
         onOpenChange={setShowEnrollModal}
+      />
+
+      <CreateClassModal
+        open={showCreateClass}
+        onOpenChange={setShowCreateClass}
       />
 
       {/* 4 Standardized Metric Cards */}

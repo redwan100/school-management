@@ -60,6 +60,60 @@ import {
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
+import { AddressFieldsCard } from "@/components/common/AddressFieldsCard";
+
+function parseStaffMeta(raw?: string | null) {
+  let bloodGroup = "A_POSITIVE";
+  let emergencyPhone = "";
+  let village = "";
+  let city = "";
+  let district = "";
+  let postalCode = "";
+  let fullAddress = "";
+
+  if (!raw) {
+    return { bloodGroup, emergencyPhone, village, city, district, postalCode, fullAddress };
+  }
+
+  const segments = raw.split("|").map((s) => s.trim());
+  for (const seg of segments) {
+    if (seg.startsWith("Blood:")) {
+      bloodGroup = seg.replace("Blood:", "").trim() || "A_POSITIVE";
+    } else if (seg.startsWith("Village:")) {
+      village = seg.replace("Village:", "").trim();
+    } else if (seg.startsWith("City:")) {
+      city = seg.replace("City:", "").trim();
+    } else if (seg.startsWith("District:")) {
+      district = seg.replace("District:", "").trim();
+    } else if (seg.startsWith("Post:")) {
+      postalCode = seg.replace("Post:", "").trim();
+    } else if (seg.startsWith("Address:")) {
+      fullAddress = seg.replace("Address:", "").trim();
+      const addrParts = fullAddress.split(",").map((p) => p.trim());
+      const nonPost = addrParts.filter((p) => !p.startsWith("Post:"));
+      const postPart = addrParts.find((p) => p.startsWith("Post:"));
+      if (nonPost.length >= 3) {
+        district = nonPost[nonPost.length - 1];
+        city = nonPost[nonPost.length - 2];
+        village = nonPost.slice(0, nonPost.length - 2).join(", ");
+      } else {
+        if (nonPost[0]) village = nonPost[0];
+        if (nonPost[1]) city = nonPost[1];
+      }
+      if (postPart) postalCode = postPart.replace("Post:", "").trim();
+    } else if (seg) {
+      emergencyPhone = seg;
+    }
+  }
+
+  if (!fullAddress) {
+    fullAddress = [village, city, district, postalCode ? `Post: ${postalCode}` : ""]
+      .filter(Boolean)
+      .join(", ");
+  }
+
+  return { bloodGroup, emergencyPhone, village, city, district, postalCode, fullAddress };
+}
 
 export default function StaffModule() {
   const { activeTenantId, activeTenantName } = useAppSelector((state) => state.auth);
@@ -81,6 +135,10 @@ export default function StaffModule() {
   const [qualification, setQualification] = useState("M.Sc in Physics / B.Ed");
   const [bloodGroup, setBloodGroup] = useState("A_POSITIVE");
   const [emergencyContact, setEmergencyContact] = useState("");
+  const [village, setVillage] = useState("");
+  const [city, setCity] = useState("");
+  const [district, setDistrict] = useState("");
+  const [postalCode, setPostalCode] = useState("");
   const [salary, setSalary] = useState("65000");
   const [role, setRole] = useState("TEACHER");
   const [feedback, setFeedback] = useState("");
@@ -94,6 +152,11 @@ export default function StaffModule() {
   const [editDesignation, setEditDesignation] = useState("");
   const [editQualification, setEditQualification] = useState("");
   const [editBloodGroup, setEditBloodGroup] = useState("A_POSITIVE");
+  const [editEmergencyContact, setEditEmergencyContact] = useState("");
+  const [editVillage, setEditVillage] = useState("");
+  const [editCity, setEditCity] = useState("");
+  const [editDistrict, setEditDistrict] = useState("");
+  const [editPostalCode, setEditPostalCode] = useState("");
   const [editSalary, setEditSalary] = useState("65000");
   const [editEmployeeId, setEditEmployeeId] = useState("");
   const [editFeedback, setEditFeedback] = useState("");
@@ -129,6 +192,10 @@ export default function StaffModule() {
         qualification,
         bloodGroup,
         emergencyContact,
+        village: village.trim() || undefined,
+        city: city.trim() || undefined,
+        district: district.trim() || undefined,
+        postalCode: postalCode.trim() || undefined,
         baseSalary: Number(salary),
         tenantId: activeTenantId || "ideal-school",
       }).unwrap();
@@ -140,6 +207,10 @@ export default function StaffModule() {
       setEmployeeId("");
       setDesignation("");
       setEmergencyContact("");
+      setVillage("");
+      setCity("");
+      setDistrict("");
+      setPostalCode("");
       setTimeout(() => {
         setShowAddModal(false);
         setFeedback("");
@@ -157,11 +228,13 @@ export default function StaffModule() {
     setEditRole(staff.user?.role || "TEACHER");
     setEditDesignation(staff.designation || "");
     setEditQualification(staff.qualification || "");
-    let bg = "A_POSITIVE";
-    if (staff.emergencyContact && staff.emergencyContact.includes("Blood: ")) {
-      bg = staff.emergencyContact.split("Blood: ")[1]?.trim() || "A_POSITIVE";
-    }
-    setEditBloodGroup(bg);
+    const meta = parseStaffMeta(staff.emergencyContact);
+    setEditBloodGroup(meta.bloodGroup);
+    setEditEmergencyContact(meta.emergencyPhone);
+    setEditVillage(meta.village);
+    setEditCity(meta.city);
+    setEditDistrict(meta.district);
+    setEditPostalCode(meta.postalCode);
     setEditSalary(String(staff.baseSalary || 65000));
     setEditEmployeeId(staff.employeeId || "");
     setEditFeedback("");
@@ -182,6 +255,11 @@ export default function StaffModule() {
         designation: editDesignation,
         qualification: editQualification,
         bloodGroup: editBloodGroup,
+        emergencyContact: editEmergencyContact.trim() || undefined,
+        village: editVillage.trim() || undefined,
+        city: editCity.trim() || undefined,
+        district: editDistrict.trim() || undefined,
+        postalCode: editPostalCode.trim() || undefined,
         baseSalary: Number(editSalary),
       }).unwrap();
 
@@ -230,12 +308,12 @@ export default function StaffModule() {
         open={showAddModal}
         onOpenChange={setShowAddModal}
         title="Appoint New Faculty or Staff Member"
-        description="Creates staff profile, departmental assignment, and payroll profile in PostgreSQL."
+        description="Creates staff profile, address details, departmental assignment, and payroll profile in PostgreSQL."
         icon={Users}
         badgeText="HR Onboarding"
-        maxWidth="lg"
+        maxWidth="2xl"
       >
-        <form onSubmit={handleAddStaff} className="space-y-4">
+        <form onSubmit={handleAddStaff} className="space-y-4 max-h-[78vh] overflow-y-auto pr-1">
           {feedback && (
             <div className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
               feedback.includes("Successfully") || feedback.includes("added")
@@ -298,14 +376,23 @@ export default function StaffModule() {
             </div>
           </div>
 
-          {/* Section 3: Qualification, Blood Group & Contact */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Section 3: Qualification, Phone, Blood Group & Emergency Contact (Balanced 2×2 Grid) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Academic Qualification</Label>
+              <Label>Qualification</Label>
               <Input
-                placeholder="e.g. M.Sc in Mathematics, B.Ed"
+                placeholder="e.g. M.Sc in Physics, B.Ed"
                 value={qualification}
                 onChange={(e) => setQualification(e.target.value)}
+                className="h-9 text-xs rounded-lg"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Primary Phone</Label>
+              <Input
+                placeholder="+8801700112233"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
                 className="h-9 text-xs rounded-lg"
               />
             </div>
@@ -318,29 +405,41 @@ export default function StaffModule() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Primary Phone</Label>
+              <Label>Emergency Contact</Label>
               <Input
-                placeholder="+8801700112233"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+8801800000000"
+                value={emergencyContact}
+                onChange={(e) => setEmergencyContact(e.target.value)}
                 className="h-9 text-xs rounded-lg"
               />
             </div>
           </div>
 
-          {/* Section 4: Employee ID & Salary Card */}
+          {/* Section 4: Address Details (Village, City, District, Postal Code) */}
+          <AddressFieldsCard
+            village={village}
+            city={city}
+            district={district}
+            postalCode={postalCode}
+            onVillageChange={setVillage}
+            onCityChange={setCity}
+            onDistrictChange={setDistrict}
+            onPostalCodeChange={setPostalCode}
+          />
+
+          {/* Section 5: Employee ID & Salary Card */}
           <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                <Sparkles className="h-3.5 w-3.5 text-primary" />
-                <span>Faculty Identification & Compensation (Auto-Assigned)</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground whitespace-nowrap">
+                <Sparkles className="h-3.5 w-3.5 text-primary shrink-0" />
+                <span>Faculty ID &amp; Compensation</span>
               </div>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => setEmployeeId(nextEmployeeId)}
-                className="h-7 px-2.5 text-[11px] gap-1.5 border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
+                className="h-7 px-2.5 text-[11px] gap-1.5 border-primary/30 text-primary hover:bg-primary/10 cursor-pointer shrink-0"
               >
                 <RefreshCw className="h-3 w-3" />
                 Auto-Generate ID
@@ -348,10 +447,10 @@ export default function StaffModule() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <Label className="text-[11px] font-medium text-foreground">Employee ID</Label>
-                  <Badge variant="outline" className="text-[9px] py-0 font-mono text-primary border-primary/30">
+              <div className="space-y-1.5">
+                <div className="h-5 flex items-center justify-between gap-2">
+                  <Label className="text-[11px] font-medium text-foreground whitespace-nowrap">Employee ID</Label>
+                  <Badge variant="outline" className="text-[9px] py-0 font-mono text-primary border-primary/30 whitespace-nowrap shrink-0">
                     Auto-Filled
                   </Badge>
                 </div>
@@ -363,10 +462,12 @@ export default function StaffModule() {
                 />
               </div>
 
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <Label className="text-[11px] font-medium text-foreground">Base Monthly Salary (BDT) *</Label>
-                  <span className="text-[10px] text-muted-foreground font-mono">Gross Pay</span>
+              <div className="space-y-1.5">
+                <div className="h-5 flex items-center justify-between gap-2">
+                  <Label className="text-[11px] font-medium text-foreground whitespace-nowrap">Base Salary (BDT) *</Label>
+                  <Badge variant="outline" className="text-[9px] py-0 font-mono text-muted-foreground border-border whitespace-nowrap shrink-0">
+                    Monthly Gross
+                  </Badge>
                 </div>
                 <Input
                   type="number"
@@ -470,7 +571,14 @@ export default function StaffModule() {
                       ৳ {Number(st.baseSalary).toLocaleString()}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground py-3">
-                      {st.user?.phone || "+8801711002233"}
+                      <div className="space-y-0.5">
+                        <p className="text-foreground">{st.user?.phone || "+8801711002233"}</p>
+                        {parseStaffMeta(st.emergencyContact).fullAddress && (
+                          <p className="text-[10px] text-muted-foreground truncate max-w-[180px]">
+                            {parseStaffMeta(st.emergencyContact).fullAddress}
+                          </p>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="text-right py-3">
                       <div className="flex items-center justify-end gap-1.5">
@@ -512,12 +620,12 @@ export default function StaffModule() {
         open={!!editingStaff}
         onOpenChange={(open) => !open && setEditingStaff(null)}
         title="Edit Faculty / Staff Member"
-        description="Update profile credentials, institutional designation, salary and roles."
+        description="Update profile credentials, address, institutional designation, salary and roles."
         icon={Edit2}
         badgeText="Update Record"
-        maxWidth="lg"
+        maxWidth="2xl"
       >
-        <form onSubmit={handleUpdateStaff} className="space-y-4">
+        <form onSubmit={handleUpdateStaff} className="space-y-4 max-h-[78vh] overflow-y-auto pr-1">
           {editFeedback && (
             <div className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
               editFeedback.includes("successfully") || editFeedback.includes("Updated")
@@ -575,12 +683,20 @@ export default function StaffModule() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Academic Qualification</Label>
+              <Label>Qualification</Label>
               <Input
                 value={editQualification}
                 onChange={(e) => setEditQualification(e.target.value)}
+                className="h-9 text-xs rounded-lg"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Primary Phone</Label>
+              <Input
+                value={editPhone}
+                onChange={(e) => setEditPhone(e.target.value)}
                 className="h-9 text-xs rounded-lg"
               />
             </div>
@@ -593,10 +709,11 @@ export default function StaffModule() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Primary Phone</Label>
+              <Label>Emergency Contact</Label>
               <Input
-                value={editPhone}
-                onChange={(e) => setEditPhone(e.target.value)}
+                value={editEmergencyContact}
+                onChange={(e) => setEditEmergencyContact(e.target.value)}
+                placeholder="+8801800000000"
                 className="h-9 text-xs rounded-lg"
               />
             </div>
@@ -622,6 +739,18 @@ export default function StaffModule() {
               />
             </div>
           </div>
+
+          {/* Address Details in Edit Modal */}
+          <AddressFieldsCard
+            village={editVillage}
+            city={editCity}
+            district={editDistrict}
+            postalCode={editPostalCode}
+            onVillageChange={setEditVillage}
+            onCityChange={setEditCity}
+            onDistrictChange={setEditDistrict}
+            onPostalCodeChange={setEditPostalCode}
+          />
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
             <Button

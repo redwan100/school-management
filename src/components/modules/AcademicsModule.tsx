@@ -5,7 +5,6 @@ import { useAppSelector } from "@/redux/hooks";
 import {
   useGetClassesQuery,
   useGetRoutinesQuery,
-  useCreateAcademicEntityMutation,
   useCreateRoutineSlotMutation,
   useDeleteRoutineSlotMutation,
   useGetStaffQuery,
@@ -30,21 +29,18 @@ import { ShadcnSelect } from "@/components/ui/form-field";
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
+import { CreateClassModal } from "@/components/modules/CreateClassModal";
 
 export default function AcademicsModule() {
   const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
   const { data: classesResponse } = useGetClassesQuery({ tenantId: activeTenantId });
   const { data: routinesResponse, refetch: refetchRoutines } = useGetRoutinesQuery({ tenantId: activeTenantId });
   const { data: staffResponse } = useGetStaffQuery({ tenantId: activeTenantId });
-  const [createEntity, { isLoading: isCreating }] = useCreateAcademicEntityMutation();
   const [createRoutineSlot, { isLoading: isCreatingRoutine }] = useCreateRoutineSlotMutation();
   const [deleteRoutineSlot, { isLoading: isDeletingRoutine }] = useDeleteRoutineSlotMutation();
 
   // Modal 1: Add Class (Grade Level)
   const [showAddClass, setShowAddClass] = useState(false);
-  const [classNameInput, setClassNameInput] = useState("");
-  const [orderIndex, setOrderIndex] = useState("11");
-  const [feedback, setFeedback] = useState("");
 
   // Modal 2: Add Class Period Routine
   const [showAddRoutine, setShowAddRoutine] = useState(false);
@@ -79,29 +75,6 @@ export default function AcademicsModule() {
       className: cls.name,
     }))
   );
-
-  const handleCreateClass = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!classNameInput) return;
-
-    try {
-      await createEntity({
-        type: "GRADE_LEVEL",
-        name: classNameInput,
-        orderIndex: Number(orderIndex),
-        tenantId: activeTenantId || "ideal-school",
-      }).unwrap();
-
-      setFeedback(`Class "${classNameInput}" created successfully!`);
-      setClassNameInput("");
-      setTimeout(() => {
-        setShowAddClass(false);
-        setFeedback("");
-      }, 1500);
-    } catch (err: any) {
-      setFeedback(err?.data?.message || "Failed to create class");
-    }
-  };
 
   const handleCreateRoutinePeriod = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,32 +153,7 @@ export default function AcademicsModule() {
         }
       />
 
-      <FormDialog
-        open={showAddClass}
-        onOpenChange={setShowAddClass}
-        title="Create Grade Level (Class)"
-        description="Add a new academic class level for student admissions and curriculum routine planning."
-        icon={Layers}
-        maxWidth="md"
-      >
-        <form onSubmit={handleCreateClass} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2 space-y-1">
-              <Label>Class Name *</Label>
-              <Input placeholder="e.g. Class 11 (Science)" value={classNameInput} onChange={(e) => setClassNameInput(e.target.value)} required />
-            </div>
-            <div className="space-y-1">
-              <Label>Sort Order</Label>
-              <Input type="number" value={orderIndex} onChange={(e) => setOrderIndex(e.target.value)} required />
-            </div>
-          </div>
-          {feedback && <p className="text-xs font-medium text-primary">{feedback}</p>}
-          <div className="flex justify-end gap-2 pt-2 border-t border-border/80">
-            <Button type="button" variant="outline" size="sm" onClick={() => setShowAddClass(false)}>Cancel</Button>
-            <Button type="submit" size="sm" disabled={isCreating}>{isCreating ? "Saving..." : "Save Grade Level"}</Button>
-          </div>
-        </form>
-      </FormDialog>
+      <CreateClassModal open={showAddClass} onOpenChange={setShowAddClass} />
 
       {/* Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

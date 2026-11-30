@@ -30,6 +30,7 @@ import {
   Trash2,
   Filter,
   History,
+  Plus,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,7 @@ import {
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
+import { CreateClassModal } from "@/components/modules/CreateClassModal";
 
 type TabType = "STUDENTS" | "STAFF" | "HISTORY" | "ANALYTICS";
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY" | "EXCUSED";
@@ -62,6 +64,7 @@ export default function AttendanceModule() {
   const [activeTab, setActiveTab] = useState<TabType>("STUDENTS");
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [selectedSectionId, setSelectedSectionId] = useState("");
+  const [showCreateClass, setShowCreateClass] = useState(false);
   const [staffSearchQuery, setStaffSearchQuery] = useState("");
 
   // Student Attendance State
@@ -143,10 +146,14 @@ export default function AttendanceModule() {
     }
   }, [allSections, selectedSectionId]);
 
-  // Filter students belonging to chosen section
-  const sectionStudents = selectedSectionId
-    ? students.filter((st: any) => st.sectionId === selectedSectionId || !st.sectionId)
-    : students;
+  // Filter students belonging strictly to the chosen class & section
+  const sectionStudents =
+    allSections.length > 0 && selectedSectionId
+      ? students.filter((st: any) => st.sectionId === selectedSectionId)
+      : [];
+
+  const canMarkAttendance =
+    allSections.length > 0 && Boolean(selectedSectionId) && sectionStudents.length > 0;
 
   // Initialize student attendance sheet
   useEffect(() => {
@@ -520,19 +527,46 @@ export default function AttendanceModule() {
                   />
                 </div>
 
-                <div className="space-y-1 min-w-[200px]">
-                  <Label>Class & Section</Label>
-                  <ShadcnSelect
-                    value={selectedSectionId}
-                    onValueChange={setSelectedSectionId}
-                    placeholder="Select class section"
-                    options={allSections.map((sec: any) => ({
-                      value: sec.id,
-                      label: `${sec.className} — Section ${sec.name}`,
-                    }))}
-                  />
+                <div className="space-y-1 min-w-[210px]">
+                  <Label>Class &amp; Section</Label>
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1">
+                      <ShadcnSelect
+                        value={selectedSectionId}
+                        onValueChange={setSelectedSectionId}
+                        disabled={allSections.length === 0}
+                        placeholder={allSections.length === 0 ? "No Class / Section Available" : "Select class section"}
+                        options={allSections.map((sec: any) => {
+                          const secDisplay = sec.name?.toLowerCase().startsWith("section")
+                            ? sec.name
+                            : `Section ${sec.name}`;
+                          return {
+                            value: sec.id,
+                            label: `${sec.className} — ${secDisplay}`,
+                          };
+                        })}
+                      />
+                    </div>
+                    {canModify && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowCreateClass(true)}
+                        title="Create new class"
+                        className="h-9 px-2.5 rounded-lg text-xs font-medium shrink-0 cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5 mr-1" />
+                        Class
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
+
+              {canModify && (
+                <CreateClassModal open={showCreateClass} onOpenChange={setShowCreateClass} />
+              )}
 
               {canActivityModify ? (
                 <div className="flex items-center gap-2 self-end md:self-center">
@@ -540,7 +574,9 @@ export default function AttendanceModule() {
                     variant="outline"
                     size="sm"
                     onClick={markAllStudentsPresent}
-                    className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+                    disabled={!canMarkAttendance}
+                    title={!canMarkAttendance ? "Select a class with enrolled students to mark attendance" : "Mark all students present"}
+                    className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <CheckCheck className="h-3.5 w-3.5 mr-1.5 text-emerald-600 dark:text-emerald-400" />
                     Mark All Present
@@ -548,8 +584,9 @@ export default function AttendanceModule() {
                   <Button
                     size="sm"
                     onClick={handleSaveStudentAttendance}
-                    disabled={isSubmitting || sectionStudents.length === 0}
-                    className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+                    disabled={isSubmitting || !canMarkAttendance}
+                    title={!canMarkAttendance ? "Select a class with enrolled students to save roll call" : "Save attendance roll call"}
+                    className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Save className="h-3.5 w-3.5 mr-1.5" />
                     {isSubmitting ? "Saving..." : "Save Roll Call"}
@@ -789,7 +826,8 @@ export default function AttendanceModule() {
                   variant="outline"
                   size="sm"
                   onClick={markAllStaffPresent}
-                  className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+                  disabled={filteredStaffList.length === 0}
+                  className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <CheckCheck className="h-3.5 w-3.5 mr-1.5 text-emerald-600 dark:text-emerald-400" />
                   Quick All Staff Present

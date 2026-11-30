@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { FormDialog } from "@/components/common/FormDialog";
+import { AddressFieldsCard } from "@/components/common/AddressFieldsCard";
 
 const GENDER_OPTIONS = [
   { value: "MALE", label: "Male" },
@@ -332,45 +333,16 @@ export function StudentAdmissionModal({
         </div>
 
         {/* 4. Address Details (Village, City, District, Postal Code) */}
-        <div className="p-3.5 rounded-xl border border-border bg-muted/25 space-y-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Present &amp; Permanent Address
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>Village / House / Road</Label>
-              <Input
-                placeholder="e.g. House 12, Mirpur"
-                value={village}
-                onChange={(e) => setVillage(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>City / Upazila</Label>
-              <Input
-                placeholder="e.g. Dhaka North"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>District</Label>
-              <Input
-                placeholder="e.g. Dhaka"
-                value={district}
-                onChange={(e) => setDistrict(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Postal Code</Label>
-              <Input
-                placeholder="e.g. 1216"
-                value={postalCode}
-                onChange={(e) => setPostalCode(e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
+        <AddressFieldsCard
+          village={village}
+          city={city}
+          district={district}
+          postalCode={postalCode}
+          onVillageChange={setVillage}
+          onCityChange={setCity}
+          onDistrictChange={setDistrict}
+          onPostalCodeChange={setPostalCode}
+        />
 
         {/* 5. Academic Placement */}
         <div className="space-y-1.5">
