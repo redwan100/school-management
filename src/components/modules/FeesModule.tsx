@@ -689,12 +689,14 @@ export default function FeesModule() {
           title={canManage ? "Pending Fee Dues" : "Visual Attachments"}
           value={
             canManage
-              ? pendingStudentEntries.length.toString()
+              ? filteredPendingEntries.length.toString()
               : withImagesCount.toString()
           }
           description={
             canManage
-              ? `${clearedStudentEntriesCount} student fee(s) already paid`
+              ? hasActivePendingFilters
+                ? `Filtered unpaid student dues`
+                : `Active unpaid student fee dues`
               : "Fees with image circulars"
           }
           icon={canManage ? Users : ImageIcon}
@@ -1045,7 +1047,7 @@ export default function FeesModule() {
                     variant="outline"
                     className="text-[11px] font-mono bg-chart-4/15 text-chart-4 border-chart-4/30"
                   >
-                    {filteredPendingEntries.length} / {pendingStudentEntries.length} unpaid
+                    {filteredPendingEntries.length} unpaid
                   </Badge>
                 </div>
                 <CardDescription className="text-xs mt-0.5">

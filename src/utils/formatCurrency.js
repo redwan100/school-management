@@ -3,7 +3,7 @@ export const formatCurrency = (amount, currency) => {
     return "N/A";
   }
 
-  const numberFormatter = new Intl.NumberFormat("bd", {
+  const numberFormatter = new Intl.NumberFormat("en-BD", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -14,7 +14,7 @@ export const formatCurrency = (amount, currency) => {
   }
 
   try {
-    const formatter = new Intl.NumberFormat("bd", {
+    const formatter = new Intl.NumberFormat("en-BD", {
       style: "currency",
       currency: currency,
       currencyDisplay: "code",
