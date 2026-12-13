@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   useGetLibraryBooksQuery,
   useAddBookMutation,
@@ -540,7 +541,7 @@ export default function LibraryTransportModule() {
                           {r.endPoint}
                         </TableCell>
                         <TableCell className="font-mono text-xs font-bold text-foreground">
-                          ৳{Number(r.fareMonthly).toLocaleString()}
+                          {currencyFormatter(r.fareMonthly)}
                         </TableCell>
                         <TableCell className="text-right">
                           <Badge className="rounded-md px-2 py-0.5 text-[11px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">

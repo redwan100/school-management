@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 
 export const dynamic = "force-dynamic";
 
@@ -200,7 +201,7 @@ export async function PUT(request: Request) {
     return NextResponse.json({
       success: true,
       data: updated,
-      message: `Updated salary for ${updated.staff?.user?.name || "employee"} (Net: ৳${net.toLocaleString()})!`,
+      message: `Updated salary for ${updated.staff?.user?.name || "employee"} (Net: ${currencyFormatter(net)})!`,
     });
   } catch (error) {
     return NextResponse.json(

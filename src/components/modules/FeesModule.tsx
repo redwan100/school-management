@@ -33,6 +33,7 @@ import {
   Users,
 } from "lucide-react";
 import { isClassFeePaid } from "@/lib/fee-matching";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   Card,
   CardContent,
@@ -718,7 +719,7 @@ export default function FeesModule() {
           value={
             isStudentOrParent
               ? paidFees.length.toString()
-              : `৳${totalAssignedAmount.toLocaleString()}`
+              : currencyFormatter(totalAssignedAmount)
           }
           description={
             isStudentOrParent
@@ -934,7 +935,7 @@ export default function FeesModule() {
                         className="text-xs font-semibold px-3 py-1 bg-card/90 text-chart-2 border-chart-2/30 gap-1.5"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        {pf.title} &bull; ৳{Number(pf.amount || 0).toLocaleString()} PAID
+                        {pf.title} &bull; {currencyFormatter(pf.amount || 0)} PAID
                       </Badge>
                     ))}
                   </div>
@@ -1057,7 +1058,7 @@ export default function FeesModule() {
                       </TableCell>
                       <TableCell className="py-3.5">
                         <span className="font-mono text-sm font-bold text-primary">
-                          ৳{Number(fee.amount || 0).toLocaleString()}
+                          {currencyFormatter(fee.amount || 0)}
                         </span>
                       </TableCell>
                       <TableCell className="py-3.5">
@@ -1365,7 +1366,7 @@ export default function FeesModule() {
                               : "—"}
                           </TableCell>
                           <TableCell className="py-3.5 font-mono text-sm font-bold text-primary">
-                            ৳{Number(entry.remainingAmount || 0).toLocaleString()}
+                            {currencyFormatter(entry.remainingAmount || 0)}
                           </TableCell>
                           <TableCell className="py-3.5">
                             <Badge
@@ -1890,7 +1891,7 @@ export default function FeesModule() {
               <p className="text-muted-foreground">
                 Class: <span className="font-semibold text-foreground">{deletingFee.gradeLevel?.name}</span> &bull; Amount:{" "}
                 <span className="font-mono font-semibold text-foreground">
-                  ৳{Number(deletingFee.amount || 0).toLocaleString()}
+                  {currencyFormatter(deletingFee.amount || 0)}
                 </span>
               </p>
             </div>
@@ -1997,7 +1998,7 @@ export default function FeesModule() {
                 <div className="flex justify-between pt-1.5 border-t border-primary/15">
                   <span className="font-semibold text-foreground">Payable Amount</span>
                   <span className="font-mono text-base font-bold text-primary">
-                    ৳{Number(collectingEntry.remainingAmount || 0).toLocaleString()}
+                    {currencyFormatter(collectingEntry.remainingAmount || 0)}
                   </span>
                 </div>
               </div>

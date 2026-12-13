@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   useGetInvoicesQuery,
   usePayInvoiceMutation,
@@ -482,7 +483,7 @@ export default function FinanceModule() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title={isStudentOrParent ? "My Total Billed" : "Total Billed"}
-          value={`৳${totalBilled.toLocaleString()}`}
+          value={currencyFormatter(totalBilled)}
           description={isStudentOrParent ? "Total invoiced to your account" : "Gross student receivables"}
           icon={Receipt}
           iconColor="text-primary"
@@ -490,7 +491,7 @@ export default function FinanceModule() {
         />
         <MetricCard
           title={isStudentOrParent ? "Total Paid" : "Collected Revenue"}
-          value={`৳${totalPaid.toLocaleString()}`}
+          value={currencyFormatter(totalPaid)}
           description={isStudentOrParent ? "Verified cleared payments" : "Reconciled collections"}
           icon={CheckCircle2}
           iconColor="text-chart-2"
@@ -498,7 +499,7 @@ export default function FinanceModule() {
         />
         <MetricCard
           title={isStudentOrParent ? "Pending Balance" : "Outstanding Dues"}
-          value={`৳${totalDue.toLocaleString()}`}
+          value={currencyFormatter(totalDue)}
           description={isStudentOrParent ? "Remaining payable dues" : "Pending tuition fee"}
           icon={Clock}
           iconColor="text-chart-3"
@@ -520,7 +521,7 @@ export default function FinanceModule() {
         ) : (
           <MetricCard
             title="Institutional Outflow"
-            value={`৳${Number(totalExpenses).toLocaleString()}`}
+            value={currencyFormatter(totalExpenses)}
             description="Operational campus expenses"
             icon={TrendingDown}
             iconColor="text-destructive"
@@ -764,10 +765,10 @@ export default function FinanceModule() {
                           {new Date(inv.dueDate).toLocaleDateString()}
                         </TableCell>
                         <TableCell className="py-3.5 font-mono text-xs font-bold text-foreground">
-                          ৳{Number(inv.totalAmount).toLocaleString()}
+                          {currencyFormatter(inv.totalAmount)}
                         </TableCell>
                         <TableCell className="py-3.5 font-mono text-xs text-chart-2 font-bold">
-                          ৳{Number(inv.paidAmount).toLocaleString()}
+                          {currencyFormatter(inv.paidAmount)}
                         </TableCell>
                         <TableCell className="py-3.5">
                           <Badge
@@ -871,7 +872,7 @@ export default function FinanceModule() {
                           {e.description || "N/A"}
                         </TableCell>
                         <TableCell className="font-mono text-xs font-bold text-destructive text-right">
-                          -৳{Number(e.amount).toLocaleString()}
+                          -{currencyFormatter(e.amount)}
                         </TableCell>
                       </TableRow>
                     ))
@@ -999,19 +1000,19 @@ export default function FinanceModule() {
                 <div className="p-2 rounded-lg bg-card border border-border/60">
                   <span className="text-muted-foreground block text-[10px]">Total Billed</span>
                   <span className="font-mono font-bold text-foreground">
-                    ৳{selectedStudentFeeSummary.billed.toLocaleString()}
+                    {currencyFormatter(selectedStudentFeeSummary.billed)}
                   </span>
                 </div>
                 <div className="p-2 rounded-lg bg-card border border-border/60">
                   <span className="text-muted-foreground block text-[10px]">Paid</span>
                   <span className="font-mono font-bold text-chart-2">
-                    ৳{selectedStudentFeeSummary.paid.toLocaleString()}
+                    {currencyFormatter(selectedStudentFeeSummary.paid)}
                   </span>
                 </div>
                 <div className="p-2 rounded-lg bg-card border border-border/60">
                   <span className="text-muted-foreground block text-[10px]">Due Balance</span>
                   <span className="font-mono font-bold text-destructive">
-                    ৳{selectedStudentFeeSummary.due.toLocaleString()}
+                    {currencyFormatter(selectedStudentFeeSummary.due)}
                   </span>
                 </div>
               </div>
@@ -1081,7 +1082,7 @@ export default function FinanceModule() {
                       className="text-[10px] font-semibold bg-card/80 text-chart-2 border-chart-2/30 gap-1"
                     >
                       <CheckCircle2 className="h-3 w-3" />
-                      {pf.title} &bull; ৳{Number(pf.amount || 0).toLocaleString()} Paid
+                      {pf.title} &bull; {currencyFormatter(pf.amount || 0)} Paid
                     </Badge>
                   ))}
                 </div>
@@ -1117,7 +1118,7 @@ export default function FinanceModule() {
                         </div>
                       </div>
                       <span className="font-mono text-xs font-bold text-primary shrink-0">
-                        ৳{Number(fee.amount || 0).toLocaleString()}
+                        {currencyFormatter(fee.amount || 0)}
                       </span>
                     </button>
                   );
@@ -1146,7 +1147,7 @@ export default function FinanceModule() {
               options={[
                 ...unpaidStudentFees.map((f: any) => ({
                   value: f.id,
-                  label: `${f.title} (${f.frequency}) — ৳${Number(f.amount || 0).toLocaleString()}`,
+                  label: `${f.title} (${f.frequency}) — ${currencyFormatter(f.amount || 0)}`,
                 })),
                 { value: "CUSTOM", label: "Custom / Manual Fee Entry" },
               ]}
@@ -1216,7 +1217,7 @@ export default function FinanceModule() {
               <div className="flex justify-between border-t border-border pt-1 font-semibold">
                 <span>Due Amount:</span>
                 <span className="text-primary font-mono text-sm">
-                  ৳{(Number(selectedInvoice.totalAmount) - Number(selectedInvoice.paidAmount)).toLocaleString()}
+                  {currencyFormatter(Number(selectedInvoice.totalAmount) - Number(selectedInvoice.paidAmount))}
                 </span>
               </div>
             </div>

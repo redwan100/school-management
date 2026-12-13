@@ -45,6 +45,7 @@ import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 import { StudentAdmissionModal } from "@/components/modules/StudentAdmissionModal";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 
 interface SchoolAdminViewProps {
   onNavigate?: (tab: string) => void;
@@ -198,8 +199,8 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
         />
         <MetricCard
           title="Fee Collections"
-          value={`৳ ${Number(stats.collectedRevenue).toLocaleString()}`}
-          subtitle={`Due: ৳ ${Number(stats.pendingDues).toLocaleString()}`}
+          value={currencyFormatter(stats.collectedRevenue)}
+          subtitle={`Due: ${currencyFormatter(stats.pendingDues)}`}
           icon={Receipt}
           trend="+14%"
           trendPositive={true}
@@ -455,9 +456,9 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
               />
             </div>
             <div className="flex justify-between items-center text-[11px] text-muted-foreground pt-1">
-              <span>Collected: ৳ {Number(stats.collectedRevenue).toLocaleString()}</span>
+              <span>Collected: {currencyFormatter(stats.collectedRevenue)}</span>
               <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                Dues: ৳ {Number(stats.pendingDues).toLocaleString()}
+                Dues: {currencyFormatter(stats.pendingDues)}
               </span>
             </div>
           </Card>

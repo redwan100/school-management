@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -219,7 +220,7 @@ export default function PayrollModule() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Total Monthly Payroll"
-          value={`৳${totalPayrollAmount.toLocaleString()}`}
+          value={currencyFormatter(totalPayrollAmount)}
           description="Net staff compensation"
           icon={Coins}
           iconColor="text-primary"
@@ -477,14 +478,14 @@ export default function PayrollModule() {
                           </Badge>
                         </TableCell>
                         <TableCell className="font-mono text-xs font-medium text-foreground py-3">
-                          ৳{Number(p.baseSalary).toLocaleString()}
+                          {currencyFormatter(p.baseSalary)}
                         </TableCell>
                         <TableCell className="py-3">
                           <Badge
                             variant="outline"
                             className="font-mono text-[11px] font-semibold bg-chart-2/12 text-chart-2 border-chart-2/25"
                           >
-                            +৳{Number(p.allowances).toLocaleString()}
+                            +{currencyFormatter(p.allowances)}
                           </Badge>
                         </TableCell>
                         <TableCell className="py-3">
@@ -492,7 +493,7 @@ export default function PayrollModule() {
                             variant="outline"
                             className="font-mono text-[11px] font-semibold bg-destructive/10 text-destructive border-destructive/25"
                           >
-                            -৳{Number(p.deductions).toLocaleString()}
+                            -{currencyFormatter(p.deductions)}
                           </Badge>
                         </TableCell>
                         <TableCell className="py-3">
@@ -500,7 +501,7 @@ export default function PayrollModule() {
                             variant="outline"
                             className="font-mono text-xs font-bold bg-primary/12 text-primary border-primary/25"
                           >
-                            ৳{Number(p.netSalary).toLocaleString()}
+                            {currencyFormatter(p.netSalary)}
                           </Badge>
                         </TableCell>
                         <TableCell className="py-3">
@@ -719,21 +720,21 @@ export default function PayrollModule() {
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-muted-foreground">
                   <span className="text-foreground font-semibold">
-                    ৳{(Number(editBaseSalary) || 0).toLocaleString()}
+                    {currencyFormatter(Number(editBaseSalary) || 0)}
                   </span>
                   <span>+</span>
                   <span className="text-chart-2 font-semibold">
-                    ৳{(Number(editAllowances) || 0).toLocaleString()}
+                    {currencyFormatter(Number(editAllowances) || 0)}
                   </span>
                   <span>&minus;</span>
                   <span className="text-destructive font-semibold">
-                    ৳{(Number(editDeductions) || 0).toLocaleString()}
+                    {currencyFormatter(Number(editDeductions) || 0)}
                   </span>
                 </div>
               </div>
               <div className="px-3.5 py-1.5 rounded-lg bg-primary/12 border border-primary/25">
                 <span className="font-mono text-xl font-bold text-primary">
-                  ৳{computedNetPreview.toLocaleString()}
+                  {currencyFormatter(computedNetPreview)}
                 </span>
               </div>
             </div>
@@ -817,25 +818,25 @@ export default function PayrollModule() {
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Basic Pay:</span>
                 <span className="font-mono font-semibold text-foreground">
-                  ৳{Number(selectedPayslip.baseSalary).toLocaleString()}
+                  {currencyFormatter(selectedPayslip.baseSalary)}
                 </span>
               </div>
               <div className="flex justify-between text-chart-2">
                 <span>Allowances (Medical/House Rent):</span>
                 <span className="font-mono font-semibold">
-                  +৳{Number(selectedPayslip.allowances).toLocaleString()}
+                  +{currencyFormatter(selectedPayslip.allowances)}
                 </span>
               </div>
               <div className="flex justify-between text-destructive">
                 <span>Deductions (Tax/Provident Fund):</span>
                 <span className="font-mono font-semibold">
-                  -৳{Number(selectedPayslip.deductions).toLocaleString()}
+                  -{currencyFormatter(selectedPayslip.deductions)}
                 </span>
               </div>
               <div className="border-t border-border pt-2.5 flex justify-between font-bold text-sm text-foreground">
                 <span>Net Salary Payable:</span>
                 <span className="font-mono text-primary">
-                  ৳{Number(selectedPayslip.netSalary).toLocaleString()}
+                  {currencyFormatter(selectedPayslip.netSalary)}
                 </span>
               </div>
             </div>

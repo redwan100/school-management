@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAppSelector, useAppDispatch } from "@/redux/hooks";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   useGetTenantsQuery,
   useCreateTenantMutation,
@@ -319,9 +320,9 @@ export default function TenantsModule() {
               value={plan}
               onValueChange={setPlan}
               options={[
-                { value: "STARTER", label: "Starter Tier ($49/mo)" },
-                { value: "PROFESSIONAL", label: "Professional Tier ($149/mo)" },
-                { value: "ENTERPRISE", label: "Enterprise Multi-Campus ($299/mo)" },
+                { value: "STARTER", label: `Starter Tier (${currencyFormatter(49, "USD")}/mo)` },
+                { value: "PROFESSIONAL", label: `Professional Tier (${currencyFormatter(149, "USD")}/mo)` },
+                { value: "ENTERPRISE", label: `Enterprise Multi-Campus (${currencyFormatter(299, "USD")}/mo)` },
               ]}
             />
           </div>

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   useGetRoutinesQuery,
   useGetAttendanceQuery,
@@ -348,7 +349,7 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
         />
         <MetricCard
           title="Last Payslip"
-          value={latestPayslip ? `৳${Number(latestPayslip.netSalary).toLocaleString()}` : "৳48,000"}
+          value={currencyFormatter(latestPayslip ? latestPayslip.netSalary : 48000)}
           description={latestPayslip?.status === "PAID" ? "Disbursed via EFT" : "Pending Processing"}
           icon={Coins}
         />
@@ -423,7 +424,7 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
                 <div>
                   <span className="font-semibold text-foreground">Faculty Compensation Slip</span>
                   <p className="text-[11px] text-muted-foreground">
-                    Net: ৳{latestPayslip ? Number(latestPayslip.netSalary).toLocaleString() : "48,000"} &bull; {latestPayslip?.status || "PAID"}
+                    Net: {currencyFormatter(latestPayslip ? latestPayslip.netSalary : 48000)} &bull; {latestPayslip?.status || "PAID"}
                   </p>
                 </div>
               </div>

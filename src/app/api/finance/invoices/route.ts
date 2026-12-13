@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 
 export const dynamic = "force-dynamic";
 
@@ -169,7 +170,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         transaction: txn,
-        message: `Payment of ৳${paidAmountNum.toLocaleString()} processed via ${paymentMethod || "BKASH"}!`,
+        message: `Payment of ${currencyFormatter(paidAmountNum)} processed via ${paymentMethod || "BKASH"}!`,
       });
     }
 

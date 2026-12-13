@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 
 interface SuperAdminViewProps {
   onNavigate?: (tab: string) => void;
@@ -155,7 +156,7 @@ export default function SuperAdminView({ onNavigate }: SuperAdminViewProps) {
         />
         <MetricCard
           title="Fee Collections"
-          value={`৳ ${Number(totalRevenue || 0).toLocaleString()}`}
+          value={currencyFormatter(totalRevenue || 0)}
           subtitle="Recorded tuition revenue"
           icon={Receipt}
         />

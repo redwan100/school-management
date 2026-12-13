@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   useGetStaffQuery,
   useCreateStaffMutation,
@@ -682,7 +683,7 @@ export default function StaffModule() {
         />
         <MetricCard
           title="Monthly Payroll Expense"
-          value={`৳ ${totalPayroll.toLocaleString()}`}
+          value={currencyFormatter(totalPayroll)}
           subtitle="Base salary disbursement"
           icon={Coins}
           iconColor="text-chart-5"
@@ -871,7 +872,7 @@ export default function StaffModule() {
                             variant="outline"
                             className="font-mono text-[11px] font-bold bg-chart-2/10 text-chart-2 border-chart-2/25"
                           >
-                            ৳ {Number(st.baseSalary || 0).toLocaleString()}
+                            {currencyFormatter(st.baseSalary || 0)}
                           </Badge>
                         </TableCell>
                         <TableCell className="py-3">

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   useGetInvoicesQuery,
   usePayInvoiceMutation,
@@ -132,7 +133,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
       }).unwrap();
 
       if (res?.success) {
-        setPaymentFeedback(`Payment of ৳${amountToPay.toLocaleString()} received via ${selectedMethod}! (Ref: ${res.transaction?.transactionRef})`);
+        setPaymentFeedback(`Payment of ${currencyFormatter(amountToPay)} received via ${selectedMethod}! (Ref: ${res.transaction?.transactionRef})`);
         refetchInvoices();
         setTimeout(() => {
           setShowPaymentModal(false);
@@ -219,7 +220,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
         />
         <MetricCard
           title="Outstanding Tuition"
-          value={`৳${totalDueBalance.toLocaleString()}`}
+          value={currencyFormatter(totalDueBalance)}
           description={totalDueBalance > 0 ? "Pending fee balance" : "All Fees Cleared"}
           icon={Receipt}
         />
@@ -266,7 +267,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
                 <div className="border-t border-border pt-2 flex justify-between font-semibold text-xs">
                   <span>Total Payable:</span>
                   <span className="text-foreground font-mono text-sm">
-                    ৳{Number(dueInvoice.totalAmount).toLocaleString()} BDT
+                    {currencyFormatter(dueInvoice.totalAmount)}
                   </span>
                 </div>
               </div>
@@ -385,7 +386,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
                   variant="outline"
                   className="text-[10px] font-semibold bg-card/90 text-chart-2 border-chart-2/30"
                 >
-                  {pf.title} (৳{Number(pf.amount || 0).toLocaleString()})
+                  {pf.title} ({currencyFormatter(pf.amount || 0)})
                 </Badge>
               ))}
             </div>
@@ -417,7 +418,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
                       className="text-[11px] font-semibold bg-card/90 text-chart-2 border-chart-2/30 gap-1"
                     >
                       <CheckCircle2 className="h-3 w-3" />
-                      {pf.title} &bull; ৳{Number(pf.amount || 0).toLocaleString()} PAID
+                      {pf.title} &bull; {currencyFormatter(pf.amount || 0)} PAID
                     </Badge>
                   ))}
                 </div>
@@ -484,7 +485,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
                         </div>
                       </div>
                       <span className="font-mono text-base font-extrabold text-primary shrink-0">
-                        ৳{Number(fee.amount || 0).toLocaleString()}
+                        {currencyFormatter(fee.amount || 0)}
                       </span>
                     </div>
 
@@ -652,7 +653,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
               <div className="text-right">
                 <span className="text-muted-foreground">Payable Amount:</span>
                 <p className="font-mono text-base font-bold text-primary">
-                  ৳{(Number(selectedInvoice.totalAmount) - Number(selectedInvoice.paidAmount)).toLocaleString()}
+                  {currencyFormatter(Number(selectedInvoice.totalAmount) - Number(selectedInvoice.paidAmount))}
                 </p>
               </div>
             </div>

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useAppSelector, useAppDispatch } from "@/redux/hooks";
 import { updateUserProfile } from "@/redux/features/authSlice";
 import { useGetProfileQuery, useUpdateProfileMutation } from "@/redux/api/baseApi";
+import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   User,
   Mail,
@@ -280,7 +281,7 @@ export default function ProfileModule() {
                             ? `Class Fees: ${feeSummary.paidClassFeesCount}/${feeSummary.totalClassFeesCount} Paid`
                             : feeSummary.totalDue === 0
                             ? "Account: Cleared"
-                            : `Due: ৳${Number(feeSummary.totalDue || 0).toLocaleString()}`}
+                            : `Due: ${currencyFormatter(feeSummary.totalDue || 0)}`}
                         </Badge>
                       )}
                     </>
@@ -515,7 +516,7 @@ export default function ProfileModule() {
                   <span className="text-muted-foreground">Account Balance</span>
                   <span className="font-mono font-semibold text-foreground">
                     {feeSummary
-                      ? `Paid ৳${Number(feeSummary.totalPaid || 0).toLocaleString()} • Due ৳${Number(feeSummary.totalDue || 0).toLocaleString()}`
+                      ? `Paid ${currencyFormatter(feeSummary.totalPaid || 0)} • Due ${currencyFormatter(feeSummary.totalDue || 0)}`
                       : `${invoices.length} Records`}
                   </span>
                 </div>
@@ -632,7 +633,7 @@ export default function ProfileModule() {
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="font-mono font-bold text-foreground">
-                            ৳{Number(inv.totalAmount).toLocaleString()}
+                            {currencyFormatter(inv.totalAmount)}
                           </span>
                           <Badge
                             variant={inv.status === "PAID" ? "outline" : "destructive"}
@@ -700,7 +701,7 @@ export default function ProfileModule() {
                   <div className="flex justify-between py-1.5 border-b border-border/50">
                     <span className="text-muted-foreground">Base Salary</span>
                     <span className="font-mono font-semibold text-foreground">
-                      ৳ {Number(staffProfile.baseSalary || 0).toLocaleString()}
+                      {currencyFormatter(staffProfile.baseSalary || 0)}
                     </span>
                   </div>
                   <div className="flex justify-between py-1.5">
