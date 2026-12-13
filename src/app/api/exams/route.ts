@@ -8,30 +8,11 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const tenantParam = searchParams.get("tenantId");
-    const studentId = searchParams.get("studentId");
 
     const tenantId = await resolveTenantId(tenantParam);
 
     const where: any = {};
     if (tenantId) where.tenantId = tenantId;
-
-    if (studentId) {
-      const marks = await prisma.examMark.findMany({
-        where: { studentId, ...(tenantId ? { tenantId } : {}) },
-        include: {
-          examSchedule: {
-            include: { subject: true, examGroup: true },
-          },
-        },
-      });
-
-      const reportCards = await prisma.reportCard.findMany({
-        where: { studentId, ...(tenantId ? { tenantId } : {}) },
-        include: { examGroup: true },
-      });
-
-      return NextResponse.json({ success: true, marks, reportCards });
-    }
 
     const examGroups = await prisma.examGroup.findMany({
       where,
@@ -45,7 +26,7 @@ export async function GET(request: Request) {
                 student: {
                   include: {
                     user: { select: { name: true } },
-                    gradeLevel: { select: { id: true, name: true } },
+                    gradeLevel: { select: { id: true, name: true, orderIndex: true } },
                     section: { select: { id: true, name: true } },
                   },
                 },
@@ -82,46 +63,14 @@ export async function POST(request: Request) {
       academicYearId,
       startDate,
       endDate,
-      examScheduleId,
       studentId,
-      marksObtained,
-      gradeLetter,
-      gradePoint,
       examGroupId,
       tenantId: rawTenantId,
     } = body;
 
     const tenantId = await resolveTenantId(rawTenantId);
 
-    // 1. Record marks
-    if (type === "MARKS_ENTRY") {
-      if (!examScheduleId || !studentId || marksObtained === undefined) {
-        return NextResponse.json({ success: false, message: "Schedule, Student, and Marks are required" }, { status: 400 });
-      }
-
-      const mark = await prisma.examMark.upsert({
-        where: {
-          examScheduleId_studentId: { examScheduleId, studentId },
-        },
-        update: {
-          marksObtained: Number(marksObtained),
-          gradeLetter: gradeLetter || "A+",
-          gradePoint: gradePoint ? Number(gradePoint) : 5.0,
-        },
-        create: {
-          examScheduleId,
-          studentId,
-          marksObtained: Number(marksObtained),
-          gradeLetter: gradeLetter || "A+",
-          gradePoint: gradePoint ? Number(gradePoint) : 5.0,
-          tenantId,
-        },
-      });
-
-      return NextResponse.json({ success: true, data: mark, message: "Mark recorded successfully!" });
-    }
-
-    // 2. Generate Report Card
+    // 1. Generate Report Card
     if (type === "GENERATE_REPORT_CARD") {
       if (!examGroupId || !studentId) {
         return NextResponse.json({ success: false, message: "examGroupId and studentId required" }, { status: 400 });

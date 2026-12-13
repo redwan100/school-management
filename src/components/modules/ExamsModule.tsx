@@ -3,10 +3,8 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useAppSelector } from "@/redux/hooks";
-import { calculateGradeFromPercentage } from "@/lib/grading";
 import {
   useGetExamsQuery,
-  useRecordMarksMutation,
   useGetStudentsQuery,
   useGetClassesQuery,
 } from "@/redux/api/baseApi";
@@ -14,7 +12,6 @@ import {
   CalendarCheck,
   Plus,
   Award,
-  CheckCircle2,
   FileSpreadsheet,
   TrendingUp,
   Check,
@@ -25,12 +22,10 @@ import {
   Clock,
   SlidersHorizontal,
 } from "lucide-react";
-import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import {
   Table,
@@ -42,7 +37,6 @@ import {
 } from "@/components/ui/table";
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
-import { FormDialog } from "@/components/common/FormDialog";
 import { CreateExamModal } from "@/components/modules/CreateExamModal";
 
 const CLASS_BADGE_TONES = [
@@ -108,25 +102,14 @@ export default function ExamsModule() {
     tenantId: activeTenantId,
   });
 
-  const [recordMarks, { isLoading: isRecording }] = useRecordMarksMutation();
-
   // Directory Filter States (Class, Subject, Student Name, Roll)
   const [classFilter, setClassFilter] = useState("ALL");
   const [subjectSearch, setSubjectSearch] = useState("");
   const [studentNameFilter, setStudentNameFilter] = useState("");
   const [rollFilter, setRollFilter] = useState("");
 
-  // Modals State
+  // Create Exam Modal State
   const [showCreateExamModal, setShowCreateExamModal] = useState(false);
-  const [showMarkModal, setShowMarkModal] = useState(false);
-  const [modalClassFilter, setModalClassFilter] = useState("ALL");
-  const [modalStudentSearch, setModalStudentSearch] = useState("");
-  const [selectedScheduleId, setSelectedScheduleId] = useState("");
-  const [selectedStudentId, setSelectedStudentId] = useState("");
-  const [marksObtained, setMarksObtained] = useState("");
-  const [gradeLetter, setGradeLetter] = useState("A+");
-  const [gradePoint, setGradePoint] = useState("5.0");
-  const [feedback, setFeedback] = useState("");
 
   // Online Exam Quiz States
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
@@ -305,88 +288,6 @@ export default function ExamsModule() {
     setRollFilter("");
   };
 
-  // Modal filtered schedules & students
-  const modalSchedules = useMemo(() => {
-    if (modalClassFilter === "ALL") return allSchedules;
-    return allSchedules.filter((sch: any) => sch.gradeLevelId === modalClassFilter);
-  }, [allSchedules, modalClassFilter]);
-
-  const modalStudents = useMemo(() => {
-    const q = modalStudentSearch.trim().toLowerCase();
-    return students.filter((st: any) => {
-      if (modalClassFilter !== "ALL" && st.gradeLevelId !== modalClassFilter) return false;
-      if (!q) return true;
-      return (
-        (st.user?.name || "").toLowerCase().includes(q) ||
-        (st.rollNumber || "").toLowerCase().includes(q) ||
-        (st.admissionNumber || "").toLowerCase().includes(q)
-      );
-    });
-  }, [students, modalClassFilter, modalStudentSearch]);
-
-  const handleCalculateGrade = (val: string) => {
-    setMarksObtained(val);
-    const num = Number(val);
-    if (isNaN(num)) return;
-    const graded = calculateGradeFromPercentage(num);
-    setGradeLetter(graded.letterGrade);
-    setGradePoint(graded.gradePoint.toFixed(1));
-  };
-
-  const openMarkModalForSchedule = (sch?: any, presetStudent?: any) => {
-    const gradeId = sch?.gradeLevelId || (classFilter !== "ALL" ? classFilter : "ALL");
-    setModalClassFilter(gradeId);
-    setModalStudentSearch("");
-    setSelectedScheduleId(sch?.id || "");
-    if (presetStudent) {
-      setSelectedStudentId(presetStudent.id);
-      const existingMark = sch?.marks?.find((m: any) => m.studentId === presetStudent.id);
-      if (existingMark) {
-        handleCalculateGrade(String(Number(existingMark.marksObtained)));
-      } else {
-        setMarksObtained("");
-      }
-    } else {
-      setSelectedStudentId("");
-      setMarksObtained("");
-    }
-    setFeedback("");
-    setShowMarkModal(true);
-  };
-
-  const handleSubmitMark = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedScheduleId || !selectedStudentId || marksObtained === "") {
-      setFeedback("Please select an exam schedule, student, and input marks.");
-      return;
-    }
-
-    try {
-      const res = await recordMarks({
-        examScheduleId: selectedScheduleId,
-        studentId: selectedStudentId,
-        marksObtained: Number(marksObtained),
-        gradeLetter,
-        gradePoint: Number(gradePoint),
-        tenantId: activeTenantId || "ideal-school",
-      }).unwrap();
-
-      if (res?.success) {
-        setFeedback("Marks recorded successfully!");
-        setMarksObtained("");
-        refetch();
-        setTimeout(() => {
-          setShowMarkModal(false);
-          setFeedback("");
-        }, 1200);
-      }
-    } catch (err: any) {
-      setFeedback(err?.data?.message || "Failed to record marks.");
-    }
-  };
-
-  const canModify =
-    activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN" || activeRole === "TEACHER";
   const canManageExams = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
 
   const totalVisibleSchedules = filteredExamGroups.reduce(
@@ -405,8 +306,8 @@ export default function ExamsModule() {
     <div className="space-y-6 animate-in fade-in-50 duration-200">
       <DashboardBanner
         badgeText="Academic Evaluation"
-        title="Examinations, Online Quizzes & Marksheets"
-        description={`Examination scheduling, online mock testing, marks entry, and automated GPA marksheet generation for ${activeTenantName}.`}
+        title="Examinations, Schedules & Marks Overview"
+        description={`Examination term creation, subject exam timetables, student marks directory, and online mock testing for ${activeTenantName}.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {canManageExams && (
@@ -422,18 +323,15 @@ export default function ExamsModule() {
             )}
             <Link href="/dashboard/results">
               <Button
-                variant="outline"
                 size="sm"
-                className="h-9 rounded-lg px-3 text-xs font-medium gap-1.5 cursor-pointer border-emerald-500/30 hover:bg-emerald-500/10"
+                className="h-9 rounded-lg px-3.5 text-xs font-medium gap-1.5 cursor-pointer"
               >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                <FileSpreadsheet className="h-3.5 w-3.5" />
                 Manage Result Sheets
               </Button>
             </Link>
           </div>
         }
-        buttonText={canModify ? "Record Student Marks" : undefined}
-        onButtonClick={canModify ? () => openMarkModalForSchedule(allSchedules[0]) : undefined}
       />
 
       {/* Colorful Metrics Row */}
@@ -633,234 +531,8 @@ export default function ExamsModule() {
         </Card>
       )}
 
-      {activeTab === "schedules" ? (
-        <div className="space-y-6">
-          {isLoading ? (
-            <Card className="rounded-xl border border-border bg-card p-12 text-center text-sm text-muted-foreground">
-              Loading examination schedules...
-            </Card>
-          ) : examGroups.length === 0 ? (
-            <Card className="rounded-xl border border-border bg-card p-12 text-center space-y-3">
-              <p className="text-sm font-medium text-foreground">
-                No examination sessions created yet.
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Schedule mid-term or annual exams to track marks and generate report cards.
-              </p>
-            </Card>
-          ) : (
-            filteredExamGroups.map((group: any, groupIdx: number) => (
-              <Card
-                key={group.id}
-                className="rounded-xl border border-border bg-card shadow-xs overflow-hidden"
-              >
-                <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-indigo-500/[0.05]">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`h-2.5 w-2.5 rounded-full ${
-                          groupIdx === 0 ? "bg-emerald-500" : "bg-indigo-500"
-                        }`}
-                      />
-                      <CardTitle className="text-base font-bold text-foreground">
-                        {group.name}
-                      </CardTitle>
-                      <Badge
-                        variant="outline"
-                        className="rounded-md px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
-                      >
-                        Active Term
-                      </Badge>
-                      <Badge
-                        variant="outline"
-                        className="text-[10px] font-mono bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25"
-                      >
-                        {group.filteredSchedules.length} paper(s)
-                      </Badge>
-                    </div>
-                    <CardDescription className="text-xs text-muted-foreground flex items-center gap-1.5">
-                      <Clock className="h-3.5 w-3.5 text-primary/70" />
-                      <span>
-                        Duration: {new Date(group.startDate).toLocaleDateString()} &mdash;{" "}
-                        {new Date(group.endDate).toLocaleDateString()}
-                      </span>
-                    </CardDescription>
-                  </div>
-
-                  {activeRole !== "STUDENT" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openMarkModalForSchedule(group.filteredSchedules?.[0])}
-                      className="h-8 rounded-lg px-3 text-xs font-semibold bg-card border-primary/30 text-primary hover:bg-primary hover:text-primary-foreground cursor-pointer self-start sm:self-center"
-                    >
-                      <Plus className="h-3.5 w-3.5 mr-1" />
-                      Record Marks
-                    </Button>
-                  )}
-                </CardHeader>
-                <CardContent className="p-0">
-                  <div className="overflow-x-auto">
-                    <Table>
-                      <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-indigo-500/[0.08]">
-                        <TableRow className="border-b border-border hover:bg-transparent">
-                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                            Subject
-                          </TableHead>
-                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                            Class
-                          </TableHead>
-                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                            Date &amp; Slot
-                          </TableHead>
-                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                            Max / Pass
-                          </TableHead>
-                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                            Recorded Student Marks
-                          </TableHead>
-                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right">
-                            Actions
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {group.filteredSchedules.length === 0 ? (
-                          <TableRow>
-                            <TableCell
-                              colSpan={6}
-                              className="text-center py-7 text-xs text-muted-foreground"
-                            >
-                              {hasActiveFilters
-                                ? "No exam schedules match the active class, student, or roll filter."
-                                : "No subject schedules assigned to this exam yet."}
-                            </TableCell>
-                          </TableRow>
-                        ) : (
-                          group.filteredSchedules.map((schedule: any, idx: number) => {
-                            const visibleMarks = (schedule.marks || []).filter((m: any) =>
-                              matchesMarkStudent(m)
-                            );
-                            const classTone = getClassBadgeTone(
-                              schedule.gradeLevel?.orderIndex,
-                              schedule.gradeLevel?.name
-                            );
-
-                            return (
-                              <TableRow
-                                key={schedule.id}
-                                className={`border-b border-border/50 transition-colors hover:bg-primary/[0.04] ${
-                                  idx % 2 === 1 ? "bg-muted/20" : "bg-card"
-                                }`}
-                              >
-                                <TableCell className="py-3">
-                                  <div className="font-semibold text-xs text-foreground">
-                                    {schedule.subject?.name || "General Subject"}
-                                  </div>
-                                  <Badge
-                                    variant="outline"
-                                    className="mt-0.5 text-[10px] font-mono px-1.5 py-0 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20"
-                                  >
-                                    {schedule.subject?.code || "SUB-01"}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell>
-                                  <Badge
-                                    variant="outline"
-                                    className={`text-[11px] font-semibold ${classTone}`}
-                                  >
-                                    {schedule.gradeLevel?.name || "Class"}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell className="text-xs">
-                                  <div className="font-medium text-foreground">
-                                    {new Date(schedule.examDate).toLocaleDateString()}
-                                  </div>
-                                  <div className="text-[11px] text-muted-foreground">
-                                    {schedule.startTime} ({schedule.durationMinutes || 120}m)
-                                  </div>
-                                </TableCell>
-                                <TableCell>
-                                  <div className="inline-flex items-center gap-1.5 font-mono text-[11px]">
-                                    <span className="px-1.5 py-0.5 rounded bg-sky-500/12 text-sky-700 dark:text-sky-300 font-semibold">
-                                      {schedule.totalMarks}
-                                    </span>
-                                    <span className="text-muted-foreground">/</span>
-                                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-semibold">
-                                      {schedule.passMarks}
-                                    </span>
-                                  </div>
-                                </TableCell>
-                                <TableCell className="max-w-[260px]">
-                                  {visibleMarks.length === 0 ? (
-                                    <span className="text-[11px] text-muted-foreground italic">
-                                      No marks yet
-                                    </span>
-                                  ) : (
-                                    <div className="flex flex-wrap gap-1">
-                                      {visibleMarks.slice(0, 3).map((m: any) => (
-                                        <Badge
-                                          key={m.id}
-                                          variant="outline"
-                                          className={`text-[10px] font-medium px-2 py-0.5 ${getGradeBadgeTone(
-                                            m.gradeLetter
-                                          )}`}
-                                        >
-                                          {m.student?.user?.name?.split(" ")[0] || "Student"} (#
-                                          {m.student?.rollNumber}):{" "}
-                                          <strong className="ml-1 font-mono">
-                                            {Number(m.marksObtained)}
-                                          </strong>
-                                        </Badge>
-                                      ))}
-                                      {visibleMarks.length > 3 && (
-                                        <Badge variant="info" className="text-[10px]">
-                                          +{visibleMarks.length - 3} more
-                                        </Badge>
-                                      )}
-                                    </div>
-                                  )}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                  {activeRole !== "STUDENT" ? (
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      onClick={() =>
-                                        openMarkModalForSchedule(
-                                          schedule,
-                                          hasStudentFilter && matchingStudents.length === 1
-                                            ? matchingStudents[0]
-                                            : undefined
-                                        )
-                                      }
-                                      className="h-7 px-2.5 text-[11px] font-semibold text-primary border-primary/25 bg-primary/8 hover:bg-primary hover:text-primary-foreground cursor-pointer"
-                                    >
-                                      Record Marks
-                                    </Button>
-                                  ) : (
-                                    <Badge
-                                      variant="outline"
-                                      className="text-[10px] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                                    >
-                                      Admit Card Ready
-                                    </Badge>
-                                  )}
-                                </TableCell>
-                              </TableRow>
-                            );
-                          })
-                        )}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </div>
-      ) : activeTab === "marks_ledger" ? (
-        /* Tab 2: Student Marks & Roll Ledger (Fit-to-Width & Colorful) */
+      {activeTab === "marks_ledger" ? (
+        /* Tab 1: Read-Only Student Marks & Roll Ledger */
         <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
           <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-emerald-500/[0.06] via-card to-sky-500/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -871,16 +543,16 @@ export default function ExamsModule() {
                 High-visibility breakdown of recorded marks filtered by Class, Student Name, and Roll Number.
               </CardDescription>
             </div>
-            {canModify && (
+            <Link href="/dashboard/results">
               <Button
+                variant="outline"
                 size="sm"
-                onClick={() => openMarkModalForSchedule(allSchedules[0])}
-                className="h-8 px-3 text-xs font-semibold gap-1.5 cursor-pointer self-start sm:self-center"
+                className="h-8 px-3 text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 text-primary hover:bg-primary/10 self-start sm:self-center"
               >
-                <Plus className="h-3.5 w-3.5" />
-                Record Marks
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                Result Sheets Portal
               </Button>
-            )}
+            </Link>
           </CardHeader>
           <CardContent className="p-0">
             {filteredMarksLedger.length === 0 ? (
@@ -907,14 +579,9 @@ export default function ExamsModule() {
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                         Marks Score
                       </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right">
                         Grade &amp; GPA
                       </TableHead>
-                      {canModify && (
-                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right">
-                          Action
-                        </TableHead>
-                      )}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -992,7 +659,7 @@ export default function ExamsModule() {
                               {row.examGroupName}
                             </span>
                           </TableCell>
-                          <TableCell className="min-w-[125px]">
+                          <TableCell className="min-w-[135px]">
                             <div className="flex items-center justify-between text-xs font-mono mb-1">
                               <span className="font-bold text-foreground">{obtained}</span>
                               <span className="text-muted-foreground text-[11px]">/ {maxMarks}</span>
@@ -1004,8 +671,8 @@ export default function ExamsModule() {
                               />
                             </div>
                           </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-1.5">
+                          <TableCell className="text-right">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               <Badge
                                 variant="outline"
                                 className={`text-[11px] font-bold px-2 ${getGradeBadgeTone(
@@ -1019,19 +686,6 @@ export default function ExamsModule() {
                               </span>
                             </div>
                           </TableCell>
-                          {canModify && (
-                            <TableCell className="text-right">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => openMarkModalForSchedule(row.schedule, row.student)}
-                                className="h-7 px-2.5 text-xs font-medium text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
-                              >
-                                <WithiconsEditDuo className="h-3.5 w-3.5 mr-1" />
-                                Edit
-                              </Button>
-                            </TableCell>
-                          )}
                         </TableRow>
                       );
                     })}
@@ -1041,6 +695,156 @@ export default function ExamsModule() {
             )}
           </CardContent>
         </Card>
+      ) : activeTab === "schedules" ? (
+        /* Tab 2: Clean Examination Sessions & Schedules (No Mark Entry Columns/Buttons) */
+        <div className="space-y-6">
+          {isLoading ? (
+            <Card className="rounded-xl border border-border bg-card p-12 text-center text-sm text-muted-foreground">
+              Loading examination schedules...
+            </Card>
+          ) : examGroups.length === 0 ? (
+            <Card className="rounded-xl border border-border bg-card p-12 text-center space-y-3">
+              <p className="text-sm font-medium text-foreground">
+                No examination sessions created yet.
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Schedule mid-term or annual exams to manage examination routines and terms.
+              </p>
+            </Card>
+          ) : (
+            filteredExamGroups.map((group: any, groupIdx: number) => (
+              <Card
+                key={group.id}
+                className="rounded-xl border border-border bg-card shadow-xs overflow-hidden"
+              >
+                <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-indigo-500/[0.05]">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`h-2.5 w-2.5 rounded-full ${
+                          groupIdx === 0 ? "bg-emerald-500" : "bg-indigo-500"
+                        }`}
+                      />
+                      <CardTitle className="text-base font-bold text-foreground">
+                        {group.name}
+                      </CardTitle>
+                      <Badge
+                        variant="outline"
+                        className="rounded-md px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                      >
+                        Active Term
+                      </Badge>
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] font-mono bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25"
+                      >
+                        {group.filteredSchedules.length} paper(s)
+                      </Badge>
+                    </div>
+                    <CardDescription className="text-xs text-muted-foreground flex items-center gap-1.5">
+                      <Clock className="h-3.5 w-3.5 text-primary/70" />
+                      <span>
+                        Duration: {new Date(group.startDate).toLocaleDateString()} &mdash;{" "}
+                        {new Date(group.endDate).toLocaleDateString()}
+                      </span>
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-indigo-500/[0.08]">
+                        <TableRow className="border-b border-border hover:bg-transparent">
+                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                            Subject
+                          </TableHead>
+                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                            Class
+                          </TableHead>
+                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                            Date &amp; Slot
+                          </TableHead>
+                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right">
+                            Max / Pass
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {group.filteredSchedules.length === 0 ? (
+                          <TableRow>
+                            <TableCell
+                              colSpan={4}
+                              className="text-center py-7 text-xs text-muted-foreground"
+                            >
+                              {hasActiveFilters
+                                ? "No exam schedules match the active class, student, or roll filter."
+                                : "No subject schedules assigned to this exam yet."}
+                            </TableCell>
+                          </TableRow>
+                        ) : (
+                          group.filteredSchedules.map((schedule: any, idx: number) => {
+                            const classTone = getClassBadgeTone(
+                              schedule.gradeLevel?.orderIndex,
+                              schedule.gradeLevel?.name
+                            );
+
+                            return (
+                              <TableRow
+                                key={schedule.id}
+                                className={`border-b border-border/50 transition-colors hover:bg-primary/[0.04] ${
+                                  idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                                }`}
+                              >
+                                <TableCell className="py-3">
+                                  <div className="font-semibold text-xs text-foreground">
+                                    {schedule.subject?.name || "General Subject"}
+                                  </div>
+                                  <Badge
+                                    variant="outline"
+                                    className="mt-0.5 text-[10px] font-mono px-1.5 py-0 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20"
+                                  >
+                                    {schedule.subject?.code || "SUB-01"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell>
+                                  <Badge
+                                    variant="outline"
+                                    className={`text-[11px] font-semibold ${classTone}`}
+                                  >
+                                    {schedule.gradeLevel?.name || "Class"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="text-xs">
+                                  <div className="font-medium text-foreground">
+                                    {new Date(schedule.examDate).toLocaleDateString()}
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {schedule.startTime} ({schedule.durationMinutes || 120}m)
+                                  </div>
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <div className="inline-flex items-center justify-end gap-1.5 font-mono text-[11px]">
+                                    <span className="px-1.5 py-0.5 rounded bg-sky-500/12 text-sky-700 dark:text-sky-300 font-semibold">
+                                      {schedule.totalMarks}
+                                    </span>
+                                    <span className="text-muted-foreground">/</span>
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-semibold">
+                                      {schedule.passMarks}
+                                    </span>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })
+                        )}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </CardContent>
+              </Card>
+            ))
+          )}
+        </div>
       ) : (
         /* Tab 3: Online Exam & Quiz Portal */
         <Card className="rounded-xl border border-border bg-card shadow-xs">
@@ -1055,7 +859,7 @@ export default function ExamsModule() {
                 </CardTitle>
                 <CardDescription className="text-xs text-muted-foreground">
                   Answer the multiple-choice questions below and submit to receive instant automated
-                  grade and marksheet evaluation.
+                  grade evaluation.
                 </CardDescription>
               </div>
               {quizSubmitted && (
@@ -1146,161 +950,6 @@ export default function ExamsModule() {
           </CardContent>
         </Card>
       )}
-
-      {/* Record Marks Modal */}
-      <FormDialog
-        open={showMarkModal}
-        onOpenChange={setShowMarkModal}
-        title="Record Student Examination Marks"
-        description="Filter by class, student name, or roll number and save subject marks."
-        icon={Award}
-        maxWidth="lg"
-      >
-        <form onSubmit={handleSubmitMark} className="space-y-4">
-          {feedback && (
-            <div
-              className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
-                feedback.includes("success")
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                  : "bg-destructive/10 text-destructive border border-destructive/20"
-              }`}
-            >
-              {feedback.includes("success") && <CheckCircle2 className="h-4 w-4 shrink-0" />}
-              <span>{feedback}</span>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>Filter by Class</Label>
-              <ShadcnSelect
-                value={modalClassFilter}
-                onValueChange={(val) => {
-                  setModalClassFilter(val);
-                  setSelectedScheduleId("");
-                  setSelectedStudentId("");
-                }}
-                options={[
-                  { value: "ALL", label: "All Classes" },
-                  ...classes.map((cls: any) => ({
-                    value: cls.id,
-                    label: cls.name,
-                  })),
-                ]}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Search Student (Name / Roll)</Label>
-              <Input
-                placeholder="e.g. Nafis or 07"
-                value={modalStudentSearch}
-                onChange={(e) => setModalStudentSearch(e.target.value)}
-                className="h-9 rounded-lg text-xs"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Select Exam Schedule *</Label>
-            <ShadcnSelect
-              value={selectedScheduleId}
-              onValueChange={(val) => {
-                setSelectedScheduleId(val);
-                const sch = allSchedules.find((s: any) => s.id === val);
-                if (sch?.gradeLevelId) {
-                  setModalClassFilter(sch.gradeLevelId);
-                }
-              }}
-              placeholder="-- Choose Subject Schedule --"
-              options={[
-                { value: "", label: "-- Choose Subject Schedule --" },
-                ...modalSchedules.map((sch: any) => ({
-                  value: sch.id,
-                  label: `${sch.groupName} — ${sch.subject?.name} (${sch.gradeLevel?.name})`,
-                })),
-              ]}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Select Student *</Label>
-            <ShadcnSelect
-              value={selectedStudentId}
-              onValueChange={setSelectedStudentId}
-              disabled={modalStudents.length === 0}
-              placeholder={
-                modalStudents.length === 0
-                  ? "No matching students in selected class"
-                  : "-- Choose Student --"
-              }
-              options={[
-                {
-                  value: "",
-                  label:
-                    modalStudents.length === 0
-                      ? "No students found"
-                      : "-- Choose Student --",
-                },
-                ...modalStudents.map((st: any) => ({
-                  value: st.id,
-                  label: `Roll: ${st.rollNumber} — ${st.user?.name} (${st.gradeLevel?.name || "Class"} • ${st.admissionNumber})`,
-                })),
-              ]}
-            />
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div className="space-y-1.5">
-              <Label>Marks Obtained *</Label>
-              <Input
-                type="number"
-                placeholder="e.g. 88"
-                value={marksObtained}
-                onChange={(e) => handleCalculateGrade(e.target.value)}
-                className="h-9 rounded-lg text-xs"
-                min={0}
-                max={100}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Grade Letter</Label>
-              <Input
-                readOnly
-                value={gradeLetter}
-                className="h-9 rounded-lg text-xs bg-muted/50 font-bold text-primary"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Grade Point (GPA)</Label>
-              <Input
-                readOnly
-                value={gradePoint}
-                className="h-9 rounded-lg text-xs bg-muted/50 font-mono font-bold"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/80">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setShowMarkModal(false)}
-              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={isRecording || modalStudents.length === 0}
-              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {isRecording ? "Saving..." : "Save Examination Mark"}
-            </Button>
-          </div>
-        </form>
-      </FormDialog>
 
       {canManageExams && (
         <CreateExamModal

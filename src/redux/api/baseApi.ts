@@ -227,22 +227,13 @@ export const baseApi = createApi({
     }),
 
     // Examinations
-    getExams: builder.query<any, { tenantId?: string | null; studentId?: string }>({
-      query: ({ tenantId, studentId }) => {
+    getExams: builder.query<any, { tenantId?: string | null }>({
+      query: ({ tenantId }) => {
         const params = new URLSearchParams();
         if (tenantId) params.append("tenantId", tenantId);
-        if (studentId) params.append("studentId", studentId);
         return `/exams?${params.toString()}`;
       },
       providesTags: ["Exam"],
-    }),
-    recordMarks: builder.mutation<any, any>({
-      query: (markData) => ({
-        url: "/exams",
-        method: "POST",
-        body: { type: "MARKS_ENTRY", ...markData },
-      }),
-      invalidatesTags: ["Exam"],
     }),
     generateReportCard: builder.mutation<any, any>({
       query: (reportData) => ({
@@ -609,7 +600,6 @@ export const {
   useCreateRoutineSlotMutation,
   useDeleteRoutineSlotMutation,
   useGetExamsQuery,
-  useRecordMarksMutation,
   useGenerateReportCardMutation,
   useCreateExamGroupMutation,
   useGetResultsQuery,
