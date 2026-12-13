@@ -49,8 +49,8 @@ export default function LoginPage() {
     setSelectedRole(role);
     setErrorMessage("");
     if (role === "STUDENT") {
-      setEmail("student.arif@ideal.edu");
-      setPassword("password123");
+      setEmail("redwan@gmail.com");
+      setPassword("1345678");
     } else if (role === "TEACHER") {
       setEmail("teacher.rahim@ideal.edu");
       setPassword("password123");

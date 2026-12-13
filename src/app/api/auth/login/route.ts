@@ -2,12 +2,63 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sanitizeUser, verifyPassword } from "@/lib/auth";
 
+async function sanitizeWithDefaultTenant(user: any) {
+  const sanitized = sanitizeUser(user);
+  if (!sanitized.tenantId) {
+    const defaultInst = await prisma.tenant.findFirst({ orderBy: { createdAt: "asc" } });
+    if (defaultInst) {
+      sanitized.tenantId = defaultInst.id;
+      sanitized.tenantName = defaultInst.name;
+      sanitized.tenantSlug = defaultInst.slug;
+    }
+  }
+  return sanitized;
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const { email, password, roleQuickLogin, tenantSlug } = body;
 
-    // 1. Quick demo login switcher by role (ideal for evaluating all portals)
+    // 1. Standard email + password authentication (takes precedence when email is submitted)
+    if (email) {
+      const user = await prisma.user.findFirst({
+        where: { email: email.toLowerCase().trim() },
+        include: { tenant: true },
+      });
+
+      if (!user) {
+        return NextResponse.json(
+          { success: false, message: "Invalid credentials" },
+          { status: 401 }
+        );
+      }
+
+      if (!password || !user.passwordHash) {
+        return NextResponse.json(
+          { success: false, message: "Invalid credentials" },
+          { status: 401 }
+        );
+      }
+
+      const isValid = await verifyPassword(password, user.passwordHash);
+      if (!isValid) {
+        return NextResponse.json(
+          { success: false, message: "Invalid credentials" },
+          { status: 401 }
+        );
+      }
+
+      const sanitized = await sanitizeWithDefaultTenant(user);
+
+      return NextResponse.json({
+        success: true,
+        user: sanitized,
+        message: `Logged in as ${user.name} (${user.role})`,
+      });
+    }
+
+    // 2. Quick role login switcher fallback (only when email is omitted)
     if (roleQuickLogin) {
       let whereClause: any = { role: roleQuickLogin };
       if (tenantSlug && roleQuickLogin !== "SUPER_ADMIN") {
@@ -19,15 +70,7 @@ export async function POST(request: Request) {
       });
 
       if (demoUser) {
-        const sanitized = sanitizeUser(demoUser);
-        if (!sanitized.tenantId) {
-          const defaultInst = await prisma.tenant.findFirst({ orderBy: { createdAt: "asc" } });
-          if (defaultInst) {
-            sanitized.tenantId = defaultInst.id;
-            sanitized.tenantName = defaultInst.name;
-            sanitized.tenantSlug = defaultInst.slug;
-          }
-        }
+        const sanitized = await sanitizeWithDefaultTenant(demoUser);
         return NextResponse.json({
           success: true,
           user: sanitized,
@@ -36,41 +79,10 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Standard email + password authentication
-    if (!email) {
-      return NextResponse.json(
-        { success: false, message: "Email is required" },
-        { status: 400 }
-      );
-    }
-
-    const user = await prisma.user.findFirst({
-      where: { email: email.toLowerCase().trim() },
-      include: { tenant: true },
-    });
-
-    if (!user) {
-      return NextResponse.json(
-        { success: false, message: "Invalid credentials" },
-        { status: 401 }
-      );
-    }
-
-    if (password && user.passwordHash) {
-      const isValid = await verifyPassword(password, user.passwordHash);
-      if (!isValid) {
-        return NextResponse.json(
-          { success: false, message: "Invalid credentials" },
-          { status: 401 }
-        );
-      }
-    }
-
-    return NextResponse.json({
-      success: true,
-      user: sanitizeUser(user),
-      message: "Authentication successful",
-    });
+    return NextResponse.json(
+      { success: false, message: "Email is required" },
+      { status: 400 }
+    );
   } catch (error) {
     console.error("Login API error:", error);
     return NextResponse.json(
