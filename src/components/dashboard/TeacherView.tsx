@@ -36,6 +36,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/ui/date-picker";
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
@@ -460,11 +461,10 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
               </div>
               <div className="space-y-1">
                 <Label>Submission Due Date</Label>
-                <Input
-                  type="date"
+                <DatePicker
                   value={hwDue}
-                  onChange={(e) => setHwDue(e.target.value)}
-                  className="h-9 rounded-lg text-xs"
+                  onChange={setHwDue}
+                  placeholder="Select due date"
                 />
               </div>
               <div className="space-y-1">
@@ -509,22 +509,22 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Start Date *</Label>
-              <Input
-                type="date"
+              <DatePicker
                 value={leaveStart}
-                onChange={(e) => setLeaveStart(e.target.value)}
-                className="h-9 rounded-lg text-xs"
-                required
+                onChange={(val) => {
+                  setLeaveStart(val);
+                  if (leaveEnd && val > leaveEnd) setLeaveEnd(val);
+                }}
+                placeholder="Select start date"
               />
             </div>
             <div className="space-y-1.5">
               <Label>End Date *</Label>
-              <Input
-                type="date"
+              <DatePicker
                 value={leaveEnd}
-                onChange={(e) => setLeaveEnd(e.target.value)}
-                className="h-9 rounded-lg text-xs"
-                required
+                minDate={leaveStart || undefined}
+                onChange={setLeaveEnd}
+                placeholder="Select end date"
               />
             </div>
           </div>

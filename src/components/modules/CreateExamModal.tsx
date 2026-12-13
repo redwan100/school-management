@@ -7,6 +7,7 @@ import { CalendarCheck, CheckCircle2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/ui/date-picker";
 import { FormSwitch } from "@/components/ui/form-field";
 import { FormDialog } from "@/components/common/FormDialog";
 
@@ -158,22 +159,22 @@ export function CreateExamModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label>Start Date *</Label>
-            <Input
-              type="date"
+            <DatePicker
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="h-9 text-xs"
-              required
+              onChange={(val) => {
+                setStartDate(val);
+                if (endDate && val > endDate) setEndDate(val);
+              }}
+              placeholder="Select start date"
             />
           </div>
           <div className="space-y-1.5">
             <Label>End Date *</Label>
-            <Input
-              type="date"
+            <DatePicker
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="h-9 text-xs"
-              required
+              minDate={startDate || undefined}
+              onChange={setEndDate}
+              placeholder="Select end date"
             />
           </div>
         </div>

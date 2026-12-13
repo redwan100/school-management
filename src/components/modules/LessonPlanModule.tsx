@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/ui/date-picker";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { Switch } from "@/components/ui/switch";
 import { MetricCard } from "@/components/common/MetricCard";
@@ -260,11 +261,10 @@ export default function LessonPlanModule() {
             </div>
             <div className="space-y-1.5">
               <Label>Target Completion Date</Label>
-              <Input
-                type="date"
+              <DatePicker
                 value={targetDate}
-                onChange={(e) => setTargetDate(e.target.value)}
-                className="h-9 rounded-lg text-xs"
+                onChange={setTargetDate}
+                placeholder="Select completion date"
               />
             </div>
           </div>

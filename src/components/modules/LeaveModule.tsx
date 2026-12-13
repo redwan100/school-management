@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/ui/date-picker";
 import {
   Table,
   TableBody,
@@ -290,22 +291,22 @@ export default function LeaveModule() {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Leave Start Date *</Label>
-              <Input
-                type="date"
+              <DatePicker
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="h-9 rounded-lg text-xs"
-                required
+                onChange={(val) => {
+                  setStartDate(val);
+                  if (endDate && val > endDate) setEndDate(val);
+                }}
+                placeholder="Select start date"
               />
             </div>
             <div className="space-y-1.5">
               <Label>Leave End Date *</Label>
-              <Input
-                type="date"
+              <DatePicker
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="h-9 rounded-lg text-xs"
-                required
+                minDate={startDate || undefined}
+                onChange={setEndDate}
+                placeholder="Select end date"
               />
             </div>
           </div>

@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/ui/date-picker";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
@@ -277,12 +278,10 @@ export default function HomeworkModule() {
 
           <div className="space-y-1.5">
             <Label>Submission Due Date *</Label>
-            <Input
-              type="date"
+            <DatePicker
               value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className="h-9 rounded-lg text-xs"
-              required
+              onChange={setDueDate}
+              placeholder="Select due date"
             />
           </div>
 

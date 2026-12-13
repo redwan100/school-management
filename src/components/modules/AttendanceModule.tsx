@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/ui/date-picker";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import {
   Table,
@@ -649,7 +650,7 @@ export default function AttendanceModule() {
           <Card className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.04] via-card to-chart-5/[0.04] p-4 shadow-xs">
             <div className="flex flex-col md:flex-row items-stretch md:items-end justify-between gap-4">
               <div className="flex flex-wrap items-end gap-3">
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-[180px]">
                   <div className="flex items-center justify-between gap-2">
                     <Label className="text-[11px] font-semibold text-foreground/85">
                       Select Date
@@ -661,14 +662,14 @@ export default function AttendanceModule() {
                       Max: Today
                     </Badge>
                   </div>
-                  <Input
-                    type="date"
+                  <DatePicker
                     value={selectedDate}
-                    max={todayStr}
-                    onChange={(e) => handleDateChange(e.target.value)}
-                    className={`h-9 rounded-lg text-xs bg-card ${
-                      dateError ? "border-destructive ring-1 ring-destructive/30" : "border-border/80"
-                    }`}
+                    maxDate={todayStr}
+                    onChange={(val) => handleDateChange(val)}
+                    placeholder="Select date"
+                    className={
+                      dateError ? "border-destructive ring-1 ring-destructive/30" : ""
+                    }
                   />
                 </div>
 
@@ -1021,7 +1022,7 @@ export default function AttendanceModule() {
           <Card className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.04] via-card to-chart-5/[0.04] p-4 shadow-xs">
             <div className="flex flex-col md:flex-row items-stretch md:items-end justify-between gap-4">
               <div className="flex flex-wrap items-end gap-3">
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-[180px]">
                   <div className="flex items-center justify-between gap-2">
                     <Label className="text-[11px] font-semibold text-foreground/85">
                       Select Date
@@ -1033,14 +1034,14 @@ export default function AttendanceModule() {
                       Max: Today
                     </Badge>
                   </div>
-                  <Input
-                    type="date"
+                  <DatePicker
                     value={selectedDate}
-                    max={todayStr}
-                    onChange={(e) => handleDateChange(e.target.value)}
-                    className={`h-9 rounded-lg text-xs bg-card ${
-                      dateError ? "border-destructive ring-1 ring-destructive/30" : "border-border/80"
-                    }`}
+                    maxDate={todayStr}
+                    onChange={(val) => handleDateChange(val)}
+                    placeholder="Select date"
+                    className={
+                      dateError ? "border-destructive ring-1 ring-destructive/30" : ""
+                    }
                   />
                 </div>
 
@@ -1320,7 +1321,7 @@ export default function AttendanceModule() {
                   />
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-[190px]">
                   <div className="flex items-center justify-between gap-2">
                     <Label className="text-[11px] font-semibold text-foreground/85">
                       Filter By Date (Optional)
@@ -1332,12 +1333,12 @@ export default function AttendanceModule() {
                       Max: Today
                     </Badge>
                   </div>
-                  <Input
-                    type="date"
+                  <DatePicker
                     value={historyDate}
-                    max={todayStr}
-                    onChange={(e) => handleDateChange(e.target.value, true, setHistoryDate)}
-                    className="h-9 rounded-lg text-xs bg-card border-border/80"
+                    maxDate={todayStr}
+                    clearable
+                    placeholder="Filter by date"
+                    onChange={(val) => handleDateChange(val, true, setHistoryDate)}
                   />
                 </div>
               </div>

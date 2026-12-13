@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DatePicker, formatDateToIsoLocal } from "@/components/ui/date-picker";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { FormDialog } from "@/components/common/FormDialog";
 import { AddressFieldsCard, parseAddressString } from "@/components/common/AddressFieldsCard";
@@ -467,11 +468,12 @@ export function StudentAdmissionModal({
             </div>
             <div className="space-y-1.5">
               <Label className="text-[11px] font-semibold text-foreground/85">Date of Birth</Label>
-              <Input
-                type="date"
+              <DatePicker
                 value={dateOfBirth}
-                onChange={(e) => setDateOfBirth(e.target.value)}
-                className="bg-card border-border/80 focus-visible:border-chart-3 focus-visible:ring-chart-3/25"
+                maxDate={formatDateToIsoLocal(new Date())}
+                onChange={setDateOfBirth}
+                placeholder="Select date"
+                className="bg-card border-border/80"
               />
             </div>
             <div className="space-y-1.5">
