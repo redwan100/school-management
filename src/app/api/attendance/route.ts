@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
+import { getCallerStudentScope } from "@/lib/student-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +16,13 @@ export async function GET(request: Request) {
     const dateStr = searchParams.get("date");
 
     const tenantId = await resolveTenantId(tenantParam);
+    const scope = await getCallerStudentScope(request, tenantId);
 
     // 1. Staff / Teacher Attendance Query
     if (target === "STAFF" || staffId) {
+      if (scope.isScoped) {
+        return NextResponse.json({ success: true, target: "STAFF", data: [] });
+      }
       const staffWhere: any = {};
       if (tenantId) staffWhere.tenantId = tenantId;
       if (staffId) staffWhere.staffId = staffId;
@@ -46,6 +51,9 @@ export async function GET(request: Request) {
     if (sectionId) where.sectionId = sectionId;
     if (studentId) where.studentId = studentId;
     if (dateStr) where.date = new Date(dateStr);
+    if (scope.isScoped) {
+      where.studentId = { in: scope.studentIds };
+    }
 
     const attendances = await prisma.studentAttendance.findMany({
       where,

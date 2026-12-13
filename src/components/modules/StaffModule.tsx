@@ -622,7 +622,7 @@ export default function StaffModule() {
                   </Label>
                   <Badge
                     variant="outline"
-                    className="text-[9px] py-0 font-mono text-chart-5 border-chart-5/30 bg-chart-5/10 whitespace-nowrap shrink-0"
+                    className="text-[9px] py-0 text-chart-5 border-chart-5/30 bg-chart-5/10 whitespace-nowrap shrink-0"
                   >
                     {isEditMode ? "Staff ID" : "Auto-Filled"}
                   </Badge>
@@ -631,7 +631,7 @@ export default function StaffModule() {
                   placeholder={nextEmployeeId}
                   value={employeeId}
                   onChange={(e) => setEmployeeId(e.target.value)}
-                  className="h-9 text-xs rounded-lg font-mono bg-card border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
+                  className="h-9 text-xs rounded-lg bg-card border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
                 />
               </div>
 
@@ -642,7 +642,7 @@ export default function StaffModule() {
                   </Label>
                   <Badge
                     variant="outline"
-                    className="text-[9px] py-0 font-mono text-muted-foreground border-border whitespace-nowrap shrink-0"
+                    className="text-[9px] py-0 text-muted-foreground border-border whitespace-nowrap shrink-0"
                   >
                     Monthly Gross
                   </Badge>
@@ -652,7 +652,7 @@ export default function StaffModule() {
                   placeholder="65000"
                   value={salary}
                   onChange={(e) => setSalary(e.target.value)}
-                  className="h-9 text-xs rounded-lg font-mono bg-card border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
+                  className="h-9 text-xs rounded-lg bg-card border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
                   required
                 />
               </div>
@@ -703,7 +703,7 @@ export default function StaffModule() {
                 </CardTitle>
                 <Badge
                   variant="outline"
-                  className="text-[11px] font-mono bg-primary/12 text-primary border-primary/25"
+                  className="text-[11px] bg-primary/12 text-primary border-primary/25"
                 >
                   {filteredStaff.length} / {staffList.length} members
                 </Badge>
@@ -849,7 +849,7 @@ export default function StaffModule() {
                         <TableCell className="py-3">
                           <Badge
                             variant="outline"
-                            className="font-mono text-[11px] font-medium bg-chart-3/10 text-chart-3 border-chart-3/25"
+                            className="text-[11px] font-medium bg-chart-3/10 text-chart-3 border-chart-3/25"
                           >
                             {st.employeeId}
                           </Badge>
@@ -870,7 +870,7 @@ export default function StaffModule() {
                         <TableCell className="py-3">
                           <Badge
                             variant="outline"
-                            className="font-mono text-[11px] font-bold bg-chart-2/10 text-chart-2 border-chart-2/25"
+                            className="text-[11px] font-bold bg-chart-2/10 text-chart-2 border-chart-2/25"
                           >
                             {currencyFormatter(st.baseSalary || 0)}
                           </Badge>
@@ -883,7 +883,7 @@ export default function StaffModule() {
                               </span>
                               <Badge
                                 variant="outline"
-                                className="text-[10px] font-mono font-bold px-1.5 py-0 bg-destructive/10 text-destructive border-destructive/25"
+                                className="text-[10px] font-bold px-1.5 py-0 bg-destructive/10 text-destructive border-destructive/25"
                               >
                                 {formatBloodShort(meta.bloodGroup)}
                               </Badge>

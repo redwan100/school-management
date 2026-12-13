@@ -384,7 +384,7 @@ export default function PayrollModule() {
           </div>
           <Badge
             variant="outline"
-            className="rounded-md px-2.5 py-0.5 text-[11px] font-mono bg-primary/12 text-primary border-primary/25"
+            className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
           >
             {filteredPayrolls.length} / {payrolls.length} Payslips
           </Badge>
@@ -462,7 +462,7 @@ export default function PayrollModule() {
                               </div>
                               <Badge
                                 variant="outline"
-                                className="mt-0.5 text-[10px] font-mono px-1.5 py-0 bg-chart-3/10 text-chart-3 border-chart-3/25"
+                                className="mt-0.5 text-[10px] px-1.5 py-0 bg-chart-3/10 text-chart-3 border-chart-3/25"
                               >
                                 {p.staff?.employeeId || "EMP-001"}
                               </Badge>
@@ -477,13 +477,13 @@ export default function PayrollModule() {
                             {p.staff?.department?.name || "Academic Department"}
                           </Badge>
                         </TableCell>
-                        <TableCell className="font-mono text-xs font-medium text-foreground py-3">
+                        <TableCell className="text-xs font-medium text-foreground py-3">
                           {currencyFormatter(p.baseSalary)}
                         </TableCell>
                         <TableCell className="py-3">
                           <Badge
                             variant="outline"
-                            className="font-mono text-[11px] font-semibold bg-chart-2/12 text-chart-2 border-chart-2/25"
+                            className="text-[11px] font-semibold bg-chart-2/12 text-chart-2 border-chart-2/25"
                           >
                             +{currencyFormatter(p.allowances)}
                           </Badge>
@@ -491,7 +491,7 @@ export default function PayrollModule() {
                         <TableCell className="py-3">
                           <Badge
                             variant="outline"
-                            className="font-mono text-[11px] font-semibold bg-destructive/10 text-destructive border-destructive/25"
+                            className="text-[11px] font-semibold bg-destructive/10 text-destructive border-destructive/25"
                           >
                             -{currencyFormatter(p.deductions)}
                           </Badge>
@@ -499,7 +499,7 @@ export default function PayrollModule() {
                         <TableCell className="py-3">
                           <Badge
                             variant="outline"
-                            className="font-mono text-xs font-bold bg-primary/12 text-primary border-primary/25"
+                            className="text-xs font-bold bg-primary/12 text-primary border-primary/25"
                           >
                             {currencyFormatter(p.netSalary)}
                           </Badge>
@@ -623,7 +623,7 @@ export default function PayrollModule() {
                   <p className="font-bold text-sm text-foreground truncate">
                     {editingPayroll.staff?.user?.name || "Faculty Member"}
                   </p>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground font-mono">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                     <span className="px-1.5 py-0.5 rounded bg-chart-3/12 text-chart-3 font-semibold">
                       {editingPayroll.staff?.employeeId}
                     </span>
@@ -651,7 +651,7 @@ export default function PayrollModule() {
                   <p className="text-[10px] text-muted-foreground">Monthly basic pay</p>
                 </div>
                 <div className="relative">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-primary">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-primary">
                     ৳
                   </span>
                   <Input
@@ -660,7 +660,7 @@ export default function PayrollModule() {
                     step="1"
                     value={editBaseSalary}
                     onChange={(e) => setEditBaseSalary(e.target.value)}
-                    className="h-9 pl-7 text-xs font-mono font-semibold bg-card border-border/80"
+                    className="h-9 pl-7 text-xs font-semibold bg-card border-border/80"
                     required
                   />
                 </div>
@@ -674,7 +674,7 @@ export default function PayrollModule() {
                   <p className="text-[10px] text-muted-foreground">Medical &amp; house rent</p>
                 </div>
                 <div className="relative">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-chart-2">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-chart-2">
                     +
                   </span>
                   <Input
@@ -683,7 +683,7 @@ export default function PayrollModule() {
                     step="1"
                     value={editAllowances}
                     onChange={(e) => setEditAllowances(e.target.value)}
-                    className="h-9 pl-6 text-xs font-mono font-semibold bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
+                    className="h-9 pl-6 text-xs font-semibold bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
                     required
                   />
                 </div>
@@ -697,7 +697,7 @@ export default function PayrollModule() {
                   <p className="text-[10px] text-muted-foreground">Tax &amp; provident fund</p>
                 </div>
                 <div className="relative">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-destructive">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-destructive">
                     &minus;
                   </span>
                   <Input
@@ -706,7 +706,7 @@ export default function PayrollModule() {
                     step="1"
                     value={editDeductions}
                     onChange={(e) => setEditDeductions(e.target.value)}
-                    className="h-9 pl-6 text-xs font-mono font-semibold bg-card border-border/80 focus-visible:border-destructive focus-visible:ring-destructive/25"
+                    className="h-9 pl-6 text-xs font-semibold bg-card border-border/80 focus-visible:border-destructive focus-visible:ring-destructive/25"
                     required
                   />
                 </div>
@@ -718,7 +718,7 @@ export default function PayrollModule() {
                 <p className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                   Calculated Net Payable
                 </p>
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span className="text-foreground font-semibold">
                     {currencyFormatter(Number(editBaseSalary) || 0)}
                   </span>
@@ -733,7 +733,7 @@ export default function PayrollModule() {
                 </div>
               </div>
               <div className="px-3.5 py-1.5 rounded-lg bg-primary/12 border border-primary/25">
-                <span className="font-mono text-xl font-bold text-primary">
+                <span className="text-xl font-bold text-primary">
                   {currencyFormatter(computedNetPreview)}
                 </span>
               </div>
@@ -792,7 +792,7 @@ export default function PayrollModule() {
                 <span className="text-[10px] text-muted-foreground uppercase font-semibold">
                   Employee ID
                 </span>
-                <p className="font-mono text-primary font-semibold">
+                <p className="text-primary font-semibold">
                   {selectedPayslip.staff?.employeeId}
                 </p>
               </div>
@@ -808,7 +808,7 @@ export default function PayrollModule() {
                 <span className="text-[10px] text-muted-foreground uppercase font-semibold">
                   Pay Period
                 </span>
-                <p className="text-foreground font-mono">
+                <p className="text-foreground">
                   Month {selectedPayslip.payrollMonth}/{selectedPayslip.payrollYear}
                 </p>
               </div>
@@ -817,25 +817,25 @@ export default function PayrollModule() {
             <div className="space-y-2.5 border border-border rounded-xl p-3.5 bg-card">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Basic Pay:</span>
-                <span className="font-mono font-semibold text-foreground">
+                <span className="font-semibold text-foreground">
                   {currencyFormatter(selectedPayslip.baseSalary)}
                 </span>
               </div>
               <div className="flex justify-between text-chart-2">
                 <span>Allowances (Medical/House Rent):</span>
-                <span className="font-mono font-semibold">
+                <span className="font-semibold">
                   +{currencyFormatter(selectedPayslip.allowances)}
                 </span>
               </div>
               <div className="flex justify-between text-destructive">
                 <span>Deductions (Tax/Provident Fund):</span>
-                <span className="font-mono font-semibold">
+                <span className="font-semibold">
                   -{currencyFormatter(selectedPayslip.deductions)}
                 </span>
               </div>
               <div className="border-t border-border pt-2.5 flex justify-between font-bold text-sm text-foreground">
                 <span>Net Salary Payable:</span>
-                <span className="font-mono text-primary">
+                <span className="text-primary">
                   {currencyFormatter(selectedPayslip.netSalary)}
                 </span>
               </div>

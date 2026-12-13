@@ -91,6 +91,7 @@ function getStatusBadgeTone(status?: string): string {
 
 export default function AttendanceModule() {
   const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
+  const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
   const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
   const canActivityModify = canModify || activeRole === "TEACHER";
   const canDelete = canModify;
@@ -133,28 +134,35 @@ export default function AttendanceModule() {
     tenantId: activeTenantId,
   });
 
-  const { data: staffResponse } = useGetStaffQuery({
-    tenantId: activeTenantId,
-  });
+  const { data: staffResponse } = useGetStaffQuery(
+    { tenantId: activeTenantId },
+    { skip: isStudentOrParent }
+  );
 
   const { data: studentAttendanceResponse, refetch: refetchStudentAtt } = useGetAttendanceQuery({
     tenantId: activeTenantId,
-    sectionId: selectedSectionId || undefined,
-    date: selectedDate,
+    sectionId: isStudentOrParent ? undefined : selectedSectionId || undefined,
+    date: isStudentOrParent ? undefined : selectedDate,
     target: "STUDENT",
   });
 
-  const { data: staffAttendanceResponse, refetch: refetchStaffAtt } = useGetAttendanceQuery({
-    tenantId: activeTenantId,
-    date: selectedDate,
-    target: "STAFF",
-  });
+  const { data: staffAttendanceResponse, refetch: refetchStaffAtt } = useGetAttendanceQuery(
+    {
+      tenantId: activeTenantId,
+      date: selectedDate,
+      target: "STAFF",
+    },
+    { skip: isStudentOrParent }
+  );
 
-  const { data: historyAttendanceResponse, refetch: refetchHistoryAtt } = useGetAttendanceQuery({
-    tenantId: activeTenantId,
-    target: historyTarget,
-    date: historyDate || undefined,
-  });
+  const { data: historyAttendanceResponse, refetch: refetchHistoryAtt } = useGetAttendanceQuery(
+    {
+      tenantId: activeTenantId,
+      target: historyTarget,
+      date: historyDate || undefined,
+    },
+    { skip: isStudentOrParent }
+  );
 
   const [submitAttendance, { isLoading: isSubmitting }] = useSubmitAttendanceMutation();
   const [updateAttendance, { isLoading: isUpdating }] = useUpdateAttendanceMutation();
@@ -444,10 +452,16 @@ export default function AttendanceModule() {
   };
 
   // Statistics
-  const studentPresentCount = Object.values(studentSheet).filter((s) => s === "PRESENT").length;
-  const studentAbsentCount = Object.values(studentSheet).filter((s) => s === "ABSENT").length;
-  const studentLateCount = Object.values(studentSheet).filter((s) => s === "LATE").length;
-  const studentTotal = sectionStudents.length;
+  const studentPresentCount = isStudentOrParent
+    ? studentLogs.filter((l: any) => l.status === "PRESENT").length
+    : Object.values(studentSheet).filter((s) => s === "PRESENT").length;
+  const studentAbsentCount = isStudentOrParent
+    ? studentLogs.filter((l: any) => l.status === "ABSENT").length
+    : Object.values(studentSheet).filter((s) => s === "ABSENT").length;
+  const studentLateCount = isStudentOrParent
+    ? studentLogs.filter((l: any) => l.status === "LATE").length
+    : Object.values(studentSheet).filter((s) => s === "LATE").length;
+  const studentTotal = isStudentOrParent ? studentLogs.length : sectionStudents.length;
   const studentRate =
     studentTotal > 0 ? Math.round((studentPresentCount / studentTotal) * 100) : 100;
 
@@ -475,7 +489,7 @@ export default function AttendanceModule() {
   });
 
   const getTabBadgeClass = (isActive: boolean) =>
-    `ml-1 text-[10px] px-1.5 py-0 font-mono ${
+    `ml-1 text-[10px] px-1.5 py-0 ${
       isActive
         ? "bg-primary-foreground/20 hover:bg-primary-foreground/25 border-primary-foreground/35 text-primary-foreground"
         : "bg-muted text-foreground border-border"
@@ -492,7 +506,7 @@ export default function AttendanceModule() {
           <div className="flex items-center gap-2">
             <Badge
               variant="outline"
-              className="text-xs py-1 px-2.5 font-mono bg-primary/10 text-primary border-primary/25"
+              className="text-xs py-1 px-2.5 bg-primary/10 text-primary border-primary/25"
             >
               <Calendar className="h-3 w-3 mr-1.5" />
               Date: {selectedDate}
@@ -510,7 +524,7 @@ export default function AttendanceModule() {
           className="gap-2 text-xs font-semibold h-9 rounded-lg cursor-pointer"
         >
           <GraduationCap className="h-4 w-4" />
-          Student Roll Call
+          {isStudentOrParent ? "My Attendance Record" : "Student Roll Call"}
           <Badge
             variant={activeTab === "STUDENTS" ? "ghost" : "outline"}
             className={getTabBadgeClass(activeTab === "STUDENTS")}
@@ -555,15 +569,17 @@ export default function AttendanceModule() {
           </Button>
         )}
 
-        <Button
-          variant={activeTab === "ANALYTICS" ? "default" : "ghost"}
-          size="sm"
-          onClick={() => setActiveTab("ANALYTICS")}
-          className="gap-2 text-xs font-semibold h-9 rounded-lg cursor-pointer"
-        >
-          <BarChart3 className="h-4 w-4" />
-          Monthly Attendance Analytics &amp; Alerts
-        </Button>
+        {!isStudentOrParent && (
+          <Button
+            variant={activeTab === "ANALYTICS" ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setActiveTab("ANALYTICS")}
+            className="gap-2 text-xs font-semibold h-9 rounded-lg cursor-pointer"
+          >
+            <BarChart3 className="h-4 w-4" />
+            Monthly Attendance Analytics &amp; Alerts
+          </Button>
+        )}
       </div>
 
       {/* Future / Advanced Date Validation Alert */}
@@ -646,7 +662,89 @@ export default function AttendanceModule() {
             />
           </div>
 
-          {/* Controls & Filter Bar */}
+          {/* Controls & Filter Bar (Admin/Teacher only — Students see only their own records) */}
+          {isStudentOrParent ? (
+            <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+              <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-2/[0.06] flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="text-base font-bold text-foreground">
+                    My Personal Attendance History
+                  </CardTitle>
+                  <CardDescription className="text-xs text-muted-foreground">
+                    Showing only your verified attendance logs in {students[0]?.gradeLevel?.name || "your enrolled class"}.
+                  </CardDescription>
+                </div>
+                <Badge
+                  variant="outline"
+                  className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
+                >
+                  {studentLogs.length} Record(s)
+                </Badge>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader className="bg-muted/40">
+                      <TableRow className="border-b border-border hover:bg-transparent">
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                          Date
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          Class &amp; Section
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          Status
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pr-5">
+                          Remarks
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {studentLogs.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={4} className="text-center py-10 text-xs text-muted-foreground">
+                            No attendance records logged for your account yet.
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        studentLogs.map((log: any, idx: number) => (
+                          <TableRow
+                            key={log.id}
+                            className={`border-b border-border/50 ${
+                              idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                            }`}
+                          >
+                            <TableCell className="pl-5 text-xs font-medium text-foreground">
+                              {new Date(log.date).toLocaleDateString()}
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {students[0]?.gradeLevel?.name || "Enrolled Class"} &bull;{" "}
+                              {log.section?.name || students[0]?.section?.name || "Section A"}
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${getStatusBadgeTone(
+                                  log.status
+                                )}`}
+                              >
+                                {log.status}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="pr-5 text-xs text-muted-foreground">
+                              {log.remarks || "—"}
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+          <>
           <Card className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.04] via-card to-chart-5/[0.04] p-4 shadow-xs">
             <div className="flex flex-col md:flex-row items-stretch md:items-end justify-between gap-4">
               <div className="flex flex-wrap items-end gap-3">
@@ -657,7 +755,7 @@ export default function AttendanceModule() {
                     </Label>
                     <Badge
                       variant="outline"
-                      className="text-[9px] py-0 px-1.5 font-mono bg-primary/10 text-primary border-primary/25"
+                      className="text-[9px] py-0 px-1.5 bg-primary/10 text-primary border-primary/25"
                     >
                       Max: Today
                     </Badge>
@@ -775,7 +873,7 @@ export default function AttendanceModule() {
               </div>
               <Badge
                 variant="outline"
-                className="rounded-md px-2.5 py-0.5 text-[11px] font-mono bg-primary/12 text-primary border-primary/25"
+                className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
               >
                 {sectionStudents.length} Students
               </Badge>
@@ -828,7 +926,7 @@ export default function AttendanceModule() {
                             <TableCell className="pl-5">
                               <Badge
                                 variant="outline"
-                                className="font-mono text-[11px] font-bold bg-chart-5/12 text-chart-5 border-chart-5/25"
+                                className="text-[11px] font-bold bg-chart-5/12 text-chart-5 border-chart-5/25"
                               >
                                 #{st.rollNumber}
                               </Badge>
@@ -851,7 +949,7 @@ export default function AttendanceModule() {
                             <TableCell>
                               <Badge
                                 variant="outline"
-                                className="font-mono text-[11px] bg-chart-3/10 text-chart-3 border-chart-3/25"
+                                className="text-[11px] bg-chart-3/10 text-chart-3 border-chart-3/25"
                               >
                                 {st.admissionNumber}
                               </Badge>
@@ -957,7 +1055,7 @@ export default function AttendanceModule() {
                               ) : (
                                 <Badge
                                   variant="outline"
-                                  className="text-[10px] font-mono text-muted-foreground"
+                                  className="text-[10px] text-muted-foreground"
                                 >
                                   View Only
                                 </Badge>
@@ -972,6 +1070,8 @@ export default function AttendanceModule() {
               </div>
             </CardContent>
           </Card>
+          </>
+          )}
         </div>
       )}
 
@@ -1029,7 +1129,7 @@ export default function AttendanceModule() {
                     </Label>
                     <Badge
                       variant="outline"
-                      className="text-[9px] py-0 px-1.5 font-mono bg-primary/10 text-primary border-primary/25"
+                      className="text-[9px] py-0 px-1.5 bg-primary/10 text-primary border-primary/25"
                     >
                       Max: Today
                     </Badge>
@@ -1100,7 +1200,7 @@ export default function AttendanceModule() {
               </div>
               <Badge
                 variant="outline"
-                className="rounded-md px-2.5 py-0.5 text-[11px] font-mono bg-primary/12 text-primary border-primary/25"
+                className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
               >
                 {filteredStaffList.length} Faculty Members
               </Badge>
@@ -1161,7 +1261,7 @@ export default function AttendanceModule() {
                             <TableCell className="pl-5">
                               <Badge
                                 variant="outline"
-                                className="font-mono text-[11px] font-medium bg-chart-3/10 text-chart-3 border-chart-3/25"
+                                className="text-[11px] font-medium bg-chart-3/10 text-chart-3 border-chart-3/25"
                               >
                                 {m.employeeId}
                               </Badge>
@@ -1195,7 +1295,7 @@ export default function AttendanceModule() {
                               </div>
                             </TableCell>
                             <TableCell>
-                              <div className="inline-flex items-center gap-1.5 text-[11px] font-mono">
+                              <div className="inline-flex items-center gap-1.5 text-[11px]">
                                 <span className="px-1.5 py-0.5 rounded bg-chart-2/12 text-chart-2 font-semibold">
                                   In: {att.checkIn || "08:30 AM"}
                                 </span>
@@ -1328,7 +1428,7 @@ export default function AttendanceModule() {
                     </Label>
                     <Badge
                       variant="outline"
-                      className="text-[9px] py-0 px-1.5 font-mono bg-primary/10 text-primary border-primary/25"
+                      className="text-[9px] py-0 px-1.5 bg-primary/10 text-primary border-primary/25"
                     >
                       Max: Today
                     </Badge>
@@ -1375,7 +1475,7 @@ export default function AttendanceModule() {
               </div>
               <Badge
                 variant="outline"
-                className="rounded-md px-2.5 py-0.5 text-[11px] font-mono bg-primary/12 text-primary border-primary/25"
+                className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
               >
                 {(historyAttendanceResponse?.data || []).length} Records Found
               </Badge>
@@ -1447,7 +1547,7 @@ export default function AttendanceModule() {
                             <TableCell className="pl-5">
                               <Badge
                                 variant="outline"
-                                className="font-mono text-[11px] bg-chart-3/10 text-chart-3 border-chart-3/25"
+                                className="text-[11px] bg-chart-3/10 text-chart-3 border-chart-3/25"
                               >
                                 {dateDisplay}
                               </Badge>
@@ -1456,7 +1556,7 @@ export default function AttendanceModule() {
                               <div className="font-semibold text-xs text-foreground">{name}</div>
                               <div className="text-[11px] text-muted-foreground">{email}</div>
                             </TableCell>
-                            <TableCell className="text-xs text-muted-foreground font-mono">
+                            <TableCell className="text-xs text-muted-foreground">
                               {subtext}
                             </TableCell>
                             <TableCell>
@@ -1469,7 +1569,7 @@ export default function AttendanceModule() {
                                 {row.status}
                               </Badge>
                             </TableCell>
-                            <TableCell className="text-xs text-muted-foreground font-mono">
+                            <TableCell className="text-xs text-muted-foreground">
                               {historyTarget === "STAFF" && row.checkIn ? (
                                 <span className="px-1.5 py-0.5 rounded bg-chart-2/12 text-chart-2 font-semibold">
                                   In:{" "}
@@ -1536,7 +1636,7 @@ export default function AttendanceModule() {
                 </div>
                 <Badge
                   variant="outline"
-                  className="text-xs font-mono bg-chart-2/12 text-chart-2 border-chart-2/30"
+                  className="text-xs bg-chart-2/12 text-chart-2 border-chart-2/30"
                 >
                   {studentRate}%
                 </Badge>
@@ -1582,7 +1682,7 @@ export default function AttendanceModule() {
                 </div>
                 <Badge
                   variant="outline"
-                  className="text-xs font-mono bg-primary/12 text-primary border-primary/30"
+                  className="text-xs bg-primary/12 text-primary border-primary/30"
                 >
                   {staffRate}%
                 </Badge>
@@ -1639,7 +1739,7 @@ export default function AttendanceModule() {
                 </div>
                 <div className="flex justify-between items-center py-1">
                   <span className="text-muted-foreground">Absence Notification Threshold</span>
-                  <span className="font-mono text-foreground font-semibold">10:00 AM Daily</span>
+                  <span className="text-foreground font-semibold">10:00 AM Daily</span>
                 </div>
               </div>
             </Card>
@@ -1692,12 +1792,12 @@ export default function AttendanceModule() {
                           Guardian: Farhad Iqbal (01711223344)
                         </div>
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground font-mono">
+                      <TableCell className="text-xs text-muted-foreground">
                         Class 10 &bull; Sec A &bull; Roll #07
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-destructive font-mono">
+                          <span className="font-bold text-xs text-destructive">
                             72.4%
                           </span>
                           <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
@@ -1705,7 +1805,7 @@ export default function AttendanceModule() {
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="font-mono text-xs text-destructive font-semibold">
+                      <TableCell className="text-xs text-destructive font-semibold">
                         8 Days
                       </TableCell>
                       <TableCell className="text-right pr-5">
@@ -1728,18 +1828,18 @@ export default function AttendanceModule() {
                           Guardian: Sultana Razia (01822334455)
                         </div>
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground font-mono">
+                      <TableCell className="text-xs text-muted-foreground">
                         Class 9 &bull; Sec B &bull; Roll #14
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-chart-4 font-mono">79.1%</span>
+                          <span className="font-bold text-xs text-chart-4">79.1%</span>
                           <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
                             <div className="h-full bg-chart-4 rounded-full w-[79%]" />
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="font-mono text-xs text-chart-4 font-semibold">
+                      <TableCell className="text-xs text-chart-4 font-semibold">
                         6 Days
                       </TableCell>
                       <TableCell className="text-right pr-5">

@@ -167,7 +167,7 @@ export default function HomeworkModule() {
                       {hw.title}
                     </CardTitle>
                   </div>
-                  <Badge variant="outline" className="rounded-md px-2 py-0.5 text-[11px] font-mono">
+                  <Badge variant="outline" className="rounded-md px-2 py-0.5 text-[11px]">
                     {hw.section?.gradeLevel?.name || "Class"} &mdash; Sec {hw.section?.name}
                   </Badge>
                 </div>

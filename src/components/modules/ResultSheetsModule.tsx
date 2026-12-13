@@ -758,7 +758,7 @@ export default function ResultSheetsModule() {
               placeholder="Roll #"
               value={rollFilter}
               onChange={(e) => setRollFilter(e.target.value)}
-              className="h-9 w-24 text-xs rounded-lg font-mono bg-background"
+              className="h-9 w-24 text-xs rounded-lg bg-background"
               title="Filter by Roll Number"
             />
 
@@ -888,7 +888,7 @@ export default function ResultSheetsModule() {
                                   {rc.student?.section?.name ? ` • ${rc.student.section.name}` : ""}
                                 </span>
                                 <span>•</span>
-                                <span className="font-mono">Roll {rc.student?.rollNumber || "-"}</span>
+                                <span className="">Roll {rc.student?.rollNumber || "-"}</span>
                               </div>
                             </div>
                           </div>
@@ -903,11 +903,11 @@ export default function ResultSheetsModule() {
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-mono font-bold text-foreground">
+                            <span className="text-xs font-bold text-foreground">
                               {Number(rc.totalMarks).toFixed(0)}
                             </span>
                             {rc.meritRank && (
-                              <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0">
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0">
                                 Rank #{rc.meritRank}
                               </Badge>
                             )}
@@ -921,7 +921,7 @@ export default function ResultSheetsModule() {
                             >
                               {rc.letterGrade}
                             </Badge>
-                            <span className="text-xs font-mono font-semibold text-foreground">
+                            <span className="text-xs font-semibold text-foreground">
                               {Number(rc.gpa).toFixed(2)}
                             </span>
                           </div>
@@ -1120,7 +1120,7 @@ export default function ResultSheetsModule() {
                     : ""}
                 </span>
               </div>
-              <div className="font-mono text-[11px] text-muted-foreground">
+              <div className="text-[11px] text-muted-foreground">
                 Roll: <span className="text-foreground font-semibold">{selectedStudentObj.rollNumber}</span> • ID:{" "}
                 {selectedStudentObj.admissionNumber}
               </div>
@@ -1242,7 +1242,7 @@ export default function ResultSheetsModule() {
                             <span className="text-xs font-semibold text-foreground truncate block">
                               {sub.subjectName}
                             </span>
-                            <span className="text-[10px] font-mono text-muted-foreground">
+                            <span className="text-[10px] text-muted-foreground">
                               {sub.subjectCode}
                             </span>
                           </div>
@@ -1260,10 +1260,10 @@ export default function ResultSheetsModule() {
                             onChange={(e) =>
                               handleCustomSubjectFieldChange(idx, "maxMarks", e.target.value)
                             }
-                            className="h-8 w-full text-xs font-mono text-right"
+                            className="h-8 w-full text-xs text-right"
                           />
                         ) : (
-                          <span className="text-xs font-mono text-muted-foreground">
+                          <span className="text-xs text-muted-foreground">
                             {sub.maxMarks}
                           </span>
                         )}
@@ -1278,7 +1278,7 @@ export default function ResultSheetsModule() {
                           placeholder={`0-${sub.maxMarks}`}
                           value={sub.marksObtained}
                           onChange={(e) => handleSubjectMarkChange(idx, e.target.value)}
-                          className="h-8 w-full text-xs font-mono text-right"
+                          className="h-8 w-full text-xs text-right"
                         />
                       </div>
 
@@ -1286,12 +1286,12 @@ export default function ResultSheetsModule() {
                         {subGrade ? (
                           <Badge
                             variant={subGrade.gradePoint === 0 ? "destructive" : "success"}
-                            className="text-[10px] font-mono px-2 justify-center"
+                            className="text-[10px] px-2 justify-center"
                           >
                             {subGrade.letterGrade} ({subGrade.gradePoint.toFixed(1)})
                           </Badge>
                         ) : (
-                          <span className="text-[10px] font-mono text-muted-foreground">--</span>
+                          <span className="text-[10px] text-muted-foreground">--</span>
                         )}
                       </div>
 
@@ -1322,7 +1322,7 @@ export default function ResultSheetsModule() {
                   </strong>{" "}
                   subjects
                 </span>
-                <div className="flex items-center gap-3 font-mono">
+                <div className="flex items-center gap-3">
                   <span>
                     Score:{" "}
                     <strong className="text-foreground">
@@ -1347,7 +1347,7 @@ export default function ResultSheetsModule() {
                 placeholder="e.g. 460"
                 value={totalMarks}
                 onChange={(e) => setTotalMarks(e.target.value)}
-                className="h-9 text-xs font-mono"
+                className="h-9 text-xs"
                 required
               />
             </div>
@@ -1373,7 +1373,7 @@ export default function ResultSheetsModule() {
                 max={5}
                 value={gpa}
                 onChange={(e) => setGpa(e.target.value)}
-                className="h-9 text-xs font-mono"
+                className="h-9 text-xs"
                 required
               />
             </div>
@@ -1386,7 +1386,7 @@ export default function ResultSheetsModule() {
                 placeholder="e.g. 1"
                 value={meritRank}
                 onChange={(e) => setMeritRank(e.target.value)}
-                className="h-9 text-xs font-mono"
+                className="h-9 text-xs"
               />
             </div>
           </div>
@@ -1515,7 +1515,7 @@ export default function ResultSheetsModule() {
                       <span className="text-[10px] uppercase tracking-wider font-bold text-primary">
                         {activeTenantName}
                       </span>
-                      <Badge variant="outline" className="text-[10px] font-mono">
+                      <Badge variant="outline" className="text-[10px]">
                         Academic Transcript
                       </Badge>
                     </div>
@@ -1526,7 +1526,7 @@ export default function ResultSheetsModule() {
                   <div className="flex items-center gap-2.5">
                     <div className="px-3 py-1.5 rounded-lg border border-border bg-card text-center">
                       <span className="text-[10px] uppercase text-muted-foreground block">GPA</span>
-                      <span className="text-base font-mono font-bold text-primary">
+                      <span className="text-base font-bold text-primary">
                         {Number(viewingResult.gpa).toFixed(2)}
                       </span>
                     </div>
@@ -1549,13 +1549,13 @@ export default function ResultSheetsModule() {
                   </div>
                   <div>
                     <span className="text-[10px] uppercase text-muted-foreground block">Roll Number</span>
-                    <span className="font-mono font-semibold text-foreground">
+                    <span className="font-semibold text-foreground">
                       {viewingResult.student?.rollNumber || "-"}
                     </span>
                   </div>
                   <div>
                     <span className="text-[10px] uppercase text-muted-foreground block">Admission ID</span>
-                    <span className="font-mono text-foreground">
+                    <span className="text-foreground">
                       {viewingResult.student?.admissionNumber || "-"}
                     </span>
                   </div>
@@ -1585,14 +1585,14 @@ export default function ResultSheetsModule() {
                         <TableRow key={m.id} className="border-b border-border/50">
                           <TableCell className="text-xs font-medium text-foreground">
                             {m.examSchedule?.subject?.name || "Subject"}{" "}
-                            <span className="text-[10px] font-mono text-muted-foreground">
+                            <span className="text-[10px] text-muted-foreground">
                               ({m.examSchedule?.subject?.code || "SUB"})
                             </span>
                           </TableCell>
-                          <TableCell className="text-xs font-mono text-right text-muted-foreground">
+                          <TableCell className="text-xs text-right text-muted-foreground">
                             {Number(m.examSchedule?.totalMarks || 100)}
                           </TableCell>
-                          <TableCell className="text-xs font-mono font-semibold text-right text-foreground">
+                          <TableCell className="text-xs font-semibold text-right text-foreground">
                             {Number(m.marksObtained)}
                           </TableCell>
                           <TableCell className="text-center">
@@ -1603,7 +1603,7 @@ export default function ResultSheetsModule() {
                               {m.gradeLetter || "-"}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-xs font-mono text-right text-foreground">
+                          <TableCell className="text-xs text-right text-foreground">
                             {m.gradePoint !== null && m.gradePoint !== undefined
                               ? Number(m.gradePoint).toFixed(2)
                               : "-"}
@@ -1618,26 +1618,26 @@ export default function ResultSheetsModule() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
                 <div className="p-2.5 rounded-lg border border-border bg-card">
                   <span className="text-[10px] uppercase text-muted-foreground block">Total Marks</span>
-                  <span className="text-sm font-mono font-bold text-foreground">
+                  <span className="text-sm font-bold text-foreground">
                     {Number(viewingResult.totalMarks).toFixed(0)}
                     {fullMarksSum > 0 ? ` / ${fullMarksSum}` : ""}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg border border-border bg-card">
                   <span className="text-[10px] uppercase text-muted-foreground block">Percentage</span>
-                  <span className="text-sm font-mono font-bold text-foreground">
+                  <span className="text-sm font-bold text-foreground">
                     {pct !== null ? `${pct}%` : "N/A"}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg border border-border bg-card">
                   <span className="text-[10px] uppercase text-muted-foreground block">Merit Rank</span>
-                  <span className="text-sm font-mono font-bold text-foreground">
+                  <span className="text-sm font-bold text-foreground">
                     {viewingResult.meritRank ? `#${viewingResult.meritRank}` : "N/A"}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg border border-border bg-card">
                   <span className="text-[10px] uppercase text-muted-foreground block">Attendance</span>
-                  <span className="text-sm font-mono font-bold text-foreground">
+                  <span className="text-sm font-bold text-foreground">
                     {viewingResult.attendanceRatio || "N/A"}
                   </span>
                 </div>

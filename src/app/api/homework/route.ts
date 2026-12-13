@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
+import { getCallerStudentScope } from "@/lib/student-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +13,15 @@ export async function GET(request: Request) {
     const teacherId = searchParams.get("teacherId");
 
     const tenantId = await resolveTenantId(tenantParam);
+    const scope = await getCallerStudentScope(request, tenantId);
 
     const where: any = {};
     if (tenantId) where.tenantId = tenantId;
     if (sectionId) where.sectionId = sectionId;
     if (teacherId) where.teacherId = teacherId;
+    if (scope.isScoped) {
+      where.sectionId = { in: scope.sectionIds };
+    }
 
     const homeworkList = await prisma.homework.findMany({
       where,
@@ -25,6 +30,7 @@ export async function GET(request: Request) {
         section: { include: { gradeLevel: true } },
         teacher: { include: { user: { select: { name: true } } } },
         submissions: {
+          ...(scope.isScoped ? { where: { studentId: { in: scope.studentIds } } } : {}),
           include: {
             student: {
               include: { user: { select: { name: true, email: true } } },

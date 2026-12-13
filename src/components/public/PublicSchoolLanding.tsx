@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAppSelector } from "@/redux/hooks";
 import { useGetPublicOverviewQuery } from "@/redux/api/baseApi";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
+import { BlogArticleReader, estimateReadingTime, stripBlogPreviewText } from "@/components/blogs/BlogContentRenderer";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,6 +40,7 @@ import {
   Eye,
   Award,
   Layers,
+  Newspaper,
 } from "lucide-react";
 
 const FACILITIES = [
@@ -89,6 +91,7 @@ export default function PublicSchoolLanding() {
     url: string;
     isPdf: boolean;
   } | null>(null);
+  const [readingPublicBlog, setReadingPublicBlog] = useState<any | null>(null);
 
   const overview = overviewRes?.data;
   const institution = overview?.institution;
@@ -96,6 +99,7 @@ export default function PublicSchoolLanding() {
   const classes = overview?.classes || [];
   const faculty = overview?.faculty || [];
   const publicNotices = overview?.notices || [];
+  const publicBlogs = overview?.blogs || [];
 
   const schoolName = institution?.name || activeTenantName || "Ideal International School";
 
@@ -133,6 +137,9 @@ export default function PublicSchoolLanding() {
             </a>
             <a href="#notices" className="hover:text-foreground transition-colors">
               Notices
+            </a>
+            <a href="#blogs" className="hover:text-foreground transition-colors">
+              Blogs
             </a>
             <a href="#contact" className="hover:text-foreground transition-colors">
               Contact
@@ -210,25 +217,25 @@ export default function PublicSchoolLanding() {
                 {/* Live PostgreSQL Stats Row */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-border/70">
                   <div>
-                    <p className="text-xl sm:text-2xl font-extrabold font-mono text-foreground">
+                    <p className="text-xl sm:text-2xl font-extrabold text-foreground">
                       {isLoading ? "—" : `${stats.students}+`}
                     </p>
                     <p className="text-[11px] text-muted-foreground font-medium">Enrolled Learners</p>
                   </div>
                   <div>
-                    <p className="text-xl sm:text-2xl font-extrabold font-mono text-foreground">
+                    <p className="text-xl sm:text-2xl font-extrabold text-foreground">
                       {isLoading ? "—" : `${stats.faculty}+`}
                     </p>
                     <p className="text-[11px] text-muted-foreground font-medium">Expert Faculty</p>
                   </div>
                   <div>
-                    <p className="text-xl sm:text-2xl font-extrabold font-mono text-foreground">
+                    <p className="text-xl sm:text-2xl font-extrabold text-foreground">
                       {isLoading ? "—" : stats.classes}
                     </p>
                     <p className="text-[11px] text-muted-foreground font-medium">Academic Grades</p>
                   </div>
                   <div>
-                    <p className="text-xl sm:text-2xl font-extrabold font-mono text-foreground">
+                    <p className="text-xl sm:text-2xl font-extrabold text-foreground">
                       {isLoading ? "—" : `${stats.libraryBooks}+`}
                     </p>
                     <p className="text-[11px] text-muted-foreground font-medium">Library Books</p>
@@ -248,7 +255,7 @@ export default function PublicSchoolLanding() {
                     <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
                     <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3 text-white">
                       <div>
-                        <p className="text-[11px] font-mono uppercase tracking-wider text-white/80">
+                        <p className="text-[11px] uppercase tracking-wider text-white/80">
                           Main Academic Campus
                         </p>
                         <p className="text-sm font-bold">
@@ -271,7 +278,7 @@ export default function PublicSchoolLanding() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             <Card className="lg:col-span-7 rounded-2xl border border-border bg-card shadow-xs flex flex-col justify-between">
               <CardHeader className="pb-3">
-                <Badge variant="outline" className="w-fit text-[10px] font-mono text-primary border-primary/25 mb-2">
+                <Badge variant="outline" className="w-fit text-[10px] text-primary border-primary/25 mb-2">
                   About Our Institution
                 </Badge>
                 <CardTitle className="text-2xl font-bold tracking-tight">
@@ -338,7 +345,7 @@ export default function PublicSchoolLanding() {
           <div className="max-w-6xl mx-auto space-y-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div className="space-y-1.5">
-                <Badge variant="outline" className="text-[10px] font-mono text-primary border-primary/25">
+                <Badge variant="outline" className="text-[10px] text-primary border-primary/25">
                   Academic Structure
                 </Badge>
                 <h2 className="text-2xl font-bold tracking-tight text-foreground">
@@ -365,7 +372,7 @@ export default function PublicSchoolLanding() {
                         <div className="p-2 rounded-lg bg-primary/10 text-primary">
                           <Layers className="h-4 w-4" />
                         </div>
-                        <Badge variant="outline" className="text-[10px] font-mono">
+                        <Badge variant="outline" className="text-[10px]">
                           {cls._count?.sections || 1} Sections
                         </Badge>
                       </div>
@@ -376,7 +383,7 @@ export default function PublicSchoolLanding() {
                     </CardHeader>
                     <CardContent className="pt-2 flex items-center justify-between text-xs text-muted-foreground border-t border-border/60">
                       <span>{cls._count?.subjects || 0} Core Subjects</span>
-                      <span className="font-mono font-semibold text-foreground">
+                      <span className="font-semibold text-foreground">
                         {cls._count?.students || 0} Students
                       </span>
                     </CardContent>
@@ -407,7 +414,7 @@ export default function PublicSchoolLanding() {
         {faculty.length > 0 && (
           <section id="faculty" className="py-14 px-4 sm:px-6 max-w-6xl mx-auto space-y-8">
             <div className="text-center space-y-2 max-w-xl mx-auto">
-              <Badge variant="outline" className="text-[10px] font-mono text-primary border-primary/25">
+              <Badge variant="outline" className="text-[10px] text-primary border-primary/25">
                 Academic Mentors
               </Badge>
               <h2 className="text-2xl font-bold tracking-tight text-foreground">
@@ -459,7 +466,7 @@ export default function PublicSchoolLanding() {
         <section id="facilities" className="py-12 px-4 sm:px-6 border-t border-border bg-muted/20">
           <div className="max-w-6xl mx-auto space-y-8">
             <div className="text-center space-y-2 max-w-xl mx-auto">
-              <Badge variant="outline" className="text-[10px] font-mono text-primary border-primary/25">
+              <Badge variant="outline" className="text-[10px] text-primary border-primary/25">
                 Campus Infrastructure
               </Badge>
               <h2 className="text-2xl font-bold tracking-tight text-foreground">
@@ -480,7 +487,7 @@ export default function PublicSchoolLanding() {
                         <div className="p-2 rounded-lg bg-primary/10 text-primary">
                           <Icon className="h-4 w-4" />
                         </div>
-                        <Badge variant="outline" className="text-[10px] font-mono">
+                        <Badge variant="outline" className="text-[10px]">
                           {item.tag}
                         </Badge>
                       </div>
@@ -542,7 +549,7 @@ export default function PublicSchoolLanding() {
                   >
                     <CardHeader className="pb-2">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-mono">
+                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                           <Calendar className="h-3 w-3" />
                           {new Date(notice.createdAt).toLocaleDateString()}
                         </div>
@@ -596,11 +603,112 @@ export default function PublicSchoolLanding() {
           )}
         </section>
 
+        {/* 7.5 Public Campus Blogs & Stories */}
+        <section id="blogs" className="py-12 px-4 sm:px-6 border-t border-border bg-muted/15">
+          <div className="max-w-6xl mx-auto space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-xs font-semibold text-primary">
+                  <Newspaper className="h-4 w-4" />
+                  Published Campus Stories
+                </div>
+                <h2 className="text-2xl font-bold tracking-tight text-foreground">
+                  Campus Blog &amp; Editorial Voices
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Featured articles written by faculty, administrators, and admin-approved student contributors.
+                </p>
+              </div>
+              <Link href="/login">
+                <Button variant="outline" size="sm" className="h-9 text-xs gap-1.5 cursor-pointer">
+                  Write in Portal Studio
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+            </div>
+
+            {isLoading ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {[1, 2, 3].map((i) => (
+                  <Card key={i} className="rounded-xl border border-border bg-card p-6 animate-pulse h-56" />
+                ))}
+              </div>
+            ) : publicBlogs.length === 0 ? (
+              <Card className="rounded-xl border border-border bg-card p-8 text-center text-xs text-muted-foreground">
+                No published campus blogs yet. Sign in as Admin, Teacher, or Student to compose &amp; publish stories!
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {publicBlogs.map((blog: any) => {
+                  const preview = blog.excerpt || stripBlogPreviewText(blog.content, 120);
+                  const readMins = estimateReadingTime(blog.content);
+                  return (
+                    <Card
+                      key={blog.id}
+                      onClick={() => setReadingPublicBlog(blog)}
+                      className="rounded-2xl border border-border/80 bg-card shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-primary/40 transition-all duration-200 overflow-hidden cursor-pointer flex flex-col justify-between p-0 gap-0 group"
+                    >
+                      <div className="flex flex-col flex-1">
+                        <div className="relative h-44 w-full bg-gradient-to-br from-primary/14 via-accent/40 to-chart-5/12 overflow-hidden border-b border-border/60 shrink-0">
+                          {blog.coverImageUrl ? (
+                            <>
+                              <img
+                                src={blog.coverImageUrl}
+                                alt={blog.title}
+                                className="w-full h-full object-cover block group-hover:scale-105 transition-transform duration-300"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-black/5 to-transparent pointer-events-none" />
+                            </>
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center gap-2">
+                              <div className="h-11 w-11 rounded-2xl bg-card/90 border border-primary/20 shadow-xs flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
+                                <Newspaper className="h-5 w-5" />
+                              </div>
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-primary/80">
+                                {blog.category || "Campus Story"}
+                              </span>
+                            </div>
+                          )}
+                          <div className="absolute top-3 right-3">
+                            <Badge variant="outline" className="text-[10px] font-medium backdrop-blur-md bg-card/95 border-border/80 text-foreground shadow-xs">
+                              {readMins} min read
+                            </Badge>
+                          </div>
+                        </div>
+                        <div className="p-5 flex-1 flex flex-col gap-2">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                            <Badge variant="outline" className="text-[10px] font-semibold bg-primary/8 text-primary border-primary/20">
+                              {blog.category}
+                            </Badge>
+                            <span>{new Date(blog.publishedAt || blog.createdAt).toLocaleDateString()}</span>
+                          </div>
+                          <h3 className="text-sm font-bold text-foreground line-clamp-2 leading-snug group-hover:text-primary transition-colors">
+                            {blog.title}
+                          </h3>
+                          <p className="text-xs text-muted-foreground line-clamp-3 leading-relaxed">{preview}</p>
+                        </div>
+                      </div>
+                      <div className="px-5 py-3.5 border-t border-border/70 bg-muted/25 flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-foreground truncate">
+                          {blog.author?.name || "Campus Author"}
+                        </span>
+                        <span className="text-primary font-semibold inline-flex items-center gap-1 shrink-0">
+                          Read <ArrowRight className="h-3 w-3" />
+                        </span>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
         {/* 8. Role Portals Showcase */}
         <section id="portals" className="py-12 px-4 sm:px-6 border-t border-border bg-muted/20">
           <div className="max-w-6xl mx-auto space-y-8">
             <div className="text-center space-y-2 max-w-xl mx-auto">
-              <Badge variant="outline" className="text-[10px] font-mono text-primary border-primary/25">
+              <Badge variant="outline" className="text-[10px] text-primary border-primary/25">
                 Private Authenticated Portals
               </Badge>
               <h2 className="text-2xl font-bold tracking-tight text-foreground">
@@ -779,6 +887,33 @@ export default function PublicSchoolLanding() {
             </Button>
           </div>
         </div>
+      </FormDialog>
+
+      {/* Public Blog Reader Modal */}
+      <FormDialog
+        open={Boolean(readingPublicBlog)}
+        onOpenChange={(open) => !open && setReadingPublicBlog(null)}
+        title="Campus Story Reader"
+        icon={Newspaper}
+        badgeText={readingPublicBlog?.category || "Published"}
+        maxWidth="4xl"
+      >
+        {readingPublicBlog && (
+          <BlogArticleReader
+            blog={readingPublicBlog}
+            extraActions={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setReadingPublicBlog(null)}
+                className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer ml-auto"
+              >
+                Close Article
+              </Button>
+            }
+          />
+        )}
       </FormDialog>
     </div>
   );

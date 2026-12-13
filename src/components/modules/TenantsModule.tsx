@@ -213,7 +213,7 @@ export default function TenantsModule() {
                             {t.customDomain || `${t.slug}.edusaas.cloud`}
                           </div>
                         </TableCell>
-                        <TableCell className="font-mono text-xs text-muted-foreground">
+                        <TableCell className="text-xs text-muted-foreground">
                           {t.slug}
                         </TableCell>
                         <TableCell>
@@ -221,7 +221,7 @@ export default function TenantsModule() {
                             {t.plan || "ENTERPRISE"}
                           </Badge>
                         </TableCell>
-                        <TableCell className="font-mono text-xs text-foreground">
+                        <TableCell className="text-xs text-foreground">
                           {t._count?.users || 0}
                         </TableCell>
                         <TableCell>
@@ -299,7 +299,7 @@ export default function TenantsModule() {
                 placeholder="e.g. st-joseph"
                 value={slug}
                 onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
-                className="h-9 rounded-lg text-xs font-mono"
+                className="h-9 rounded-lg text-xs"
                 required
               />
             </div>
@@ -309,7 +309,7 @@ export default function TenantsModule() {
                 placeholder="e.g. portal.josephite.edu.bd"
                 value={customDomain}
                 onChange={(e) => setCustomDomain(e.target.value)}
-                className="h-9 rounded-lg text-xs font-mono"
+                className="h-9 rounded-lg text-xs"
               />
             </div>
           </div>

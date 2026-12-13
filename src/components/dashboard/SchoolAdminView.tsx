@@ -285,7 +285,7 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
               <div>
                 <CardTitle className="text-sm font-semibold">Active Student Directory</CardTitle>
                 <CardDescription className="text-xs">
-                  Filtered directly from PostgreSQL for <code className="font-mono text-xs text-primary">{activeTenantName}</code>
+                  Filtered directly from PostgreSQL for <code className="text-xs text-primary">{activeTenantName}</code>
                 </CardDescription>
               </div>
               <div className="relative w-full sm:w-60">
@@ -327,7 +327,7 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
                             <p className="text-[10px] text-muted-foreground">{st.user?.email}</p>
                           </div>
                         </TableCell>
-                        <TableCell className="font-mono text-xs text-muted-foreground py-3">
+                        <TableCell className="text-xs text-muted-foreground py-3">
                           {st.admissionNumber}
                         </TableCell>
                         <TableCell className="text-xs py-3">
@@ -335,7 +335,7 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
                             {st.gradeLevel?.name || "Class 10"} - {st.section?.name || "A"}
                           </Badge>
                         </TableCell>
-                        <TableCell className="font-mono text-xs font-bold text-foreground py-3">
+                        <TableCell className="text-xs font-bold text-foreground py-3">
                           {st.rollNumber}
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground py-3">
@@ -423,15 +423,15 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
             <CardContent className="p-5 pt-0 space-y-2 text-xs">
               <div className="flex items-center justify-between p-2.5 rounded-lg bg-muted/50">
                 <span className="text-muted-foreground">Class 10 - Math</span>
-                <span className="font-mono font-medium text-foreground">09:00 AM - 09:45 AM</span>
+                <span className="font-medium text-foreground">09:00 AM - 09:45 AM</span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-lg bg-muted/50">
                 <span className="text-muted-foreground">Class 10 - English</span>
-                <span className="font-mono font-medium text-foreground">10:00 AM - 10:45 AM</span>
+                <span className="font-medium text-foreground">10:00 AM - 10:45 AM</span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-lg bg-muted/50">
                 <span className="text-muted-foreground">Class 9 - Physics</span>
-                <span className="font-mono font-medium text-foreground">11:00 AM - 11:45 AM</span>
+                <span className="font-medium text-foreground">11:00 AM - 11:45 AM</span>
               </div>
             </CardContent>
           </Card>
@@ -443,7 +443,7 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
                 <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                 Tuition Recovery Standing
               </span>
-              <span className="text-xs font-mono font-bold text-foreground">
+              <span className="text-xs font-bold text-foreground">
                 {Math.round((Number(stats.collectedRevenue) / (Number(stats.totalRevenue) || 1)) * 100)}%
               </span>
             </div>

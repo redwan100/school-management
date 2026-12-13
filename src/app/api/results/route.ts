@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
+import { getCallerStudentScope } from "@/lib/student-scope";
 import {
   calculateGradeFromPercentage,
   calculateOverallGradeFromSubjects,
@@ -153,13 +154,18 @@ export async function GET(request: Request) {
     const email = searchParams.get("email");
 
     const tenantId = await resolveTenantId(tenantParam);
+    const scope = await getCallerStudentScope(request, tenantId);
 
     const where: any = {};
     if (tenantId) where.tenantId = tenantId;
     if (examGroupId) where.examGroupId = examGroupId;
-    if (studentId) where.studentId = studentId;
-    if (email) {
-      where.student = { user: { email } };
+    if (scope.isScoped) {
+      where.studentId = { in: scope.studentIds };
+    } else {
+      if (studentId) where.studentId = studentId;
+      if (email) {
+        where.student = { user: { email } };
+      }
     }
 
     const [reportCards, examGroups, subjects, classes] = await Promise.all([
@@ -198,6 +204,7 @@ export async function GET(request: Request) {
         where: tenantId ? { tenantId } : {},
         include: {
           schedules: {
+            ...(scope.isScoped ? { where: { gradeLevelId: { in: scope.gradeLevelIds } } } : {}),
             include: {
               subject: { select: { id: true, name: true, code: true } },
               gradeLevel: { select: { id: true, name: true } },
@@ -207,12 +214,18 @@ export async function GET(request: Request) {
         orderBy: { startDate: "desc" },
       }),
       prisma.subject.findMany({
-        where: tenantId ? { tenantId } : {},
+        where: {
+          ...(tenantId ? { tenantId } : {}),
+          ...(scope.isScoped ? { gradeLevelId: { in: scope.gradeLevelIds } } : {}),
+        },
         select: { id: true, name: true, code: true, gradeLevelId: true },
         orderBy: { name: "asc" },
       }),
       prisma.gradeLevel.findMany({
-        where: tenantId ? { tenantId } : {},
+        where: {
+          ...(tenantId ? { tenantId } : {}),
+          ...(scope.isScoped ? { id: { in: scope.gradeLevelIds } } : {}),
+        },
         select: { id: true, name: true, orderIndex: true },
         orderBy: { orderIndex: "asc" },
       }),

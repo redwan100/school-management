@@ -426,7 +426,7 @@ export default function LeaveModule() {
                 </CardTitle>
                 <Badge
                   variant="outline"
-                  className="text-[11px] font-mono bg-primary/12 text-primary border-primary/25"
+                  className="text-[11px] bg-primary/12 text-primary border-primary/25"
                 >
                   {filteredLeaves.length} / {leaves.length} requests
                 </Badge>
@@ -592,7 +592,7 @@ export default function LeaveModule() {
                           </Badge>
                         </TableCell>
                         <TableCell className="py-3">
-                          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                             <Badge
                               variant="outline"
                               className="bg-chart-3/10 text-chart-3 border-chart-3/25 px-1.5 py-0"
@@ -1033,7 +1033,7 @@ export default function LeaveModule() {
                     {rejectingLeave.staff?.department?.name || "Academic"}
                   </Badge>
                 </div>
-                <p className="text-[11px] font-mono text-muted-foreground">
+                <p className="text-[11px] text-muted-foreground">
                   {new Date(rejectingLeave.startDate).toLocaleDateString()} &rarr;{" "}
                   {new Date(rejectingLeave.endDate).toLocaleDateString()}
                 </p>
@@ -1125,7 +1125,7 @@ export default function LeaveModule() {
                   {deletingLeave.staff?.user?.name || "Staff Member"}
                 </span>
               </p>
-              <p className="text-[11px] text-muted-foreground font-mono">
+              <p className="text-[11px] text-muted-foreground">
                 Dates: {new Date(deletingLeave.startDate).toLocaleDateString()} &rarr;{" "}
                 {new Date(deletingLeave.endDate).toLocaleDateString()} ({deletingLeave.status})
               </p>

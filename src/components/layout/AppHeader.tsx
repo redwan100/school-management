@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { logout } from "@/redux/features/authSlice";
+import { baseApi } from "@/redux/api/baseApi";
 import {
   Building2,
   Bell,
@@ -55,6 +56,7 @@ export default function AppHeader({ onNavigate }: AppHeaderProps) {
 
   const handleLogout = () => {
     dispatch(logout());
+    dispatch(baseApi.util.resetApiState());
     router.push("/login");
   };
 
@@ -71,7 +73,7 @@ export default function AppHeader({ onNavigate }: AppHeaderProps) {
           <Badge variant="success" className="text-[10px]">
             PostgreSQL Connected
           </Badge>
-          <Badge variant="outline" className="text-[10px] font-mono text-muted-foreground">
+          <Badge variant="outline" className="text-[10px] text-muted-foreground">
             Private Portal
           </Badge>
         </div>

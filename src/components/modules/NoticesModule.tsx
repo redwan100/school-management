@@ -390,7 +390,7 @@ export default function NoticesModule() {
                           className="hidden"
                         />
                       </label>
-                      <span className="text-[11px] text-muted-foreground font-mono">
+                      <span className="text-[11px] text-muted-foreground">
                         {isUploading ? "Uploading to server storage..." : "No file attached"}
                       </span>
                     </div>
@@ -413,7 +413,7 @@ export default function NoticesModule() {
                               Uploaded
                             </Badge>
                           </div>
-                          <p className="text-[10px] text-muted-foreground font-mono truncate">{attachmentUrl}</p>
+                          <p className="text-[10px] text-muted-foreground truncate">{attachmentUrl}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">

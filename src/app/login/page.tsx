@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { setCredentials } from "@/redux/features/authSlice";
-import { useLoginMutation } from "@/redux/api/baseApi";
+import { baseApi, useLoginMutation } from "@/redux/api/baseApi";
 import {
   GraduationCap,
   Briefcase,
@@ -77,6 +77,7 @@ export default function LoginPage() {
 
       if (res?.success && res?.user) {
         setSuccessMessage(`Welcome back, ${res.user.name}!`);
+        dispatch(baseApi.util.resetApiState());
         dispatch(
           setCredentials({
             user: res.user,
@@ -227,12 +228,12 @@ export default function LoginPage() {
                   label="Remember this device"
                   defaultChecked={true}
                 />
-                <span className="text-[11px] text-muted-foreground font-mono">30-day session</span>
+                <span className="text-[11px] text-muted-foreground">30-day session</span>
               </div>
 
               <div className="p-2.5 rounded-lg bg-muted/40 border border-border text-[11px] text-muted-foreground flex items-center justify-between">
                 <span>Selected Portal:</span>
-                <Badge variant="outline" className="font-mono text-[10px] bg-primary/5 text-primary border-primary/20">
+                <Badge variant="outline" className="text-[10px] bg-primary/5 text-primary border-primary/20">
                   {selectedRole}
                 </Badge>
               </div>

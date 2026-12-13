@@ -600,7 +600,7 @@ export function StudentAdmissionModal({
                 <Label className="text-[11px] font-semibold text-foreground/85">Admission No</Label>
                 <Badge
                   variant="outline"
-                  className="text-[9px] py-0 font-mono text-chart-5 border-chart-5/30 bg-chart-5/10"
+                  className="text-[9px] py-0 text-chart-5 border-chart-5/30 bg-chart-5/10"
                 >
                   Auto Generated
                 </Badge>
@@ -609,7 +609,7 @@ export function StudentAdmissionModal({
                 placeholder={nextAdmissionNo}
                 value={admissionNo}
                 onChange={(e) => setAdmissionNo(e.target.value)}
-                className="h-9 text-xs rounded-lg font-mono bg-card border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
+                className="h-9 text-xs rounded-lg bg-card border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
               />
             </div>
 
@@ -618,7 +618,7 @@ export function StudentAdmissionModal({
                 <Label className="text-[11px] font-semibold text-foreground/85">Roll Number</Label>
                 <Badge
                   variant="outline"
-                  className="text-[9px] py-0 font-mono text-chart-5 border-chart-5/30 bg-chart-5/10"
+                  className="text-[9px] py-0 text-chart-5 border-chart-5/30 bg-chart-5/10"
                 >
                   Auto Roll
                 </Badge>
@@ -630,7 +630,7 @@ export function StudentAdmissionModal({
                   setIsRollManuallyEdited(true);
                   setRollNo(e.target.value);
                 }}
-                className="h-9 text-xs rounded-lg font-mono bg-card border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
+                className="h-9 text-xs rounded-lg bg-card border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
               />
             </div>
           </div>

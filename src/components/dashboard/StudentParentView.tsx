@@ -254,7 +254,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
               <div className="p-4 rounded-lg bg-muted/40 border border-border space-y-2">
                 <div className="flex justify-between text-xs">
                   <span className="text-muted-foreground">Invoice Reference:</span>
-                  <span className="font-mono font-medium text-foreground">{dueInvoice.invoiceNumber}</span>
+                  <span className="font-medium text-foreground">{dueInvoice.invoiceNumber}</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-muted-foreground">Student Name:</span>
@@ -266,7 +266,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
                 </div>
                 <div className="border-t border-border pt-2 flex justify-between font-semibold text-xs">
                   <span>Total Payable:</span>
-                  <span className="text-foreground font-mono text-sm">
+                  <span className="text-foreground text-sm">
                     {currencyFormatter(dueInvoice.totalAmount)}
                   </span>
                 </div>
@@ -332,17 +332,17 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
               </div>
               <div className="flex justify-between p-3 items-center">
                 <span>General Mathematics</span>
-                <span className="font-mono font-medium">95 / 100</span>
+                <span className="font-medium">95 / 100</span>
                 <Badge variant="success" className="text-[10px]">A+ (5.0)</Badge>
               </div>
               <div className="flex justify-between p-3 items-center">
                 <span>English Language</span>
-                <span className="font-mono font-medium">88 / 100</span>
+                <span className="font-medium">88 / 100</span>
                 <Badge variant="success" className="text-[10px]">A+ (5.0)</Badge>
               </div>
               <div className="flex justify-between p-3 items-center">
                 <span>General Science</span>
-                <span className="font-mono font-medium">92 / 100</span>
+                <span className="font-medium">92 / 100</span>
                 <Badge variant="success" className="text-[10px]">A+ (5.0)</Badge>
               </div>
             </div>
@@ -478,13 +478,13 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
                             {fee.frequency}
                           </Badge>
                           {fee.dueDate && (
-                            <span className="text-[10px] font-mono text-muted-foreground">
+                            <span className="text-[10px] text-muted-foreground">
                               Due: {new Date(fee.dueDate).toLocaleDateString()}
                             </span>
                           )}
                         </div>
                       </div>
-                      <span className="font-mono text-base font-extrabold text-primary shrink-0">
+                      <span className="text-base font-extrabold text-primary shrink-0">
                         {currencyFormatter(fee.amount || 0)}
                       </span>
                     </div>
@@ -529,19 +529,19 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div className="p-3 rounded-lg bg-muted/40 border border-border text-center">
               <span className="text-[11px] text-muted-foreground block">Overall Attendance</span>
-              <span className="font-mono text-lg font-bold text-foreground">{attendanceStandingRate}%</span>
+              <span className="text-lg font-bold text-foreground">{attendanceStandingRate}%</span>
             </div>
             <div className="p-3 rounded-lg bg-chart-2/15 border border-chart-2/25 text-center">
               <span className="text-[11px] text-muted-foreground block">Days Present</span>
-              <span className="font-mono text-lg font-bold text-chart-2">{presentDays} Days</span>
+              <span className="text-lg font-bold text-chart-2">{presentDays} Days</span>
             </div>
             <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-center">
               <span className="text-[11px] text-muted-foreground block">Days Absent</span>
-              <span className="font-mono text-lg font-bold text-destructive">{absentDays} Day</span>
+              <span className="text-lg font-bold text-destructive">{absentDays} Day</span>
             </div>
             <div className="p-3 rounded-lg bg-chart-4/15 border border-chart-4/25 text-center">
               <span className="text-[11px] text-muted-foreground block">Late Arrivals</span>
-              <span className="font-mono text-lg font-bold text-chart-4">{lateDays} Day</span>
+              <span className="text-lg font-bold text-chart-4">{lateDays} Day</span>
             </div>
           </div>
 
@@ -552,21 +552,23 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
               <span className="text-right">Attendance Status</span>
             </div>
             <div className="flex items-center justify-between p-3 bg-card hover:bg-muted/20">
-              <span className="font-mono font-medium text-foreground">Today (Live Session)</span>
-              <span className="text-muted-foreground">Class 10 &bull; Section A Morning Roll Call</span>
+              <span className="font-medium text-foreground">Today (Live Session)</span>
+              <span className="text-muted-foreground">
+                {studentMeta?.className || "Enrolled Class"} &bull; {studentMeta?.sectionName || "Section A"} Morning Roll Call
+              </span>
               <Badge className="bg-chart-2/15 text-chart-2 border-chart-2/30 text-[10px]">
                 PRESENT
               </Badge>
             </div>
             <div className="flex items-center justify-between p-3 bg-card hover:bg-muted/20">
-              <span className="font-mono font-medium text-foreground">Yesterday</span>
+              <span className="font-medium text-foreground">Yesterday</span>
               <span className="text-muted-foreground">Full Day Academic Curriculum</span>
               <Badge className="bg-chart-2/15 text-chart-2 border-chart-2/30 text-[10px]">
                 PRESENT
               </Badge>
             </div>
             <div className="flex items-center justify-between p-3 bg-card hover:bg-muted/20">
-              <span className="font-mono font-medium text-foreground">Previous Session</span>
+              <span className="font-medium text-foreground">Previous Session</span>
               <span className="text-muted-foreground">Science Laboratory & General Lectures</span>
               <Badge className="bg-chart-2/15 text-chart-2 border-chart-2/30 text-[10px]">
                 PRESENT
@@ -587,7 +589,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
               Review current assignments and submit work directly to faculty members.
             </CardDescription>
           </div>
-          <Badge variant="outline" className="text-xs font-mono">
+          <Badge variant="outline" className="text-xs">
             {homeworkList.length} Tasks
           </Badge>
         </CardHeader>
@@ -608,12 +610,12 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
                       <h4 className="font-semibold text-foreground text-sm">{hw.title}</h4>
                     </div>
                     <p className="text-muted-foreground text-xs line-clamp-1">{hw.description}</p>
-                    <span className="text-[11px] text-muted-foreground flex items-center gap-1 font-mono">
+                    <span className="text-[11px] text-muted-foreground flex items-center gap-1">
                       <Calendar className="h-3 w-3 text-primary" />
                       Due: {new Date(hw.dueDate).toLocaleDateString()} &bull; Teacher: {hw.teacher?.user?.name || "Faculty"}
                     </span>
                   </div>
-                  <Badge variant="outline" className="text-[10px] font-mono shrink-0">
+                  <Badge variant="outline" className="text-[10px] shrink-0">
                     Assigned
                   </Badge>
                 </div>
@@ -648,11 +650,11 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
             <div className="p-3 rounded-lg bg-muted/40 border border-border flex justify-between items-center text-xs">
               <div>
                 <span className="text-muted-foreground">Invoice No:</span>
-                <p className="font-mono font-bold text-foreground">{selectedInvoice.invoiceNumber}</p>
+                <p className="font-bold text-foreground">{selectedInvoice.invoiceNumber}</p>
               </div>
               <div className="text-right">
                 <span className="text-muted-foreground">Payable Amount:</span>
-                <p className="font-mono text-base font-bold text-primary">
+                <p className="text-base font-bold text-primary">
                   {currencyFormatter(Number(selectedInvoice.totalAmount) - Number(selectedInvoice.paidAmount))}
                 </p>
               </div>
@@ -704,7 +706,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
               <Input
                 value={walletPhone}
                 onChange={(e) => setWalletPhone(e.target.value)}
-                className="h-9 rounded-lg text-xs font-mono"
+                className="h-9 rounded-lg text-xs"
                 placeholder="01XXXXXXXXX"
                 required
               />

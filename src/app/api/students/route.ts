@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
+import { getCallerStudentScope } from "@/lib/student-scope";
 import { computeNextClassRoll } from "@/utils/rollNumber";
 
 export const dynamic = "force-dynamic";
@@ -12,10 +13,14 @@ export async function GET(request: Request) {
     const search = searchParams.get("search") || "";
 
     const tenantId = await resolveTenantId(tenantParam);
+    const scope = await getCallerStudentScope(request, tenantId);
 
     const where: any = {};
     if (tenantId) {
       where.tenantId = tenantId;
+    }
+    if (scope.isScoped) {
+      where.id = { in: scope.studentIds };
     }
     if (search) {
       where.OR = [

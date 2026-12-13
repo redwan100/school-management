@@ -209,7 +209,7 @@ export default function StudentsModule() {
                 <CardTitle className="text-base font-bold text-foreground">Student Roster</CardTitle>
                 <Badge
                   variant="outline"
-                  className="text-[11px] font-mono bg-primary/12 text-primary border-primary/25"
+                  className="text-[11px] bg-primary/12 text-primary border-primary/25"
                 >
                   {filteredStudents.length} / {students.length} students
                 </Badge>
@@ -363,7 +363,7 @@ export default function StudentsModule() {
                         <TableCell className="py-3">
                           <Badge
                             variant="outline"
-                            className="font-mono text-[11px] font-medium bg-chart-3/10 text-chart-3 border-chart-3/25"
+                            className="text-[11px] font-medium bg-chart-3/10 text-chart-3 border-chart-3/25"
                           >
                             {st.admissionNumber}
                           </Badge>
@@ -376,7 +376,7 @@ export default function StudentsModule() {
                         <TableCell className="py-3">
                           <Badge
                             variant="outline"
-                            className="font-mono text-[11px] font-bold bg-chart-5/12 text-chart-5 border-chart-5/25"
+                            className="text-[11px] font-bold bg-chart-5/12 text-chart-5 border-chart-5/25"
                           >
                             Roll {st.rollNumber}
                           </Badge>
@@ -397,7 +397,7 @@ export default function StudentsModule() {
                               </Badge>
                               <Badge
                                 variant="outline"
-                                className="text-[10px] font-mono font-bold px-1.5 py-0 bg-destructive/10 text-destructive border-destructive/25"
+                                className="text-[10px] font-bold px-1.5 py-0 bg-destructive/10 text-destructive border-destructive/25"
                               >
                                 {formatBloodGroup(st.bloodGroup)}
                               </Badge>

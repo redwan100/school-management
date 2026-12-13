@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
+import { getCallerStudentScope } from "@/lib/student-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,7 @@ export async function GET(request: Request) {
     const tenantParam = searchParams.get("tenantId");
 
     const tenantId = await resolveTenantId(tenantParam);
+    const scope = await getCallerStudentScope(request, tenantId);
 
     const where: any = {};
     if (tenantId) where.tenantId = tenantId;
@@ -18,10 +20,12 @@ export async function GET(request: Request) {
       where,
       include: {
         schedules: {
+          ...(scope.isScoped ? { where: { gradeLevelId: { in: scope.gradeLevelIds } } } : {}),
           include: {
             subject: true,
             gradeLevel: true,
             marks: {
+              ...(scope.isScoped ? { where: { studentId: { in: scope.studentIds } } } : {}),
               include: {
                 student: {
                   include: {
@@ -36,6 +40,7 @@ export async function GET(request: Request) {
           orderBy: [{ gradeLevel: { orderIndex: "asc" } }, { examDate: "asc" }],
         },
         reportCards: {
+          ...(scope.isScoped ? { where: { studentId: { in: scope.studentIds } } } : {}),
           include: {
             student: { include: { user: { select: { name: true, email: true } } } },
           },

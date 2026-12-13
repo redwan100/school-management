@@ -19,7 +19,7 @@ export interface FormDialogProps {
   description?: string;
   icon?: React.ComponentType<{ className?: string }>;
   badgeText?: string;
-  maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl";
+  maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl" | "4xl";
   children: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
@@ -31,6 +31,7 @@ const maxWidthMap = {
   lg: "sm:max-w-lg",
   xl: "sm:max-w-xl",
   "2xl": "sm:max-w-2xl",
+  "4xl": "sm:max-w-4xl",
 };
 
 export function FormDialog({
@@ -65,7 +66,7 @@ export function FormDialog({
               <DialogTitle className="truncate">{title}</DialogTitle>
             </div>
             {badgeText && (
-              <Badge variant="outline" className="text-[10px] font-mono shrink-0">
+              <Badge variant="outline" className="text-[10px] shrink-0">
                 {badgeText}
               </Badge>
             )}

@@ -780,7 +780,7 @@ export default function FeesModule() {
                 </CardTitle>
                 <Badge
                   variant="outline"
-                  className="text-[11px] font-mono bg-primary/10 text-primary border-primary/25"
+                  className="text-[11px] bg-primary/10 text-primary border-primary/25"
                 >
                   {isStudentOrParent && allFeesPaid
                     ? "All Paid"
@@ -1057,7 +1057,7 @@ export default function FeesModule() {
                         </Badge>
                       </TableCell>
                       <TableCell className="py-3.5">
-                        <span className="font-mono text-sm font-bold text-primary">
+                        <span className="text-sm font-bold text-primary">
                           {currencyFormatter(fee.amount || 0)}
                         </span>
                       </TableCell>
@@ -1072,7 +1072,7 @@ export default function FeesModule() {
                             {fee.frequency}
                           </Badge>
                           {fee.dueDate && (
-                            <span className="text-[10px] text-muted-foreground font-mono flex items-center gap-1">
+                            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
                               <CalendarDays className="h-3 w-3 text-chart-3" />
                               Due: {new Date(fee.dueDate).toLocaleDateString()}
                             </span>
@@ -1154,7 +1154,7 @@ export default function FeesModule() {
                   </CardTitle>
                   <Badge
                     variant="outline"
-                    className="text-[11px] font-mono bg-chart-4/15 text-chart-4 border-chart-4/30"
+                    className="text-[11px] bg-chart-4/15 text-chart-4 border-chart-4/30"
                   >
                     {filteredPendingEntries.length} unpaid
                   </Badge>
@@ -1237,7 +1237,7 @@ export default function FeesModule() {
                   placeholder="Roll (e.g. 01)"
                   value={pendingRollFilter}
                   onChange={(e) => setPendingRollFilter(e.target.value)}
-                  className="h-9 text-xs font-mono bg-background border-border/80"
+                  className="h-9 text-xs bg-background border-border/80"
                 />
               </div>
             </div>
@@ -1307,7 +1307,7 @@ export default function FeesModule() {
                             idx % 2 === 1 ? "bg-muted/20" : "bg-card"
                           }`}
                         >
-                          <TableCell className="py-3.5 pl-5 font-mono text-xs">
+                          <TableCell className="py-3.5 pl-5 text-xs">
                             {entry.matchingInvoice ? (
                               <span className="font-semibold text-foreground">
                                 {entry.matchingInvoice.invoiceNumber}
@@ -1330,7 +1330,7 @@ export default function FeesModule() {
                                 <div className="text-xs font-semibold text-foreground truncate">
                                   {stName}
                                 </div>
-                                <span className="text-[10px] text-muted-foreground font-mono">
+                                <span className="text-[10px] text-muted-foreground">
                                   Roll: {entry.student.rollNumber || "01"}
                                 </span>
                               </div>
@@ -1360,12 +1360,12 @@ export default function FeesModule() {
                               {entry.student.section?.name || "A"}
                             </Badge>
                           </TableCell>
-                          <TableCell className="py-3.5 text-xs font-mono text-muted-foreground">
+                          <TableCell className="py-3.5 text-xs text-muted-foreground">
                             {entry.dueDate
                               ? new Date(entry.dueDate).toLocaleDateString()
                               : "—"}
                           </TableCell>
-                          <TableCell className="py-3.5 font-mono text-sm font-bold text-primary">
+                          <TableCell className="py-3.5 text-sm font-bold text-primary">
                             {currencyFormatter(entry.remainingAmount || 0)}
                           </TableCell>
                           <TableCell className="py-3.5">
@@ -1474,7 +1474,7 @@ export default function FeesModule() {
                   placeholder="e.g. 2500"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
-                  className="h-9 text-xs bg-card border-border/80 font-mono"
+                  className="h-9 text-xs bg-card border-border/80"
                   required
                 />
               </div>
@@ -1726,7 +1726,7 @@ export default function FeesModule() {
                     step="0.01"
                     value={editAmount}
                     onChange={(e) => setEditAmount(e.target.value)}
-                    className="h-9 text-xs bg-card border-border/80 font-mono"
+                    className="h-9 text-xs bg-card border-border/80"
                     required
                   />
                 </div>
@@ -1890,7 +1890,7 @@ export default function FeesModule() {
               <p className="font-semibold text-foreground">{deletingFee.title}</p>
               <p className="text-muted-foreground">
                 Class: <span className="font-semibold text-foreground">{deletingFee.gradeLevel?.name}</span> &bull; Amount:{" "}
-                <span className="font-mono font-semibold text-foreground">
+                <span className="font-semibold text-foreground">
                   {currencyFormatter(deletingFee.amount || 0)}
                 </span>
               </p>
@@ -1997,7 +1997,7 @@ export default function FeesModule() {
                 </div>
                 <div className="flex justify-between pt-1.5 border-t border-primary/15">
                   <span className="font-semibold text-foreground">Payable Amount</span>
-                  <span className="font-mono text-base font-bold text-primary">
+                  <span className="text-base font-bold text-primary">
                     {currencyFormatter(collectingEntry.remainingAmount || 0)}
                   </span>
                 </div>

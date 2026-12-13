@@ -23,6 +23,7 @@ import {
   FileSpreadsheet,
   Layers,
   Wallet,
+  Newspaper,
 } from "lucide-react";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 import { Button } from "@/components/ui/button";
@@ -61,6 +62,7 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
         { id: "finance", label: "Fees & Invoices", icon: Receipt },
         { id: "library", label: "Library & Transport", icon: Library },
         { id: "notices", label: "Notice Board", icon: Bell },
+        { id: "blogs", label: "Campus Blogs", icon: Newspaper },
         { id: "messages", label: "Consultation & Chat", icon: MessageSquare },
         { id: "profile", label: "My Profile", icon: UserCircle },
         { id: "security", label: "Access & Security", icon: ShieldCheck },
@@ -81,6 +83,7 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
         { id: "payroll", label: "My Payslips", icon: Coins },
         { id: "messages", label: "Parent Consultation", icon: MessageSquare },
         { id: "notices", label: "Notice Board", icon: Bell },
+        { id: "blogs", label: "Campus Blogs", icon: Newspaper },
       ];
     }
 
@@ -95,8 +98,11 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
         { id: "results", label: "My Result Sheets", icon: FileSpreadsheet },
         { id: "fees", label: "My Class Fees", icon: Wallet },
         { id: "finance", label: "Fee Statements", icon: Receipt },
-        { id: "messages", label: "Teacher Chat", icon: MessageSquare },
+        ...(activeRole === "PARENT"
+          ? [{ id: "messages", label: "Teacher Chat", icon: MessageSquare }]
+          : []),
         { id: "notices", label: "Notice Board", icon: Bell },
+        { id: "blogs", label: "Campus Blogs", icon: Newspaper },
         { id: "library", label: "Library Catalog", icon: Library },
       ];
     }
@@ -109,6 +115,7 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
       { id: "payroll", label: "Staff Payroll", icon: Coins },
       { id: "library", label: "Library & Transport", icon: Library },
       { id: "notices", label: "Notices", icon: Bell },
+      { id: "blogs", label: "Campus Blogs", icon: Newspaper },
     ];
   };
 
@@ -153,7 +160,7 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
                   : activeRole.replace("_", " ")}
               </span>
             </div>
-            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">
+            <span className="text-[9px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">
               {activeRole}
             </span>
           </div>

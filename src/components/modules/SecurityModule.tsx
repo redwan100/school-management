@@ -36,7 +36,7 @@ export default function SecurityModule() {
           <p className="text-xs text-muted-foreground leading-relaxed">
             Super Admin has full create, edit, and delete authority over students, faculty, attendance, academics, exams, payroll, and finances.
           </p>
-          <div className="pt-2 border-t border-border/60 text-[11px] font-mono text-foreground">
+          <div className="pt-2 border-t border-border/60 text-[11px] text-foreground">
             Institution: {activeTenantName}
           </div>
         </Card>
@@ -48,9 +48,9 @@ export default function SecurityModule() {
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
             Teachers can create &amp; update classroom activities and update their own personal profile via{" "}
-            <code className="font-mono text-primary">/api/profile</code>. Students have strictly read-only access to view all their academic &amp; fee information.
+            <code className="text-primary">/api/profile</code>. Students have strictly read-only access to view all their academic &amp; fee information.
           </p>
-          <div className="pt-2 border-t border-border/60 text-[11px] font-mono text-foreground">
+          <div className="pt-2 border-t border-border/60 text-[11px] text-foreground">
             Active Role: {activeRole}
           </div>
         </Card>
@@ -61,12 +61,12 @@ export default function SecurityModule() {
             Private Route Protection
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Public routes (<code className="font-mono text-primary">/</code>,{" "}
-            <code className="font-mono text-primary">/login</code>) are open to visitors, while all{" "}
-            <code className="font-mono text-primary">/dashboard/*</code> routes redirect unauthenticated sessions to{" "}
-            <code className="font-mono text-primary">/login</code>.
+            Public routes (<code className="text-primary">/</code>,{" "}
+            <code className="text-primary">/login</code>) are open to visitors, while all{" "}
+            <code className="text-primary">/dashboard/*</code> routes redirect unauthenticated sessions to{" "}
+            <code className="text-primary">/login</code>.
           </p>
-          <div className="pt-2 border-t border-border/60 text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
+          <div className="pt-2 border-t border-border/60 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
             Session Guard Active
           </div>
         </Card>

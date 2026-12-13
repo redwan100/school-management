@@ -235,7 +235,7 @@ export default function ProfileModule() {
                   </Badge>
                   <Badge
                     variant="outline"
-                    className="text-[10px] font-mono bg-card/80 text-muted-foreground border-border"
+                    className="text-[10px] bg-card/80 text-muted-foreground border-border"
                   >
                     {activeTenantName || "Ideal International School"}
                   </Badge>
@@ -337,7 +337,7 @@ export default function ProfileModule() {
                     </span>
                     Academic Identity
                   </CardTitle>
-                  <Badge variant="outline" className="text-[10px] font-mono text-muted-foreground">
+                  <Badge variant="outline" className="text-[10px] text-muted-foreground">
                     Read-Only
                   </Badge>
                 </div>
@@ -348,7 +348,7 @@ export default function ProfileModule() {
               <CardContent className="pt-4 space-y-2.5 text-xs">
                 <div className="flex justify-between py-1.5 border-b border-border/50">
                   <span className="text-muted-foreground">Admission No</span>
-                  <span className="font-mono font-bold text-primary">
+                  <span className="font-bold text-primary">
                     {studentProfile?.admissionNumber || "N/A"}
                   </span>
                 </div>
@@ -361,7 +361,7 @@ export default function ProfileModule() {
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-border/50">
                   <span className="text-muted-foreground">Roll Number</span>
-                  <span className="font-mono font-semibold text-foreground">
+                  <span className="font-semibold text-foreground">
                     #{studentProfile?.rollNumber || "01"}
                   </span>
                 </div>
@@ -371,7 +371,7 @@ export default function ProfileModule() {
                 </div>
                 <div className="flex justify-between py-1.5">
                   <span className="text-muted-foreground">Admission Date</span>
-                  <span className="font-mono text-foreground">
+                  <span className="text-foreground">
                     {studentProfile?.admissionDate
                       ? new Date(studentProfile.admissionDate).toLocaleDateString()
                       : "N/A"}
@@ -418,7 +418,7 @@ export default function ProfileModule() {
                   </span>
                   <Badge
                     variant="outline"
-                    className="text-[10px] font-mono bg-destructive/10 text-destructive border-destructive/25"
+                    className="text-[10px] bg-destructive/10 text-destructive border-destructive/25"
                   >
                     {displayBlood}
                   </Badge>
@@ -487,7 +487,7 @@ export default function ProfileModule() {
                   <span className="text-muted-foreground flex items-center gap-1">
                     <Library className="h-3.5 w-3.5 text-chart-5" /> Books Borrowed
                   </span>
-                  <span className="font-mono font-semibold text-foreground">
+                  <span className="font-semibold text-foreground">
                     {bookIssues.filter((b: any) => b.status === "ISSUED").length} Active
                   </span>
                 </div>
@@ -514,7 +514,7 @@ export default function ProfileModule() {
                 </div>
                 <div className="flex justify-between py-1.5">
                   <span className="text-muted-foreground">Account Balance</span>
-                  <span className="font-mono font-semibold text-foreground">
+                  <span className="font-semibold text-foreground">
                     {feeSummary
                       ? `Paid ${currencyFormatter(feeSummary.totalPaid || 0)} • Due ${currencyFormatter(feeSummary.totalDue || 0)}`
                       : `${invoices.length} Records`}
@@ -559,7 +559,7 @@ export default function ProfileModule() {
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-primary">
+                          <span className="font-bold text-primary">
                             {mk.marksObtained} / {mk.examSchedule?.maxMarks || 100}
                           </span>
                           <Badge
@@ -626,13 +626,13 @@ export default function ProfileModule() {
                           <p className="font-semibold text-foreground">
                             {inv.items?.[0]?.description || inv.title || "Tuition Fee"}
                           </p>
-                          <p className="text-[10px] font-mono text-muted-foreground">
+                          <p className="text-[10px] text-muted-foreground">
                             {inv.invoiceNumber} &bull; Due:{" "}
                             {new Date(inv.dueDate).toLocaleDateString()}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-foreground">
+                          <span className="font-bold text-foreground">
                             {currencyFormatter(inv.totalAmount)}
                           </span>
                           <Badge
@@ -675,7 +675,7 @@ export default function ProfileModule() {
                 <span className="text-muted-foreground">Account Role</span>
                 <Badge
                   variant="outline"
-                  className="font-mono text-[10px] bg-primary/10 text-primary border-primary/25"
+                  className="text-[10px] bg-primary/10 text-primary border-primary/25"
                 >
                   {profile?.role || activeRole}
                 </Badge>
@@ -690,7 +690,7 @@ export default function ProfileModule() {
                 <>
                   <div className="flex justify-between py-1.5 border-b border-border/50">
                     <span className="text-muted-foreground">Employee ID</span>
-                    <span className="font-mono font-bold text-primary">
+                    <span className="font-bold text-primary">
                       {staffProfile.employeeId}
                     </span>
                   </div>
@@ -700,7 +700,7 @@ export default function ProfileModule() {
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-border/50">
                     <span className="text-muted-foreground">Base Salary</span>
-                    <span className="font-mono font-semibold text-foreground">
+                    <span className="font-semibold text-foreground">
                       {currencyFormatter(staffProfile.baseSalary || 0)}
                     </span>
                   </div>
@@ -708,7 +708,7 @@ export default function ProfileModule() {
                     <span className="text-muted-foreground flex items-center gap-1">
                       <Calendar className="h-3.5 w-3.5 text-chart-3" /> Joining Date
                     </span>
-                    <span className="font-mono text-foreground">
+                    <span className="text-foreground">
                       {staffProfile.joiningDate
                         ? new Date(staffProfile.joiningDate).toLocaleDateString()
                         : "N/A"}
@@ -759,7 +759,7 @@ export default function ProfileModule() {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                     Primary Phone Number
                   </span>
-                  <p className="text-sm font-mono font-semibold text-foreground">{displayPhone}</p>
+                  <p className="text-sm font-semibold text-foreground">{displayPhone}</p>
                 </div>
 
                 {staffProfile && (
@@ -780,7 +780,7 @@ export default function ProfileModule() {
                       <div>
                         <Badge
                           variant="outline"
-                          className="text-xs font-mono bg-destructive/10 text-destructive border-destructive/25"
+                          className="text-xs bg-destructive/10 text-destructive border-destructive/25"
                         >
                           {displayBlood}
                         </Badge>
@@ -791,7 +791,7 @@ export default function ProfileModule() {
                       <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                         Emergency Contact
                       </span>
-                      <p className="text-sm font-mono font-semibold text-foreground">
+                      <p className="text-sm font-semibold text-foreground">
                         {cleanStaffEmergency || "Not Provided"}
                       </p>
                     </div>
@@ -885,7 +885,7 @@ export default function ProfileModule() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+8801700000000"
-                className="h-9 text-xs bg-card border-border/80 font-mono"
+                className="h-9 text-xs bg-card border-border/80"
               />
             </div>
           </div>
@@ -967,7 +967,7 @@ export default function ProfileModule() {
                     value={emergencyContact}
                     onChange={(e) => setEmergencyContact(e.target.value)}
                     placeholder="Family / emergency phone"
-                    className="h-9 text-xs bg-card border-border/80 font-mono"
+                    className="h-9 text-xs bg-card border-border/80"
                   />
                 </div>
               </>

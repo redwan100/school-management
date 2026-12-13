@@ -6,6 +6,14 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
+    const role = String(request.headers.get("x-user-role") || "").trim().toUpperCase();
+    if (role === "STUDENT") {
+      return NextResponse.json(
+        { success: false, message: "Students are not authorized to access Teacher Chat." },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const tenantParam = searchParams.get("tenantId");
 
@@ -41,6 +49,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const role = String(request.headers.get("x-user-role") || "").trim().toUpperCase();
+    if (role === "STUDENT") {
+      return NextResponse.json(
+        { success: false, message: "Students are not authorized to send Teacher Chat messages." },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
     const { conversationId, senderId, content, title, tenantId: rawTenantId } = body;
 

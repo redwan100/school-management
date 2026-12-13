@@ -308,7 +308,7 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
                 {isClockingIn ? "Updating..." : "Clock Out"}
               </Button>
             ) : (
-              <Badge variant="outline" className="text-xs py-1 px-3 bg-muted/40 font-mono">
+              <Badge variant="outline" className="text-xs py-1 px-3 bg-muted/40">
                 Duty Finished
               </Badge>
             )}
@@ -367,7 +367,7 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
                   Assigned periods, classrooms, and subject allocations
                 </CardDescription>
               </div>
-              <Badge variant="outline" className="text-xs font-mono">
+              <Badge variant="outline" className="text-xs">
                 {routines.length} Periods
               </Badge>
             </div>
@@ -377,7 +377,7 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
               <div className="divide-y divide-border border border-border rounded-lg overflow-hidden text-xs">
                 <div className="flex items-center justify-between p-3.5 bg-muted/20">
                   <div className="flex items-center gap-3">
-                    <span className="font-mono text-xs font-bold text-primary">09:00 - 09:45 AM</span>
+                    <span className="text-xs font-bold text-primary">09:00 - 09:45 AM</span>
                     <div>
                       <p className="font-semibold text-foreground">General Mathematics</p>
                       <p className="text-muted-foreground text-[11px]">Class 10 &bull; Section A &bull; Room 201</p>
@@ -387,7 +387,7 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
                 </div>
                 <div className="flex items-center justify-between p-3.5 bg-card">
                   <div className="flex items-center gap-3">
-                    <span className="font-mono text-xs font-bold text-foreground">11:00 - 11:45 AM</span>
+                    <span className="text-xs font-bold text-foreground">11:00 - 11:45 AM</span>
                     <div>
                       <p className="font-semibold text-foreground">Advanced Physics</p>
                       <p className="text-muted-foreground text-[11px]">Class 9 &bull; Section A &bull; Science Lab 2</p>
@@ -401,7 +401,7 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
                 {routines.map((r: any) => (
                   <div key={r.id} className="flex items-center justify-between p-3.5 bg-card hover:bg-muted/30">
                     <div className="flex items-center gap-3">
-                      <span className="font-mono text-xs font-bold text-primary">
+                      <span className="text-xs font-bold text-primary">
                         {r.timeSlot?.startTime} - {r.timeSlot?.endTime}
                       </span>
                       <div>

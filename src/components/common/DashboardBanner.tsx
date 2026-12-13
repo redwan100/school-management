@@ -30,7 +30,7 @@ export function DashboardBanner({
             {badgeText}
           </Badge>
           {badgeSubtext && (
-            <span className="text-[11px] text-muted-foreground font-mono">{badgeSubtext}</span>
+            <span className="text-[11px] text-muted-foreground">{badgeSubtext}</span>
           )}
         </div>
         <h1 className="text-xl md:text-2xl font-bold tracking-tight text-foreground">{title}</h1>

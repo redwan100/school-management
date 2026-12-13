@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
+import { getCallerStudentScope } from "@/lib/student-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -10,11 +11,13 @@ export async function GET(request: Request) {
     const tenantParam = searchParams.get("tenantId");
 
     const tenantId = await resolveTenantId(tenantParam);
+    const scope = await getCallerStudentScope(request, tenantId);
 
     const books = await prisma.book.findMany({
       where: { tenantId },
       include: {
         issues: {
+          ...(scope.isScoped ? { where: { studentId: { in: scope.studentIds } } } : {}),
           include: {
             student: {
               include: { user: { select: { name: true, email: true } } },

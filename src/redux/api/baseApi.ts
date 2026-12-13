@@ -36,6 +36,7 @@ export const baseApi = createApi({
     "Library",
     "Transport",
     "Notice",
+    "Blog",
     "Stats",
     "User",
     "Payroll",
@@ -76,7 +77,7 @@ export const baseApi = createApi({
     // Public Institute Overview (No Auth Required)
     getPublicOverview: builder.query<any, void>({
       query: () => "/public/overview",
-      providesTags: ["Notice", "Stats", "Class", "Staff", "Student"],
+      providesTags: ["Notice", "Blog", "Stats", "Class", "Staff", "Student"],
     }),
 
     // Dashboard Stats
@@ -704,6 +705,49 @@ export const baseApi = createApi({
       invalidatesTags: ["Notice", "Stats"],
     }),
 
+    // Institutional Blogs (Rich Text + Approval Workflow)
+    getBlogs: builder.query<
+      any,
+      { tenantId?: string | null; status?: string; category?: string; search?: string }
+    >({
+      query: ({ tenantId, status, category, search }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (status && status !== "ALL") params.append("status", status);
+        if (category && category !== "ALL") params.append("category", category);
+        if (search) params.append("search", search);
+        return `/blogs?${params.toString()}`;
+      },
+      providesTags: ["Blog"],
+    }),
+    createBlog: builder.mutation<any, any>({
+      query: (blog) => ({
+        url: "/blogs",
+        method: "POST",
+        body: blog,
+      }),
+      invalidatesTags: ["Blog", "Stats"],
+    }),
+    updateBlog: builder.mutation<any, any>({
+      query: (blog) => ({
+        url: "/blogs",
+        method: "PUT",
+        body: blog,
+      }),
+      invalidatesTags: ["Blog", "Stats"],
+    }),
+    deleteBlog: builder.mutation<any, { id: string; tenantId?: string | null }>({
+      query: ({ id, tenantId }) => {
+        const params = new URLSearchParams({ id });
+        if (tenantId) params.append("tenantId", tenantId);
+        return {
+          url: `/blogs?${params.toString()}`,
+          method: "DELETE",
+        };
+      },
+      invalidatesTags: ["Blog", "Stats"],
+    }),
+
     // Communication / Messages
     getConversations: builder.query<any, { tenantId?: string | null }>({
       query: ({ tenantId }) => {
@@ -794,6 +838,10 @@ export const {
   useCreateTransportRouteMutation,
   useGetNoticesQuery,
   useCreateNoticeMutation,
+  useGetBlogsQuery,
+  useCreateBlogMutation,
+  useUpdateBlogMutation,
+  useDeleteBlogMutation,
   useGetConversationsQuery,
   useSendMessageMutation,
 } = baseApi;

@@ -17,6 +17,7 @@ export async function GET() {
       classes,
       faculty,
       notices,
+      blogs,
     ] = await Promise.all([
       prisma.tenant.findUnique({
         where: { id: tenantId },
@@ -67,6 +68,42 @@ export async function GET() {
           createdAt: true,
         },
       }),
+      prisma.blogPost.findMany({
+        where: { tenantId, status: "PUBLISHED" },
+        orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+        take: 6,
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          excerpt: true,
+          content: true,
+          coverImageUrl: true,
+          category: true,
+          tags: true,
+          status: true,
+          publishedAt: true,
+          createdAt: true,
+          author: {
+            select: {
+              name: true,
+              role: true,
+              studentProfile: {
+                select: {
+                  rollNumber: true,
+                  gradeLevel: { select: { name: true } },
+                },
+              },
+              staffProfile: {
+                select: { designation: true },
+              },
+            },
+          },
+          approvedBy: {
+            select: { name: true, role: true },
+          },
+        },
+      }),
     ]);
 
     return NextResponse.json({
@@ -82,6 +119,7 @@ export async function GET() {
         classes,
         faculty,
         notices,
+        blogs,
       },
     });
   } catch (error) {

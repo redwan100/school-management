@@ -184,7 +184,7 @@ export default function SuperAdminView({ onNavigate }: SuperAdminViewProps) {
               </p>
             </div>
           </div>
-          <Badge variant="outline" className="text-[10px] font-mono text-emerald-600 border-emerald-500/30 bg-emerald-500/10 gap-1 shrink-0">
+          <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-500/30 bg-emerald-500/10 gap-1 shrink-0">
             <CheckCircle2 className="h-3 w-3" />
             RBAC Enforced
           </Badge>
@@ -213,7 +213,7 @@ export default function SuperAdminView({ onNavigate }: SuperAdminViewProps) {
                     <div className="p-2 rounded-lg bg-primary/10 text-primary">
                       <Icon className="h-4 w-4" />
                     </div>
-                    <Badge variant="outline" className="text-[9px] font-mono text-muted-foreground">
+                    <Badge variant="outline" className="text-[9px] text-muted-foreground">
                       Read / Write / Delete
                     </Badge>
                   </div>

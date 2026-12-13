@@ -178,7 +178,7 @@ export default function CommunicationModule() {
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-foreground truncate">{c.title}</span>
-                      <span className="text-[10px] text-muted-foreground font-mono">
+                      <span className="text-[10px] text-muted-foreground">
                         {formatMessageTime(c.updatedAt || c.createdAt)}
                       </span>
                     </div>
@@ -236,7 +236,7 @@ export default function CommunicationModule() {
                         >
                           {m.content}
                         </div>
-                        <span className="text-[9px] text-muted-foreground font-mono px-1 pt-0.5">
+                        <span className="text-[9px] text-muted-foreground px-1 pt-0.5">
                           {formatMessageTime(m.createdAt || m.sentAt)}
                         </span>
                       </div>

@@ -577,7 +577,7 @@ export default function FinanceModule() {
                   </CardTitle>
                   <Badge
                     variant="outline"
-                    className="text-[11px] font-mono bg-primary/10 text-primary border-primary/25"
+                    className="text-[11px] bg-primary/10 text-primary border-primary/25"
                   >
                     {filteredInvoices.length} / {invoices.length} invoices
                   </Badge>
@@ -654,7 +654,7 @@ export default function FinanceModule() {
                       placeholder="Roll No (e.g. 01)"
                       value={rollFilter}
                       onChange={(e) => setRollFilter(e.target.value)}
-                      className="h-9 text-xs font-mono bg-background border-border/80"
+                      className="h-9 text-xs bg-background border-border/80"
                     />
                   </div>
                 </>
@@ -730,7 +730,7 @@ export default function FinanceModule() {
                           idx % 2 === 1 ? "bg-muted/20" : "bg-card"
                         }`}
                       >
-                        <TableCell className="py-3.5 pl-5 font-mono text-xs font-medium text-foreground">
+                        <TableCell className="py-3.5 pl-5 text-xs font-medium text-foreground">
                           <div className="font-semibold text-foreground">{inv.invoiceNumber}</div>
                           {inv.items?.[0]?.description && (
                             <div className="text-[11px] font-sans text-primary font-semibold truncate max-w-[170px]">
@@ -747,7 +747,7 @@ export default function FinanceModule() {
                               <div className="text-xs font-semibold text-foreground truncate">
                                 {stName}
                               </div>
-                              <span className="inline-block text-[10px] text-muted-foreground font-mono">
+                              <span className="inline-block text-[10px] text-muted-foreground">
                                 Roll: {inv.student?.rollNumber || "01"}
                               </span>
                             </div>
@@ -761,13 +761,13 @@ export default function FinanceModule() {
                             {inv.student?.gradeLevel?.name || "Class 10"} &bull; {inv.student?.section?.name || "A"}
                           </Badge>
                         </TableCell>
-                        <TableCell className="py-3.5 text-xs font-mono text-muted-foreground">
+                        <TableCell className="py-3.5 text-xs text-muted-foreground">
                           {new Date(inv.dueDate).toLocaleDateString()}
                         </TableCell>
-                        <TableCell className="py-3.5 font-mono text-xs font-bold text-foreground">
+                        <TableCell className="py-3.5 text-xs font-bold text-foreground">
                           {currencyFormatter(inv.totalAmount)}
                         </TableCell>
-                        <TableCell className="py-3.5 font-mono text-xs text-chart-2 font-bold">
+                        <TableCell className="py-3.5 text-xs text-chart-2 font-bold">
                           {currencyFormatter(inv.paidAmount)}
                         </TableCell>
                         <TableCell className="py-3.5">
@@ -803,7 +803,7 @@ export default function FinanceModule() {
                               </span>
                             )
                           ) : (
-                            <span className="text-[11px] text-chart-2 font-mono font-semibold">
+                            <span className="text-[11px] text-chart-2 font-semibold">
                               Paid in Full
                             </span>
                           )}
@@ -871,7 +871,7 @@ export default function FinanceModule() {
                         <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
                           {e.description || "N/A"}
                         </TableCell>
-                        <TableCell className="font-mono text-xs font-bold text-destructive text-right">
+                        <TableCell className="text-xs font-bold text-destructive text-right">
                           -{currencyFormatter(e.amount)}
                         </TableCell>
                       </TableRow>
@@ -991,7 +991,7 @@ export default function FinanceModule() {
                 </div>
                 <Badge
                   variant="outline"
-                  className="text-[10px] font-mono bg-card text-primary border-primary/25"
+                  className="text-[10px] bg-card text-primary border-primary/25"
                 >
                   {selectedStudentFeeSummary.count} existing invoice(s)
                 </Badge>
@@ -999,19 +999,19 @@ export default function FinanceModule() {
               <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-primary/15 text-[11px]">
                 <div className="p-2 rounded-lg bg-card border border-border/60">
                   <span className="text-muted-foreground block text-[10px]">Total Billed</span>
-                  <span className="font-mono font-bold text-foreground">
+                  <span className="font-bold text-foreground">
                     {currencyFormatter(selectedStudentFeeSummary.billed)}
                   </span>
                 </div>
                 <div className="p-2 rounded-lg bg-card border border-border/60">
                   <span className="text-muted-foreground block text-[10px]">Paid</span>
-                  <span className="font-mono font-bold text-chart-2">
+                  <span className="font-bold text-chart-2">
                     {currencyFormatter(selectedStudentFeeSummary.paid)}
                   </span>
                 </div>
                 <div className="p-2 rounded-lg bg-card border border-border/60">
                   <span className="text-muted-foreground block text-[10px]">Due Balance</span>
-                  <span className="font-mono font-bold text-destructive">
+                  <span className="font-bold text-destructive">
                     {currencyFormatter(selectedStudentFeeSummary.due)}
                   </span>
                 </div>
@@ -1111,13 +1111,13 @@ export default function FinanceModule() {
                             {fee.frequency}
                           </span>
                           {fee.dueDate && (
-                            <span className="text-[10px] font-mono text-muted-foreground">
+                            <span className="text-[10px] text-muted-foreground">
                               &bull; Due {new Date(fee.dueDate).toLocaleDateString()}
                             </span>
                           )}
                         </div>
                       </div>
-                      <span className="font-mono text-xs font-bold text-primary shrink-0">
+                      <span className="text-xs font-bold text-primary shrink-0">
                         {currencyFormatter(fee.amount || 0)}
                       </span>
                     </button>
@@ -1186,7 +1186,7 @@ export default function FinanceModule() {
                 placeholder="e.g. 2500"
                 value={invAmount}
                 onChange={(e) => setInvAmount(e.target.value)}
-                className="h-9 rounded-lg text-xs font-mono bg-card border-border/80"
+                className="h-9 rounded-lg text-xs bg-card border-border/80"
                 required
               />
             </div>
@@ -1208,7 +1208,7 @@ export default function FinanceModule() {
             <div className="p-3 rounded-lg bg-muted/40 border border-border text-xs space-y-1">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Invoice:</span>
-                <span className="font-mono font-bold text-foreground">{selectedInvoice.invoiceNumber}</span>
+                <span className="font-bold text-foreground">{selectedInvoice.invoiceNumber}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Student:</span>
@@ -1216,7 +1216,7 @@ export default function FinanceModule() {
               </div>
               <div className="flex justify-between border-t border-border pt-1 font-semibold">
                 <span>Due Amount:</span>
-                <span className="text-primary font-mono text-sm">
+                <span className="text-primary text-sm">
                   {currencyFormatter(Number(selectedInvoice.totalAmount) - Number(selectedInvoice.paidAmount))}
                 </span>
               </div>
@@ -1285,7 +1285,7 @@ export default function FinanceModule() {
               placeholder="e.g. 15000"
               value={expenseAmount}
               onChange={(e) => setExpenseAmount(e.target.value)}
-              className="h-9 rounded-lg text-xs font-mono"
+              className="h-9 rounded-lg text-xs"
               required
             />
           </div>

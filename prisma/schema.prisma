@@ -112,6 +112,13 @@ enum TargetAudience {
   PARENTS_ONLY
 }
 
+enum BlogStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  REJECTED
+}
+
 // ==========================================
 // 2. MULTI-TENANCY & SUBSCRIPTION CORE
 // ==========================================
@@ -176,6 +183,7 @@ model Tenant {
   routeStops           RouteStop[]
   transportAllocations StudentTransportAllocation[]
   notices              Notice[]
+  blogPosts            BlogPost[]
   conversations        Conversation[]
   notifications        Notification[]
 
@@ -211,6 +219,8 @@ model User {
 
   // Audit / Action Relations
   createdNotices        Notice[]                   @relation("CreatedNotices")
+  authoredBlogs         BlogPost[]                 @relation("AuthoredBlogs")
+  approvedBlogs         BlogPost[]                 @relation("ApprovedBlogs")
   sentMessages          ChatMessage[]              @relation("SentMessages")
   conversationMembers   ConversationParticipant[]
   notifications         Notification[]
@@ -1196,4 +1206,32 @@ model Notification {
 
   @@index([tenantId])
   @@index([userId, isRead])
+}
+
+model BlogPost {
+  id            String     @id @default(cuid())
+  title         String
+  slug          String
+  excerpt       String?
+  content       String     @db.Text
+  coverImageUrl String?
+  category      String     @default("Campus Life")
+  tags          String[]   @default([])
+  status        BlogStatus @default(DRAFT)
+  reviewNotes   String?
+  publishedAt   DateTime?
+  authorId      String
+  author        User       @relation("AuthoredBlogs", fields: [authorId], references: [id], onDelete: Cascade)
+  approvedById  String?
+  approvedBy    User?      @relation("ApprovedBlogs", fields: [approvedById], references: [id], onDelete: SetNull)
+  tenantId      String
+  tenant        Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@unique([slug, tenantId])
+  @@index([tenantId])
+  @@index([status])
+  @@index([authorId])
 }

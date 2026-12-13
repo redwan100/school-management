@@ -70,11 +70,11 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                 <h2 className="text-xl font-bold text-foreground">403 &mdash; Access Restricted</h2>
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   Your active role{" "}
-                  <Badge variant="outline" className="text-xs font-mono">
+                  <Badge variant="outline" className="text-xs">
                     {activeRole}
                   </Badge>{" "}
                   does not have sufficient permission to access the{" "}
-                  <code className="font-mono text-primary font-bold">/{currentTab}</code> route.
+                  <code className="text-primary font-bold">/{currentTab}</code> route.
                 </p>
               </div>
               <div className="p-3.5 rounded-xl border border-border bg-card text-xs text-muted-foreground w-full space-y-2">
@@ -86,7 +86,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                 </div>
                 <div className="flex justify-between">
                   <span>Your Current Role:</span>
-                  <span className="font-mono text-primary font-semibold">{activeRole}</span>
+                  <span className="text-primary font-semibold">{activeRole}</span>
                 </div>
               </div>
               <div className="flex items-center gap-2 pt-2">

@@ -428,7 +428,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                         >
                           {cls.name}
                         </span>
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono">
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">
                           #{cls.orderIndex}
                         </Badge>
                       </div>
@@ -593,7 +593,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                           {sub.name}
                         </TableCell>
                         <TableCell>
-                          <Badge variant="outline" className="text-[10px] font-mono">
+                          <Badge variant="outline" className="text-[10px]">
                             {sub.code}
                           </Badge>
                         </TableCell>
@@ -760,7 +760,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                   setCodeManuallyEdited(true);
                   setSubjectCode(e.target.value.toUpperCase());
                 }}
-                className="h-9 text-xs font-mono uppercase"
+                className="h-9 text-xs uppercase"
                 required
               />
             </div>
@@ -848,7 +848,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                 min={1}
                 value={editClassOrder}
                 onChange={(e) => setEditClassOrder(e.target.value)}
-                className="h-9 text-xs font-mono"
+                className="h-9 text-xs"
                 required
               />
             </div>

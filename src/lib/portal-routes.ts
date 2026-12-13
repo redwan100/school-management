@@ -18,6 +18,7 @@ export const PORTAL_TAB_ROUTES = {
   library: "/dashboard/library",
   transport: "/dashboard/library",
   notices: "/dashboard/notices",
+  blogs: "/dashboard/blogs",
   messages: "/dashboard/messages",
   profile: "/dashboard/profile",
   security: "/dashboard/security",
@@ -36,8 +37,8 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     "results",
     "finance",
     "fees",
-    "messages",
     "notices",
+    "blogs",
     "library",
   ],
   PARENT: [
@@ -52,6 +53,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     "fees",
     "messages",
     "notices",
+    "blogs",
     "library",
   ],
   TEACHER: [
@@ -68,6 +70,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     "lessons",
     "messages",
     "notices",
+    "blogs",
     "library",
   ],
   SCHOOL_ADMIN: [
@@ -89,6 +92,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     "library",
     "transport",
     "notices",
+    "blogs",
     "messages",
     "lessons",
     "security",
@@ -100,6 +104,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     "fees",
     "payroll",
     "notices",
+    "blogs",
     "messages",
   ],
   LIBRARIAN: [
@@ -108,6 +113,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     "library",
     "transport",
     "notices",
+    "blogs",
     "messages",
   ],
   SUPER_ADMIN: [
@@ -129,6 +135,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     "library",
     "transport",
     "notices",
+    "blogs",
     "messages",
     "lessons",
     "security",

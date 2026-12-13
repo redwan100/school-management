@@ -334,7 +334,7 @@ export default function AcademicsModule() {
             <Layers className="h-3.5 w-3.5" />
             <span>Classes &amp; Subjects</span>
             <span
-              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold ${
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
                 activeTab === "curriculum"
                   ? "bg-primary-foreground/20 text-primary-foreground"
                   : "bg-primary/10 text-primary"
@@ -357,7 +357,7 @@ export default function AcademicsModule() {
             <Clock className="h-3.5 w-3.5" />
             <span>Class Timetable &amp; Routines</span>
             <span
-              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold ${
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
                 activeTab === "routines"
                   ? "bg-primary-foreground/20 text-primary-foreground"
                   : "bg-chart-5/15 text-chart-5"
@@ -386,7 +386,7 @@ export default function AcademicsModule() {
                     </CardTitle>
                     <Badge
                       variant="outline"
-                      className="text-[11px] font-mono font-semibold bg-primary/10 text-primary border-primary/25"
+                      className="text-[11px] font-semibold bg-primary/10 text-primary border-primary/25"
                     >
                       {filteredRoutines.length} / {routines.length} periods
                     </Badge>
@@ -430,7 +430,7 @@ export default function AcademicsModule() {
             {/* Search, Class & Day Filters */}
             <div className="space-y-2.5">
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-2.5 rounded-xl border border-primary/20 bg-card/85 items-center">
-                <div className="relative sm:col-span-7">
+                <div className={`relative ${isAdmin || classes.length > 1 ? "sm:col-span-7" : "sm:col-span-12"}`}>
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary" />
                   <Input
                     placeholder="Search by subject, teacher, class, or room..."
@@ -439,22 +439,24 @@ export default function AcademicsModule() {
                     className="h-9 pl-8 text-xs bg-background border-border/80"
                   />
                 </div>
-                <div className="sm:col-span-5 flex items-center gap-2">
-                  <div className="h-7 w-7 rounded-md bg-chart-5/15 text-chart-5 flex items-center justify-center shrink-0">
-                    <Layers className="h-3.5 w-3.5" />
+                {(isAdmin || classes.length > 1) && (
+                  <div className="sm:col-span-5 flex items-center gap-2">
+                    <div className="h-7 w-7 rounded-md bg-chart-5/15 text-chart-5 flex items-center justify-center shrink-0">
+                      <Layers className="h-3.5 w-3.5" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <ShadcnSelect
+                        value={routineClassFilter}
+                        onValueChange={setRoutineClassFilter}
+                        className="bg-background border-border/80"
+                        options={[
+                          { value: "ALL", label: "All Classes" },
+                          ...classes.map((c: any) => ({ value: c.id, label: c.name })),
+                        ]}
+                      />
+                    </div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <ShadcnSelect
-                      value={routineClassFilter}
-                      onValueChange={setRoutineClassFilter}
-                      className="bg-background border-border/80"
-                      options={[
-                        { value: "ALL", label: "All Classes" },
-                        ...classes.map((c: any) => ({ value: c.id, label: c.name })),
-                      ]}
-                    />
-                  </div>
-                </div>
+                )}
               </div>
 
               {/* Day Quick Pills */}
@@ -543,7 +545,7 @@ export default function AcademicsModule() {
                           <span className="text-[9px] font-bold uppercase leading-none opacity-80">
                             Period
                           </span>
-                          <span className="text-sm font-extrabold font-mono leading-tight">
+                          <span className="text-sm font-extrabold leading-tight">
                             {String(periodNum).padStart(2, "0")}
                           </span>
                         </div>
@@ -556,7 +558,7 @@ export default function AcademicsModule() {
                             {subjectCode && (
                               <Badge
                                 variant="outline"
-                                className="text-[10px] font-mono font-semibold bg-muted/60 text-muted-foreground border-border"
+                                className="text-[10px] font-semibold bg-muted/60 text-muted-foreground border-border"
                               >
                                 {subjectCode}
                               </Badge>
@@ -577,7 +579,7 @@ export default function AcademicsModule() {
                               <CalendarDays className="h-3 w-3" />
                               {dayText}
                             </span>
-                            <span className="inline-flex items-center gap-1 font-mono font-medium text-foreground/85 bg-muted/60 px-2 py-0.5 rounded-md border border-border/70">
+                            <span className="inline-flex items-center gap-1 font-medium text-foreground/85 bg-muted/60 px-2 py-0.5 rounded-md border border-border/70">
                               <Clock className="h-3 w-3 text-primary" />
                               {timeStr}
                             </span>
@@ -592,7 +594,7 @@ export default function AcademicsModule() {
                             <UserCheck className="h-3.5 w-3.5 shrink-0" />
                             <span>{teacherName}</span>
                           </span>
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-chart-2/10 text-chart-2 border border-chart-2/25 font-mono text-[11px] font-semibold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-chart-2/10 text-chart-2 border border-chart-2/25 text-[11px] font-semibold">
                             <MapPin className="h-3.5 w-3.5 shrink-0" />
                             <span>{room}</span>
                           </span>
@@ -822,7 +824,7 @@ export default function AcademicsModule() {
                 {deletingRoutine.subject?.name || "Subject"} &bull;{" "}
                 {deletingRoutine.section?.gradeLevel?.name || "Class"}
               </p>
-              <p className="text-muted-foreground font-mono text-[11px]">
+              <p className="text-muted-foreground text-[11px]">
                 Period {deletingRoutine.timeSlot?.periodNumber || 1} (
                 {deletingRoutine.timeSlot?.startTime || "09:00"} –{" "}
                 {deletingRoutine.timeSlot?.endTime || "09:45"}) &bull;{" "}

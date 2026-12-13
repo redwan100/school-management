@@ -46,15 +46,17 @@ import { FormDialog } from "@/components/common/FormDialog";
 
 export default function LibraryTransportModule() {
   const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
+  const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
   const [activeSubTab, setActiveSubTab] = useState<"library" | "circulation" | "transport">("library");
 
   // Library Queries & Mutations
   const { data: booksResponse, isLoading: booksLoading, refetch: refetchBooks } = useGetLibraryBooksQuery({
     tenantId: activeTenantId,
   });
-  const { data: studentsResponse } = useGetStudentsQuery({
-    tenantId: activeTenantId,
-  });
+  const { data: studentsResponse } = useGetStudentsQuery(
+    { tenantId: activeTenantId },
+    { skip: isStudentOrParent }
+  );
 
   const [addBook, { isLoading: isAddingBook }] = useAddBookMutation();
   const [issueBook, { isLoading: isIssuing }] = useIssueBookMutation();
@@ -244,7 +246,7 @@ export default function LibraryTransportModule() {
           }`}
         >
           <BookOpen className="h-4 w-4" />
-          Borrower Issues & Circulation ({activeIssues.length})
+          {isStudentOrParent ? `My Borrowed Books (${activeIssues.length})` : `Borrower Issues & Circulation (${activeIssues.length})`}
         </button>
         <button
           onClick={() => setActiveSubTab("transport")}
@@ -352,7 +354,7 @@ export default function LibraryTransportModule() {
                       <TableRow key={b.id} className="border-b border-border/50 hover:bg-muted/30">
                         <TableCell className="font-medium text-xs text-foreground">
                           {b.title}
-                          <span className="block text-[10px] text-muted-foreground font-mono">
+                          <span className="block text-[10px] text-muted-foreground">
                             ISBN: {b.isbn || "N/A"}
                           </span>
                         </TableCell>
@@ -364,10 +366,10 @@ export default function LibraryTransportModule() {
                             {b.category || "General"}
                           </Badge>
                         </TableCell>
-                        <TableCell className="font-mono text-xs text-foreground">
+                        <TableCell className="text-xs text-foreground">
                           {b.totalCopies}
                         </TableCell>
-                        <TableCell className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                        <TableCell className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
                           {b.availableCopies}
                         </TableCell>
                         <TableCell className="text-right">
@@ -540,7 +542,7 @@ export default function LibraryTransportModule() {
                         <TableCell className="text-xs text-muted-foreground">
                           {r.endPoint}
                         </TableCell>
-                        <TableCell className="font-mono text-xs font-bold text-foreground">
+                        <TableCell className="text-xs font-bold text-foreground">
                           {currencyFormatter(r.fareMonthly)}
                         </TableCell>
                         <TableCell className="text-right">
@@ -604,7 +606,7 @@ export default function LibraryTransportModule() {
                 min={1}
                 value={bookCopies}
                 onChange={(e) => setBookCopies(e.target.value)}
-                className="h-9 rounded-lg text-xs font-mono"
+                className="h-9 rounded-lg text-xs"
                 required
               />
             </div>
@@ -729,7 +731,7 @@ export default function LibraryTransportModule() {
               type="number"
               value={fareMonthly}
               onChange={(e) => setFareMonthly(e.target.value)}
-              className="h-9 rounded-lg text-xs font-mono"
+              className="h-9 rounded-lg text-xs"
               required
             />
           </div>
