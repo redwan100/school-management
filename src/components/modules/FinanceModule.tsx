@@ -91,7 +91,7 @@ export default function FinanceModule() {
   );
 
   const { data: classFeesResponse } = useGetClassFeesQuery(
-    { tenantId: activeTenantId, role: activeRole },
+    { tenantId: activeTenantId, role: activeRole, activeOnly: true },
     { skip: isStudentOrParent }
   );
 
@@ -131,7 +131,9 @@ export default function FinanceModule() {
     const raw = classesResponse?.data || [];
     return [...raw].sort((a: any, b: any) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
   }, [classesResponse?.data]);
-  const allClassFees = classFeesResponse?.data || [];
+  const allClassFees = (classFeesResponse?.data || []).filter(
+    (f: any) => f.isActive !== false
+  );
   const expenses = expensesResponse?.data || [];
   const totalExpenses = expensesResponse?.totalExpense || 0;
 

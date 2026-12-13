@@ -304,15 +304,17 @@ export const baseApi = createApi({
       {
         tenantId?: string | null;
         gradeLevelId?: string;
+        activeOnly?: boolean;
         userId?: string;
         email?: string;
         role?: string;
       }
     >({
-      query: ({ tenantId, gradeLevelId, userId, email, role }) => {
+      query: ({ tenantId, gradeLevelId, activeOnly, userId, email, role }) => {
         const params = new URLSearchParams();
         if (tenantId) params.append("tenantId", tenantId);
         if (gradeLevelId) params.append("gradeLevelId", gradeLevelId);
+        if (activeOnly) params.append("activeOnly", "true");
         if (userId) params.append("userId", userId);
         if (email) params.append("email", email);
         if (role) params.append("role", role);

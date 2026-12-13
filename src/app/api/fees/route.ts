@@ -35,6 +35,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const tenantParam = searchParams.get("tenantId");
     const gradeLevelId = searchParams.get("gradeLevelId");
+    const activeOnly = searchParams.get("activeOnly") === "true";
 
     const { role, userId, email } = getCallerContext(request, {
       role: searchParams.get("role"),
@@ -44,6 +45,9 @@ export async function GET(request: Request) {
 
     const tenantId = await resolveTenantId(tenantParam);
     const where: any = { tenantId };
+    if (activeOnly || role === "STUDENT" || role === "PARENT") {
+      where.isActive = true;
+    }
     let studentMeta: any = null;
     let studentIdsForPaidCheck: string[] = [];
 
@@ -197,6 +201,7 @@ export async function POST(request: Request) {
       dueDate,
       description,
       imageUrl,
+      isActive,
       gradeLevelId,
       gradeLevelIds,
       tenantId: rawTenantId,
@@ -270,6 +275,7 @@ export async function POST(request: Request) {
 
     const cleanDescription = description ? String(description).trim() : null;
     const cleanImageUrl = imageUrl ? String(imageUrl).trim() : null;
+    const isFeeActive = typeof isActive === "boolean" ? isActive : true;
     const defaultDueDate = parsedDueDate || new Date(Date.now() + 15 * 86400000);
 
     let academicYear = await prisma.academicYear.findFirst({
@@ -323,6 +329,7 @@ export async function POST(request: Request) {
               dueDate: parsedDueDate,
               description: cleanDescription,
               imageUrl: cleanImageUrl,
+              isActive: isFeeActive,
               gradeLevelId: gId,
               tenantId,
             },
@@ -332,7 +339,7 @@ export async function POST(request: Request) {
           });
           feesList.push(createdFee);
 
-          const targetStudents = studentsByGrade.get(gId) || [];
+          const targetStudents = isFeeActive ? studentsByGrade.get(gId) || [] : [];
           for (const studentId of targetStudents) {
             const uniqueInvNumber = `INV-${timestampPrefix}-${String(
               invoiceSeq++
@@ -408,6 +415,7 @@ export async function PUT(request: Request) {
       dueDate,
       description,
       imageUrl,
+      isActive,
       gradeLevelId,
       role: bodyRole,
     } = body;
@@ -476,6 +484,7 @@ export async function PUT(request: Request) {
         ...(imageUrl !== undefined
           ? { imageUrl: imageUrl ? String(imageUrl).trim() : null }
           : {}),
+        ...(typeof isActive === "boolean" ? { isActive } : {}),
         ...(gradeLevelId ? { gradeLevelId: String(gradeLevelId).trim() } : {}),
       },
       include: {
@@ -483,10 +492,19 @@ export async function PUT(request: Request) {
       },
     });
 
+    const isStatusOnlyToggle =
+      typeof isActive === "boolean" &&
+      cleanTitle === undefined &&
+      numericAmount === undefined;
+
     return NextResponse.json({
       success: true,
       data: updated,
-      message: "Class fee updated successfully!",
+      message: isStatusOnlyToggle
+        ? updated.isActive
+          ? "Class fee activated!"
+          : "Class fee deactivated!"
+        : "Class fee updated successfully!",
     });
   } catch (error) {
     return NextResponse.json(

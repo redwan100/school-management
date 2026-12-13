@@ -69,6 +69,7 @@ export async function GET(request: Request) {
         where: {
           tenantId: user.studentProfile.tenantId,
           gradeLevelId: user.studentProfile.gradeLevelId,
+          isActive: true,
         },
         orderBy: { createdAt: "desc" },
       });

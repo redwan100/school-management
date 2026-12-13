@@ -45,7 +45,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ShadcnSelect } from "@/components/ui/form-field";
+import { ShadcnSelect, FormSwitch } from "@/components/ui/form-field";
+import { Switch } from "@/components/ui/switch";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
   Table,
@@ -116,6 +117,7 @@ export default function FeesModule() {
   const [searchQuery, setSearchQuery] = useState("");
   const [classFilter, setClassFilter] = useState("ALL");
   const [frequencyFilter, setFrequencyFilter] = useState("ALL");
+  const [directoryStatusFilter, setDirectoryStatusFilter] = useState("ALL");
 
   // Queries & Mutations
   const {
@@ -193,6 +195,7 @@ export default function FeesModule() {
   const [editGradeId, setEditGradeId] = useState("");
   const [editImageUrl, setEditImageUrl] = useState("");
   const [editImageName, setEditImageName] = useState("");
+  const [editIsActive, setEditIsActive] = useState(true);
   const [isEditUploading, setIsEditUploading] = useState(false);
   const [editError, setEditError] = useState("");
 
@@ -204,6 +207,29 @@ export default function FeesModule() {
     className?: string;
   } | null>(null);
 
+  const activeFees = useMemo(
+    () => fees.filter((f) => f.isActive !== false),
+    [fees]
+  );
+
+  const activeFeesForPendingDropdown = useMemo(
+    () =>
+      pendingClassFilter === "ALL"
+        ? activeFees
+        : activeFees.filter((f) => f.gradeLevelId === pendingClassFilter),
+    [activeFees, pendingClassFilter]
+  );
+
+  const handlePendingClassFilterChange = (nextClassId: string) => {
+    setPendingClassFilter(nextClassId);
+    if (nextClassId !== "ALL" && pendingFeeFilter !== "ALL") {
+      const currentFee = activeFees.find((f) => f.id === pendingFeeFilter);
+      if (!currentFee || currentFee.gradeLevelId !== nextClassId) {
+        setPendingFeeFilter("ALL");
+      }
+    }
+  };
+
   const filteredFees = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return fees.filter((f) => {
@@ -213,13 +239,19 @@ export default function FeesModule() {
       if (canManage && classFilter !== "ALL" && f.gradeLevelId !== classFilter) {
         return false;
       }
+      if (canManage && directoryStatusFilter === "ACTIVE" && f.isActive === false) {
+        return false;
+      }
+      if (canManage && directoryStatusFilter === "INACTIVE" && f.isActive !== false) {
+        return false;
+      }
       if (!q) return true;
       const feeTitle = String(f.title || "").toLowerCase();
       const feeDesc = String(f.description || "").toLowerCase();
       const className = String(f.gradeLevel?.name || "").toLowerCase();
       return feeTitle.includes(q) || feeDesc.includes(q) || className.includes(q);
     });
-  }, [fees, searchQuery, frequencyFilter, classFilter, canManage]);
+  }, [fees, searchQuery, frequencyFilter, classFilter, directoryStatusFilter, canManage]);
 
   const totalAssignedAmount = useMemo(
     () => fees.reduce((acc, f) => acc + Number(f.amount || 0), 0),
@@ -234,9 +266,9 @@ export default function FeesModule() {
     [fees]
   );
 
-  // Active Fee Pending Students Computation (Removes students automatically once PAID)
+  // Active Fee Pending Students Computation (Removes students automatically once PAID, ignores deactivated fees)
   const { pendingStudentEntries, clearedStudentEntriesCount } = useMemo(() => {
-    if (!canManage || fees.length === 0 || students.length === 0) {
+    if (!canManage || activeFees.length === 0 || students.length === 0) {
       return { pendingStudentEntries: [] as any[], clearedStudentEntriesCount: 0 };
     }
 
@@ -259,7 +291,7 @@ export default function FeesModule() {
     const pending: any[] = [];
     let clearedCount = 0;
 
-    for (const fee of fees) {
+    for (const fee of activeFees) {
       const enrolledInClass = studentsByGrade.get(fee.gradeLevelId) || [];
       const normalizedTitle = String(fee.title || "").trim().toLowerCase();
 
@@ -308,7 +340,12 @@ export default function FeesModule() {
       pendingStudentEntries: pending,
       clearedStudentEntriesCount: clearedCount,
     };
-  }, [canManage, fees, students, invoices]);
+  }, [
+    canManage,
+    activeFees,
+    students,
+    invoices,
+  ]);
 
   const filteredPendingEntries = useMemo(() => {
     const q = pendingSearchQuery.trim().toLowerCase();
@@ -535,9 +572,29 @@ export default function FeesModule() {
     setEditDueDate(formatIsoDateOnly(fee.dueDate));
     setEditDescription(fee.description || "");
     setEditGradeId(fee.gradeLevelId || "");
+    setEditIsActive(fee.isActive !== false);
     setEditImageUrl(fee.imageUrl || "");
     setEditImageName(fee.imageUrl ? fee.imageUrl.split("/").pop() || "Attached image" : "");
     setEditError("");
+  };
+
+  const handleToggleFeeStatus = async (fee: any) => {
+    if (!canManage) return;
+    const nextStatus = !(fee.isActive !== false);
+    try {
+      const res = await updateClassFee({
+        id: fee.id,
+        isActive: nextStatus,
+      }).unwrap();
+      if (res?.success) {
+        if (!nextStatus && pendingFeeFilter === fee.id) {
+          setPendingFeeFilter("ALL");
+        }
+        refetch();
+      }
+    } catch {
+      // Handled via global toast middleware
+    }
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -569,9 +626,13 @@ export default function FeesModule() {
         description: editDescription.trim() || null,
         imageUrl: editImageUrl || null,
         gradeLevelId: editGradeId,
+        isActive: editIsActive,
       }).unwrap();
 
       if (res?.success) {
+        if (!editIsActive && pendingFeeFilter === editingFee.id) {
+          setPendingFeeFilter("ALL");
+        }
         setEditingFee(null);
         refetch();
       }
@@ -596,7 +657,8 @@ export default function FeesModule() {
   const hasActiveFilters =
     searchQuery.trim() !== "" ||
     frequencyFilter !== "ALL" ||
-    (canManage && classFilter !== "ALL");
+    (canManage && classFilter !== "ALL") ||
+    (canManage && directoryStatusFilter !== "ALL");
 
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
@@ -750,6 +812,7 @@ export default function FeesModule() {
                     setSearchQuery("");
                     setClassFilter("ALL");
                     setFrequencyFilter("ALL");
+                    setDirectoryStatusFilter("ALL");
                   }}
                   className="h-9 px-3 text-xs font-medium gap-1 bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 cursor-pointer"
                 >
@@ -772,7 +835,7 @@ export default function FeesModule() {
 
           {/* Search & Filters */}
           <div className="w-full p-3 rounded-xl border border-primary/20 bg-card/85 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-            <div className={`relative ${canManage ? "sm:col-span-6" : "sm:col-span-8"}`}>
+            <div className={`relative ${canManage ? "sm:col-span-4" : "sm:col-span-8"}`}>
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary" />
               <Input
                 placeholder="Search fee title, description, or class..."
@@ -817,6 +880,21 @@ export default function FeesModule() {
                 />
               </div>
             </div>
+
+            {canManage && (
+              <div className="sm:col-span-2">
+                <ShadcnSelect
+                  value={directoryStatusFilter}
+                  onValueChange={setDirectoryStatusFilter}
+                  className="bg-background border-border/80"
+                  options={[
+                    { value: "ALL", label: "All Status" },
+                    { value: "ACTIVE", label: "Active Only" },
+                    { value: "INACTIVE", label: "Inactive Only" },
+                  ]}
+                />
+              </div>
+            )}
           </div>
         </CardHeader>
 
@@ -899,6 +977,11 @@ export default function FeesModule() {
                       Frequency & Due
                     </TableHead>
                     {canManage && (
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Status
+                      </TableHead>
+                    )}
+                    {canManage && (
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
                         Actions
                       </TableHead>
@@ -906,12 +989,14 @@ export default function FeesModule() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredFees.map((fee: any, idx: number) => (
+                  {filteredFees.map((fee: any, idx: number) => {
+                    const isFeeActive = fee.isActive !== false;
+                    return (
                     <TableRow
                       key={fee.id}
                       className={`border-b border-border/50 transition-colors hover:bg-primary/[0.04] ${
                         idx % 2 === 1 ? "bg-muted/20" : "bg-card"
-                      }`}
+                      } ${!isFeeActive ? "opacity-65" : ""}`}
                     >
                       <TableCell className="py-3.5 pl-5">
                         {fee.imageUrl ? (
@@ -994,6 +1079,28 @@ export default function FeesModule() {
                         </div>
                       </TableCell>
                       {canManage && (
+                        <TableCell className="py-3.5">
+                          <div className="flex items-center gap-2">
+                            <Switch
+                              checked={isFeeActive}
+                              disabled={isUpdating}
+                              aria-label={`Toggle ${fee.title} active status`}
+                              onCheckedChange={() => handleToggleFeeStatus(fee)}
+                            />
+                            <Badge
+                              variant="outline"
+                              className={`text-[10px] font-semibold ${
+                                isFeeActive
+                                  ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
+                                  : "bg-muted text-muted-foreground border-border"
+                              }`}
+                            >
+                              {isFeeActive ? "Active" : "Inactive"}
+                            </Badge>
+                          </div>
+                        </TableCell>
+                      )}
+                      {canManage && (
                         <TableCell className="py-3.5 text-right pr-5">
                           <div className="inline-flex items-center justify-end gap-1.5">
                             <Button
@@ -1022,7 +1129,8 @@ export default function FeesModule() {
                         </TableCell>
                       )}
                     </TableRow>
-                  ))}
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
@@ -1076,14 +1184,21 @@ export default function FeesModule() {
 
             {/* Filter Bar */}
             <div className="w-full p-3 rounded-xl border border-primary/20 bg-card/90 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-              <div className="relative sm:col-span-4">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary" />
-                <Input
-                  placeholder="Search student, fee, or invoice..."
-                  value={pendingSearchQuery}
-                  onChange={(e) => setPendingSearchQuery(e.target.value)}
-                  className="h-9 pl-8 text-xs bg-background border-border/80"
-                />
+              <div className="sm:col-span-3 flex items-center gap-2">
+                <div className="h-7 w-7 rounded-md bg-primary/15 text-primary flex items-center justify-center shrink-0">
+                  <Layers className="h-3.5 w-3.5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <ShadcnSelect
+                    value={pendingClassFilter}
+                    onValueChange={handlePendingClassFilterChange}
+                    className="bg-background border-border/80"
+                    options={[
+                      { value: "ALL", label: "All Classes" },
+                      ...classes.map((c) => ({ value: c.id, label: c.name })),
+                    ]}
+                  />
+                </div>
               </div>
 
               <div className="sm:col-span-3 flex items-center gap-2">
@@ -1097,7 +1212,7 @@ export default function FeesModule() {
                     className="bg-background border-border/80"
                     options={[
                       { value: "ALL", label: "All Active Fees" },
-                      ...fees.map((f) => ({
+                      ...activeFeesForPendingDropdown.map((f) => ({
                         value: f.id,
                         label: `${f.title} (${f.gradeLevel?.name || "Class"})`,
                       })),
@@ -1106,21 +1221,14 @@ export default function FeesModule() {
                 </div>
               </div>
 
-              <div className="sm:col-span-3 flex items-center gap-2">
-                <div className="h-7 w-7 rounded-md bg-primary/15 text-primary flex items-center justify-center shrink-0">
-                  <Layers className="h-3.5 w-3.5" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <ShadcnSelect
-                    value={pendingClassFilter}
-                    onValueChange={setPendingClassFilter}
-                    className="bg-background border-border/80"
-                    options={[
-                      { value: "ALL", label: "All Classes" },
-                      ...classes.map((c) => ({ value: c.id, label: c.name })),
-                    ]}
-                  />
-                </div>
+              <div className="relative sm:col-span-4">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary" />
+                <Input
+                  placeholder="Search student, fee, or invoice..."
+                  value={pendingSearchQuery}
+                  onChange={(e) => setPendingSearchQuery(e.target.value)}
+                  className="h-9 pl-8 text-xs bg-background border-border/80"
+                />
               </div>
 
               <div className="sm:col-span-2">
@@ -1653,6 +1761,22 @@ export default function FeesModule() {
                   value={editDescription}
                   onChange={(e) => setEditDescription(e.target.value)}
                   className="bg-card border-border/80"
+                />
+              </div>
+
+              <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/[0.03] flex items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <Label className="text-xs font-semibold text-foreground">
+                    Active Fee Status
+                  </Label>
+                  <p className="text-[11px] text-muted-foreground">
+                    Only active fees appear in dropdowns, invoice generators, and student portals.
+                  </p>
+                </div>
+                <FormSwitch
+                  checked={editIsActive}
+                  onCheckedChange={setEditIsActive}
+                  label={editIsActive ? "Active" : "Inactive"}
                 />
               </div>
 
