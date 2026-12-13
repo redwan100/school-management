@@ -29,7 +29,7 @@ export async function GET(request: Request) {
       where,
       include: {
         user: { select: { id: true, name: true, email: true, phone: true } },
-        gradeLevel: { select: { id: true, name: true } },
+        gradeLevel: { select: { id: true, name: true, orderIndex: true } },
         section: { select: { id: true, name: true } },
         parent: {
           select: {

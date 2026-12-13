@@ -1,5 +1,6 @@
 "use client";
 
+import { MapPin } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -59,41 +60,54 @@ export function AddressFieldsCard({
   onPostalCodeChange,
 }: AddressFieldsCardProps) {
   return (
-    <div className="p-3.5 rounded-xl border border-border bg-muted/25 space-y-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Present &amp; Permanent Address
-      </p>
+    <div className="p-4 rounded-xl border border-chart-4/25 bg-chart-4/[0.05] space-y-3">
+      <div className="flex items-center gap-2">
+        <div className="h-6 w-6 rounded-md bg-chart-4/15 text-chart-4 flex items-center justify-center shrink-0">
+          <MapPin className="h-3.5 w-3.5" />
+        </div>
+        <p className="text-[11px] font-bold uppercase tracking-wider text-chart-4">
+          Present &amp; Permanent Address
+        </p>
+      </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label>Village / House / Road</Label>
+          <Label className="text-[11px] font-semibold text-foreground/85">
+            Village / House / Road
+          </Label>
           <Input
             placeholder="e.g. House 12, Mirpur"
             value={village}
             onChange={(e) => onVillageChange(e.target.value)}
+            className="bg-card border-border/80 focus-visible:border-chart-4 focus-visible:ring-chart-4/25"
           />
         </div>
         <div className="space-y-1.5">
-          <Label>City / Upazila</Label>
+          <Label className="text-[11px] font-semibold text-foreground/85">
+            City / Upazila
+          </Label>
           <Input
             placeholder="e.g. Dhaka North"
             value={city}
             onChange={(e) => onCityChange(e.target.value)}
+            className="bg-card border-border/80 focus-visible:border-chart-4 focus-visible:ring-chart-4/25"
           />
         </div>
         <div className="space-y-1.5">
-          <Label>District</Label>
+          <Label className="text-[11px] font-semibold text-foreground/85">District</Label>
           <Input
             placeholder="e.g. Dhaka"
             value={district}
             onChange={(e) => onDistrictChange(e.target.value)}
+            className="bg-card border-border/80 focus-visible:border-chart-4 focus-visible:ring-chart-4/25"
           />
         </div>
         <div className="space-y-1.5">
-          <Label>Postal Code</Label>
+          <Label className="text-[11px] font-semibold text-foreground/85">Postal Code</Label>
           <Input
             placeholder="e.g. 1216"
             value={postalCode}
             onChange={(e) => onPostalCodeChange(e.target.value)}
+            className="bg-card border-border/80 focus-visible:border-chart-4 focus-visible:ring-chart-4/25"
           />
         </div>
       </div>

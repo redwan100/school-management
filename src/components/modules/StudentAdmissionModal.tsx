@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetStudentsQuery,
@@ -14,6 +14,10 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
+  User,
+  Users,
+  HeartPulse,
+  Layers,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +51,39 @@ const RELIGION_OPTIONS = [
   { value: "Buddhism", label: "Buddhism" },
   { value: "Other", label: "Other" },
 ];
+
+function FormSectionCard({
+  title,
+  icon: Icon,
+  cardClass,
+  iconClass,
+  titleClass,
+  rightSlot,
+  children,
+}: {
+  title: string;
+  icon: React.ComponentType<{ className?: string }>;
+  cardClass: string;
+  iconClass: string;
+  titleClass: string;
+  rightSlot?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`p-4 rounded-xl border space-y-3 ${cardClass}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <div className={`h-6 w-6 rounded-md flex items-center justify-center shrink-0 ${iconClass}`}>
+            <Icon className="h-3.5 w-3.5" />
+          </div>
+          <p className={`text-[11px] font-bold uppercase tracking-wider ${titleClass}`}>{title}</p>
+        </div>
+        {rightSlot}
+      </div>
+      {children}
+    </div>
+  );
+}
 
 interface StudentAdmissionModalProps {
   open: boolean;
@@ -256,17 +293,39 @@ export function StudentAdmissionModal({
       icon={GraduationCap}
       badgeText={isEditMode ? "Edit Record" : "Enrollment Form"}
       maxWidth="2xl"
+      footer={
+        <div className="flex items-center justify-end gap-2 w-full">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onOpenChange(false)}
+            className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="student-admission-form"
+            size="sm"
+            disabled={isSubmitting}
+            className="h-9 rounded-lg px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
+          >
+            {isSubmitting ? "Saving..." : isEditMode ? "Update Student" : "Enroll Student"}
+          </Button>
+        </div>
+      }
     >
-      <form onSubmit={handleSubmit} className="space-y-4 max-h-[78vh] overflow-y-auto pr-1">
+      <form id="student-admission-form" onSubmit={handleSubmit} className="space-y-4">
         {feedback && (
           <div
             className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
-              feedback.includes("Success") || feedback.includes("enrolled")
-                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                : "bg-destructive/10 text-destructive border border-destructive/20"
+              feedback.includes("Success") || feedback.includes("enrolled") || feedback.includes("updated")
+                ? "bg-chart-2/12 text-chart-2 border border-chart-2/30"
+                : "bg-destructive/10 text-destructive border border-destructive/25"
             }`}
           >
-            {feedback.includes("Success") || feedback.includes("enrolled") ? (
+            {feedback.includes("Success") || feedback.includes("enrolled") || feedback.includes("updated") ? (
               <CheckCircle2 className="h-4 w-4 shrink-0" />
             ) : (
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -275,119 +334,157 @@ export function StudentAdmissionModal({
           </div>
         )}
 
-        {/* 1. Student Identity */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label>First Name *</Label>
-            <Input
-              placeholder="e.g. Shakib"
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              required
-            />
+        {/* 1. Student Identity & Contact */}
+        <FormSectionCard
+          title="Student Identity & Contact"
+          icon={User}
+          cardClass="border-primary/25 bg-primary/[0.04]"
+          iconClass="bg-primary/15 text-primary"
+          titleClass="text-primary"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">First Name *</Label>
+              <Input
+                placeholder="e.g. Shakib"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                required
+                className="bg-card border-border/80"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">
+                {isEditMode ? "Last Name" : "Last Name *"}
+              </Label>
+              <Input
+                placeholder="e.g. Al Hasan"
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                required={!isEditMode}
+                className="bg-card border-border/80"
+              />
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label>{isEditMode ? "Last Name" : "Last Name *"}</Label>
-            <Input
-              placeholder="e.g. Al Hasan"
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              required={!isEditMode}
-            />
-          </div>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label>Student Email Address *</Label>
-            <Input
-              type="email"
-              placeholder="student@ideal.edu"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">
+                Student Email Address *
+              </Label>
+              <Input
+                type="email"
+                placeholder="student@ideal.edu"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                className="bg-card border-border/80"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Contact Phone</Label>
+              <Input
+                placeholder="+8801700000000"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="bg-card border-border/80"
+              />
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label>Contact Phone</Label>
-            <Input
-              placeholder="+8801700000000"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-          </div>
-        </div>
+        </FormSectionCard>
 
         {/* 2. Parents / Family Information */}
-        <div className="p-3.5 rounded-xl border border-border bg-muted/25 space-y-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Parent &amp; Guardian Details
-          </p>
+        <FormSectionCard
+          title="Parent & Guardian Details"
+          icon={Users}
+          cardClass="border-chart-2/25 bg-chart-2/[0.05]"
+          iconClass="bg-chart-2/15 text-chart-2"
+          titleClass="text-chart-2"
+        >
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1.5">
-              <Label>{isEditMode ? "Father's Name" : "Father's Name *"}</Label>
+              <Label className="text-[11px] font-semibold text-foreground/85">
+                {isEditMode ? "Father's Name" : "Father's Name *"}
+              </Label>
               <Input
                 placeholder="e.g. Md. Karim Uddin"
                 value={fatherName}
                 onChange={(e) => setFatherName(e.target.value)}
                 required={!isEditMode}
+                className="bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
               />
             </div>
             <div className="space-y-1.5">
-              <Label>{isEditMode ? "Mother's Name" : "Mother's Name *"}</Label>
+              <Label className="text-[11px] font-semibold text-foreground/85">
+                {isEditMode ? "Mother's Name" : "Mother's Name *"}
+              </Label>
               <Input
                 placeholder="e.g. Mrs. Fatema Begum"
                 value={motherName}
                 onChange={(e) => setMotherName(e.target.value)}
                 required={!isEditMode}
+                className="bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Guardian Phone</Label>
+              <Label className="text-[11px] font-semibold text-foreground/85">Guardian Phone</Label>
               <Input
                 placeholder="+8801800000000"
                 value={fatherPhone}
                 onChange={(e) => setFatherPhone(e.target.value)}
+                className="bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
               />
             </div>
           </div>
-        </div>
+        </FormSectionCard>
 
         {/* 3. Demographics & Medical */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="space-y-1.5">
-            <Label>Gender *</Label>
-            <ShadcnSelect
-              value={gender}
-              onValueChange={setGender}
-              options={GENDER_OPTIONS}
-            />
+        <FormSectionCard
+          title="Demographics & Medical Profile"
+          icon={HeartPulse}
+          cardClass="border-chart-3/25 bg-chart-3/[0.05]"
+          iconClass="bg-chart-3/15 text-chart-3"
+          titleClass="text-chart-3"
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Gender *</Label>
+              <ShadcnSelect
+                value={gender}
+                onValueChange={setGender}
+                options={GENDER_OPTIONS}
+                className="bg-card border-border/80"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Blood Group</Label>
+              <ShadcnSelect
+                value={bloodGroup}
+                onValueChange={setBloodGroup}
+                options={BLOOD_GROUP_OPTIONS}
+                className="bg-card border-border/80"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Date of Birth</Label>
+              <Input
+                type="date"
+                value={dateOfBirth}
+                onChange={(e) => setDateOfBirth(e.target.value)}
+                className="bg-card border-border/80 focus-visible:border-chart-3 focus-visible:ring-chart-3/25"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Religion</Label>
+              <ShadcnSelect
+                value={religion}
+                onValueChange={setReligion}
+                options={RELIGION_OPTIONS}
+                className="bg-card border-border/80"
+              />
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label>Blood Group</Label>
-            <ShadcnSelect
-              value={bloodGroup}
-              onValueChange={setBloodGroup}
-              options={BLOOD_GROUP_OPTIONS}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Date of Birth</Label>
-            <Input
-              type="date"
-              value={dateOfBirth}
-              onChange={(e) => setDateOfBirth(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Religion</Label>
-            <ShadcnSelect
-              value={religion}
-              onValueChange={setReligion}
-              options={RELIGION_OPTIONS}
-            />
-          </div>
-        </div>
+        </FormSectionCard>
 
         {/* 4. Address Details (Village, City, District, Postal Code) */}
         <AddressFieldsCard
@@ -401,46 +498,21 @@ export function StudentAdmissionModal({
           onPostalCodeChange={setPostalCode}
         />
 
-        {/* 5. Academic Placement */}
-        <div className="space-y-1.5">
-          <Label>Class &amp; Section Placement</Label>
-          <ShadcnSelect
-            value={sectionId}
-            onValueChange={(val) => {
-              const sec = allSections.find((s: any) => s.id === val);
-              setSectionId(val);
-              if (sec) setGradeLevelId(sec.gradeLevelId);
-            }}
-            options={
-              allSections.length === 0
-                ? [{ value: "", label: "Class 10 — Section A (Default Campus Section)" }]
-                : allSections.map((sec: any) => {
-                    const secDisplay = sec.name?.toLowerCase().startsWith("section")
-                      ? sec.name
-                      : `Section ${sec.name}`;
-                    return {
-                      value: sec.id,
-                      label: `${sec.className} — ${secDisplay} (Max: ${sec.capacity || 40})`,
-                    };
-                  })
-            }
-          />
-        </div>
-
-        {/* 5. Auto-Generation Panel for Admission & Roll */}
-        <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <Sparkles className="h-3.5 w-3.5 text-primary" />
-              <span>Student ID &amp; Roll Generation (Auto-Filled)</span>
-            </div>
+        {/* 5. Academic Placement & Auto-IDs */}
+        <FormSectionCard
+          title="Academic Placement & Student IDs"
+          icon={Layers}
+          cardClass="border-chart-5/25 bg-chart-5/[0.05]"
+          iconClass="bg-chart-5/15 text-chart-5"
+          titleClass="text-chart-5"
+          rightSlot={
             <div className="flex items-center gap-1.5">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => setRollNo(nextRollNo)}
-                className="h-7 px-2 text-[10px] gap-1 border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
+                className="h-7 px-2 text-[10px] gap-1 bg-card border-chart-5/30 text-chart-5 hover:bg-chart-5/10 cursor-pointer"
                 title="Auto calculate next roll number"
               >
                 <RefreshCw className="h-2.5 w-2.5" />
@@ -451,19 +523,50 @@ export function StudentAdmissionModal({
                 variant="outline"
                 size="sm"
                 onClick={generateAutoIds}
-                className="h-7 px-2.5 text-[11px] gap-1 border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
+                className="h-7 px-2.5 text-[11px] gap-1 bg-card border-chart-5/30 text-chart-5 hover:bg-chart-5/10 cursor-pointer"
               >
-                <RefreshCw className="h-3 w-3" />
+                <Sparkles className="h-3 w-3" />
                 Auto Both
               </Button>
             </div>
+          }
+        >
+          <div className="space-y-1.5">
+            <Label className="text-[11px] font-semibold text-foreground/85">
+              Class &amp; Section Placement
+            </Label>
+            <ShadcnSelect
+              value={sectionId}
+              onValueChange={(val) => {
+                const sec = allSections.find((s: any) => s.id === val);
+                setSectionId(val);
+                if (sec) setGradeLevelId(sec.gradeLevelId);
+              }}
+              className="bg-card border-border/80"
+              options={
+                allSections.length === 0
+                  ? [{ value: "", label: "Class 10 — Section A (Default Campus Section)" }]
+                  : allSections.map((sec: any) => {
+                      const secDisplay = sec.name?.toLowerCase().startsWith("section")
+                        ? sec.name
+                        : `Section ${sec.name}`;
+                      return {
+                        value: sec.id,
+                        label: `${sec.className} — ${secDisplay} (Max: ${sec.capacity || 40})`,
+                      };
+                    })
+              }
+            />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <Label className="text-[11px] font-medium text-foreground">Admission No</Label>
-                <Badge variant="outline" className="text-[9px] py-0 font-mono text-primary border-primary/30">
+                <Label className="text-[11px] font-semibold text-foreground/85">Admission No</Label>
+                <Badge
+                  variant="outline"
+                  className="text-[9px] py-0 font-mono text-chart-5 border-chart-5/30 bg-chart-5/10"
+                >
                   Auto Generated
                 </Badge>
               </div>
@@ -471,14 +574,17 @@ export function StudentAdmissionModal({
                 placeholder={nextAdmissionNo}
                 value={admissionNo}
                 onChange={(e) => setAdmissionNo(e.target.value)}
-                className="h-9 text-xs rounded-lg font-mono bg-card"
+                className="h-9 text-xs rounded-lg font-mono bg-card border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
               />
             </div>
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <Label className="text-[11px] font-medium text-foreground">Roll Number</Label>
-                <Badge variant="outline" className="text-[9px] py-0 font-mono text-primary border-primary/30">
+                <Label className="text-[11px] font-semibold text-foreground/85">Roll Number</Label>
+                <Badge
+                  variant="outline"
+                  className="text-[9px] py-0 font-mono text-chart-5 border-chart-5/30 bg-chart-5/10"
+                >
                   Auto Roll
                 </Badge>
               </div>
@@ -486,31 +592,11 @@ export function StudentAdmissionModal({
                 placeholder={nextRollNo}
                 value={rollNo}
                 onChange={(e) => setRollNo(e.target.value)}
-                className="h-9 text-xs rounded-lg font-mono bg-card"
+                className="h-9 text-xs rounded-lg font-mono bg-card border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
               />
             </div>
           </div>
-        </div>
-
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
-          >
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            size="sm"
-            disabled={isSubmitting}
-            className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
-          >
-            {isSubmitting ? "Saving..." : isEditMode ? "Update Student" : "Enroll Student"}
-          </Button>
-        </div>
+        </FormSectionCard>
       </form>
     </FormDialog>
   );
