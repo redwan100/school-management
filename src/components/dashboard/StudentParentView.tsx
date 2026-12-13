@@ -233,7 +233,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
             <div className="flex items-center justify-between">
               <div>
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Receipt className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <Receipt className="h-4 w-4 text-chart-2" />
                   Monthly Fee Invoice & Online Payment
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -277,8 +277,8 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
             )}
 
             {dueInvoice && dueInvoice.status !== "PAID" ? (
-              <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-2 text-xs">
-                <span className="text-amber-700 dark:text-amber-300 font-medium">
+              <div className="p-3 rounded-lg bg-chart-4/15 border border-chart-4/30 flex items-center justify-between gap-2 text-xs">
+                <span className="text-chart-4 font-medium">
                   Payment pending &mdash; contact accounts office or view full fee statement.
                 </span>
                 <Button
@@ -291,7 +291,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
                 </Button>
               </div>
             ) : (
-              <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-center text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+              <div className="p-3.5 rounded-lg bg-chart-2/15 border border-chart-2/30 text-center text-xs text-chart-2 font-medium">
                 ✓ All institutional fees and tuition cleared!
               </div>
             )}
@@ -376,14 +376,14 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
         </CardHeader>
         <CardContent className="p-4 space-y-3">
           {paidClassFees.length > 0 && !allFeesPaid && (
-            <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-700 dark:text-emerald-300">
+            <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-lg bg-chart-2/15 border border-chart-2/30 text-xs text-chart-2">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
               <span className="font-medium">Already paid &amp; cleared:</span>
               {paidClassFees.map((pf: any) => (
                 <Badge
                   key={pf.id}
                   variant="outline"
-                  className="text-[10px] font-semibold bg-card/90 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                  className="text-[10px] font-semibold bg-card/90 text-chart-2 border-chart-2/30"
                 >
                   {pf.title} (৳{Number(pf.amount || 0).toLocaleString()})
                 </Badge>
@@ -393,12 +393,12 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
 
           {classFees.length === 0 ? (
             allFeesPaid ? (
-              <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/12 via-chart-2/10 to-primary/5 p-5 text-center space-y-3">
-                <div className="mx-auto h-12 w-12 rounded-2xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs">
+              <div className="rounded-2xl border border-chart-2/30 bg-gradient-to-br from-chart-2/12 via-primary/5 to-chart-5/5 p-5 text-center space-y-3">
+                <div className="mx-auto h-12 w-12 rounded-2xl bg-chart-2/20 text-chart-2 flex items-center justify-center shadow-xs">
                   <CheckCircle2 className="h-7 w-7" />
                 </div>
                 <div className="space-y-1 max-w-md mx-auto">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-semibold">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-chart-2 text-primary-foreground text-[10px] font-semibold">
                     <Sparkles className="h-3 w-3" />
                     All Active Fees Paid!
                   </span>
@@ -414,7 +414,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
                     <Badge
                       key={pf.id}
                       variant="outline"
-                      className="text-[11px] font-semibold bg-card/90 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 gap-1"
+                      className="text-[11px] font-semibold bg-card/90 text-chart-2 border-chart-2/30 gap-1"
                     >
                       <CheckCircle2 className="h-3 w-3" />
                       {pf.title} &bull; ৳{Number(pf.amount || 0).toLocaleString()} PAID
@@ -506,7 +506,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
         <CardHeader className="pb-3 border-b border-border flex flex-row items-center justify-between">
           <div>
             <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-              <CheckCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <CheckCircle className="h-4 w-4 text-chart-2" />
               Attendance Compliance & Session History
             </CardTitle>
             <CardDescription className="text-xs text-muted-foreground">
@@ -517,7 +517,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
             variant="outline"
             className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
               attendanceStandingRate >= 75
-                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
                 : "bg-destructive/15 text-destructive border-destructive/30"
             }`}
           >
@@ -530,17 +530,17 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
               <span className="text-[11px] text-muted-foreground block">Overall Attendance</span>
               <span className="font-mono text-lg font-bold text-foreground">{attendanceStandingRate}%</span>
             </div>
-            <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-center">
+            <div className="p-3 rounded-lg bg-chart-2/15 border border-chart-2/25 text-center">
               <span className="text-[11px] text-muted-foreground block">Days Present</span>
-              <span className="font-mono text-lg font-bold text-emerald-600 dark:text-emerald-400">{presentDays} Days</span>
+              <span className="font-mono text-lg font-bold text-chart-2">{presentDays} Days</span>
             </div>
             <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-center">
               <span className="text-[11px] text-muted-foreground block">Days Absent</span>
               <span className="font-mono text-lg font-bold text-destructive">{absentDays} Day</span>
             </div>
-            <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-center">
+            <div className="p-3 rounded-lg bg-chart-4/15 border border-chart-4/25 text-center">
               <span className="text-[11px] text-muted-foreground block">Late Arrivals</span>
-              <span className="font-mono text-lg font-bold text-amber-600 dark:text-amber-400">{lateDays} Day</span>
+              <span className="font-mono text-lg font-bold text-chart-4">{lateDays} Day</span>
             </div>
           </div>
 
@@ -553,21 +553,21 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
             <div className="flex items-center justify-between p-3 bg-card hover:bg-muted/20">
               <span className="font-mono font-medium text-foreground">Today (Live Session)</span>
               <span className="text-muted-foreground">Class 10 &bull; Section A Morning Roll Call</span>
-              <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px]">
+              <Badge className="bg-chart-2/15 text-chart-2 border-chart-2/30 text-[10px]">
                 PRESENT
               </Badge>
             </div>
             <div className="flex items-center justify-between p-3 bg-card hover:bg-muted/20">
               <span className="font-mono font-medium text-foreground">Yesterday</span>
               <span className="text-muted-foreground">Full Day Academic Curriculum</span>
-              <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px]">
+              <Badge className="bg-chart-2/15 text-chart-2 border-chart-2/30 text-[10px]">
                 PRESENT
               </Badge>
             </div>
             <div className="flex items-center justify-between p-3 bg-card hover:bg-muted/20">
               <span className="font-mono font-medium text-foreground">Previous Session</span>
               <span className="text-muted-foreground">Science Laboratory & General Lectures</span>
-              <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px]">
+              <Badge className="bg-chart-2/15 text-chart-2 border-chart-2/30 text-[10px]">
                 PRESENT
               </Badge>
             </div>
@@ -636,7 +636,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
             {paymentFeedback && (
               <div className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
                 paymentFeedback.includes("received")
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                  ? "bg-chart-2/15 text-chart-2 border border-chart-2/25"
                   : "bg-destructive/10 text-destructive border border-destructive/20"
               }`}>
                 {paymentFeedback.includes("received") ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0" />}
@@ -721,7 +721,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
               <Button
                 type="submit"
                 disabled={isPaying}
-                className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {isPaying ? "Authorizing..." : "Confirm & Pay"}
               </Button>
@@ -742,7 +742,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
         {selectedHw && (
           <form onSubmit={handleSubmitHomework} className="space-y-4">
             {hwFeedback && (
-              <div className="p-3 rounded-lg text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+              <div className="p-3 rounded-lg text-xs font-medium bg-chart-2/15 text-chart-2 border border-chart-2/25">
                 {hwFeedback}
               </div>
             )}

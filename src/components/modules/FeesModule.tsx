@@ -8,6 +8,10 @@ import {
   useUpdateClassFeeMutation,
   useDeleteClassFeeMutation,
   useGetClassesQuery,
+  useGetStudentsQuery,
+  useGetInvoicesQuery,
+  usePayInvoiceMutation,
+  useCreateInvoiceMutation,
 } from "@/redux/api/baseApi";
 import {
   Wallet,
@@ -24,7 +28,11 @@ import {
   Eye,
   GraduationCap,
   Sparkles,
+  CreditCard,
+  Receipt,
+  Users,
 } from "lucide-react";
+import { isClassFeePaid } from "@/lib/fee-matching";
 import {
   Card,
   CardContent,
@@ -82,6 +90,17 @@ function formatIsoDateOnly(value?: string | Date | null): string {
   return d.toISOString().split("T")[0];
 }
 
+function getInitials(name?: string | null): string {
+  const clean = String(name || "").trim();
+  if (!clean) return "ST";
+  return clean
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
+
 export default function FeesModule() {
   const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector(
     (state) => state.auth
@@ -105,7 +124,6 @@ export default function FeesModule() {
     refetch,
   } = useGetClassFeesQuery({
     tenantId: activeTenantId,
-    gradeLevelId: canManage && classFilter !== "ALL" ? classFilter : undefined,
     userId: user?.id,
     email: user?.email,
     role: activeRole,
@@ -116,18 +134,41 @@ export default function FeesModule() {
     { skip: isStudentOrParent }
   );
 
+  const { data: studentsResponse } = useGetStudentsQuery(
+    { tenantId: activeTenantId },
+    { skip: isStudentOrParent }
+  );
+
+  const { data: invoicesResponse, refetch: refetchInvoices } = useGetInvoicesQuery(
+    { tenantId: activeTenantId, role: activeRole },
+    { skip: isStudentOrParent }
+  );
+
   const [createClassFee, { isLoading: isCreating }] = useCreateClassFeeMutation();
   const [updateClassFee, { isLoading: isUpdating }] = useUpdateClassFeeMutation();
   const [deleteClassFee, { isLoading: isDeleting }] = useDeleteClassFeeMutation();
+  const [payInvoice, { isLoading: isPaying }] = usePayInvoiceMutation();
+  const [createInvoice, { isLoading: isGeneratingInv }] = useCreateInvoiceMutation();
 
   const fees: any[] = feesResponse?.data || [];
   const paidFees: any[] = feesResponse?.paidFees || [];
   const allFeesPaid: boolean = Boolean(feesResponse?.allFeesPaid);
   const studentMeta = feesResponse?.studentMeta || null;
+  const students: any[] = studentsResponse?.data || [];
+  const invoices: any[] = invoicesResponse?.data || [];
   const classes: any[] = useMemo(() => {
     const raw = classesResponse?.data || [];
     return [...raw].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
   }, [classesResponse?.data]);
+
+  // Active Fee Pending Students Filters & Collect Modal
+  const [pendingSearchQuery, setPendingSearchQuery] = useState("");
+  const [pendingFeeFilter, setPendingFeeFilter] = useState("ALL");
+  const [pendingClassFilter, setPendingClassFilter] = useState("ALL");
+  const [pendingRollFilter, setPendingRollFilter] = useState("");
+  const [collectingEntry, setCollectingEntry] = useState<any | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"BKASH" | "NAGAD" | "CREDIT_CARD" | "BANK_TRANSFER" | "CASH">("BKASH");
+  const [collectError, setCollectError] = useState("");
 
   // Create Modal State
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -192,6 +233,176 @@ export default function FeesModule() {
     () => fees.filter((f) => Boolean(f.imageUrl)).length,
     [fees]
   );
+
+  // Active Fee Pending Students Computation (Removes students automatically once PAID)
+  const { pendingStudentEntries, clearedStudentEntriesCount } = useMemo(() => {
+    if (!canManage || fees.length === 0 || students.length === 0) {
+      return { pendingStudentEntries: [] as any[], clearedStudentEntriesCount: 0 };
+    }
+
+    const invoicesByStudent = new Map<string, any[]>();
+    for (const inv of invoices) {
+      const list = invoicesByStudent.get(inv.studentId) || [];
+      list.push(inv);
+      invoicesByStudent.set(inv.studentId, list);
+    }
+
+    const studentsByGrade = new Map<string, any[]>();
+    for (const st of students) {
+      const gId = st.gradeLevelId || st.gradeLevel?.id;
+      if (!gId) continue;
+      const list = studentsByGrade.get(gId) || [];
+      list.push(st);
+      studentsByGrade.set(gId, list);
+    }
+
+    const pending: any[] = [];
+    let clearedCount = 0;
+
+    for (const fee of fees) {
+      const enrolledInClass = studentsByGrade.get(fee.gradeLevelId) || [];
+      const normalizedTitle = String(fee.title || "").trim().toLowerCase();
+
+      for (const st of enrolledInClass) {
+        const stInvoices = invoicesByStudent.get(st.id) || [];
+
+        if (isClassFeePaid(fee, stInvoices)) {
+          clearedCount += 1;
+          continue; // Paid -> removed from pending students list
+        }
+
+        const matchingOpenInvoice =
+          stInvoices.find((inv) => {
+            if (String(inv.status || "").toUpperCase() === "PAID") return false;
+            const items = inv.items || [];
+            return items.some((item: any) => {
+              if (item.classFeeId && item.classFeeId === fee.id) return true;
+              const desc = String(item.description || "").trim().toLowerCase();
+              return Boolean(normalizedTitle && desc && desc === normalizedTitle);
+            });
+          }) || null;
+
+        const totalFeeAmount = matchingOpenInvoice
+          ? Number(matchingOpenInvoice.totalAmount || fee.amount || 0)
+          : Number(fee.amount || 0);
+        const paidSoFar = matchingOpenInvoice
+          ? Number(matchingOpenInvoice.paidAmount || 0)
+          : 0;
+        const remainingAmount = Math.max(0, totalFeeAmount - paidSoFar);
+
+        pending.push({
+          key: `${fee.id}__${st.id}`,
+          fee,
+          student: st,
+          matchingInvoice: matchingOpenInvoice,
+          totalAmount: totalFeeAmount,
+          paidAmount: paidSoFar,
+          remainingAmount,
+          dueDate: matchingOpenInvoice?.dueDate || fee.dueDate || null,
+          status: matchingOpenInvoice?.status || "UNPAID",
+        });
+      }
+    }
+
+    return {
+      pendingStudentEntries: pending,
+      clearedStudentEntriesCount: clearedCount,
+    };
+  }, [canManage, fees, students, invoices]);
+
+  const filteredPendingEntries = useMemo(() => {
+    const q = pendingSearchQuery.trim().toLowerCase();
+    const r = pendingRollFilter.trim().toLowerCase();
+
+    return pendingStudentEntries.filter((entry) => {
+      if (pendingFeeFilter !== "ALL" && entry.fee.id !== pendingFeeFilter) {
+        return false;
+      }
+      if (
+        pendingClassFilter !== "ALL" &&
+        entry.fee.gradeLevelId !== pendingClassFilter
+      ) {
+        return false;
+      }
+      if (r) {
+        const roll = String(entry.student.rollNumber || "").toLowerCase();
+        if (!roll.includes(r)) return false;
+      }
+      if (q) {
+        const stName = String(entry.student.user?.name || "").toLowerCase();
+        const roll = String(entry.student.rollNumber || "").toLowerCase();
+        const feeTitle = String(entry.fee.title || "").toLowerCase();
+        const clsName = String(entry.fee.gradeLevel?.name || "").toLowerCase();
+        const invNum = String(entry.matchingInvoice?.invoiceNumber || "").toLowerCase();
+        if (
+          !stName.includes(q) &&
+          !roll.includes(q) &&
+          !feeTitle.includes(q) &&
+          !clsName.includes(q) &&
+          !invNum.includes(q)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [
+    pendingStudentEntries,
+    pendingSearchQuery,
+    pendingFeeFilter,
+    pendingClassFilter,
+    pendingRollFilter,
+  ]);
+
+  const hasActivePendingFilters =
+    pendingSearchQuery.trim() !== "" ||
+    pendingFeeFilter !== "ALL" ||
+    pendingClassFilter !== "ALL" ||
+    pendingRollFilter.trim() !== "";
+
+  const handleCollectActiveFee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManage || !collectingEntry) return;
+    setCollectError("");
+
+    try {
+      let targetInvoiceId = collectingEntry.matchingInvoice?.id;
+      const amountToCollect = Number(collectingEntry.remainingAmount || collectingEntry.fee.amount || 0);
+
+      if (!targetInvoiceId) {
+        const createdInv = await createInvoice({
+          studentId: collectingEntry.student.id,
+          subTotal: amountToCollect,
+          description: collectingEntry.fee.title,
+          classFeeId: collectingEntry.fee.id,
+          dueDate: collectingEntry.fee.dueDate || undefined,
+          invoiceNumber: `INV-${Date.now().toString().slice(-6)}`,
+          tenantId: activeTenantId || "ideal-school",
+        }).unwrap();
+        targetInvoiceId = createdInv?.data?.id;
+      }
+
+      if (!targetInvoiceId) {
+        setCollectError("Could not resolve invoice reference for payment.");
+        return;
+      }
+
+      const payRes = await payInvoice({
+        invoiceId: targetInvoiceId,
+        amount: amountToCollect,
+        paymentMethod,
+        tenantId: activeTenantId || "ideal-school",
+      }).unwrap();
+
+      if (payRes?.success) {
+        setCollectingEntry(null);
+        refetchInvoices();
+        refetch();
+      }
+    } catch (err: any) {
+      setCollectError(err?.data?.message || "Failed to collect active fee payment.");
+    }
+  };
 
   const uploadFeeImage = async (
     file: File,
@@ -438,6 +649,7 @@ export default function FeesModule() {
           icon={Wallet}
           iconColor="text-primary"
           iconBg="bg-primary/10"
+          accentClass="border-primary/20 bg-gradient-to-br from-primary/[0.04] via-card to-card"
         />
         <MetricCard
           title={isStudentOrParent ? "Paid Class Fees" : "Configured Total"}
@@ -454,6 +666,7 @@ export default function FeesModule() {
           icon={CheckCircle2}
           iconColor="text-chart-2"
           iconBg="bg-chart-2/15"
+          accentClass="border-chart-2/25 bg-gradient-to-br from-chart-2/[0.05] via-card to-card"
         />
         <MetricCard
           title={isStudentOrParent ? "Enrolled Class" : "Classes Covered"}
@@ -470,14 +683,24 @@ export default function FeesModule() {
           icon={Layers}
           iconColor="text-chart-5"
           iconBg="bg-chart-5/15"
+          accentClass="border-chart-5/25 bg-gradient-to-br from-chart-5/[0.05] via-card to-card"
         />
         <MetricCard
-          title="Visual Attachments"
-          value={withImagesCount.toString()}
-          description="Fees with image circulars"
-          icon={ImageIcon}
+          title={canManage ? "Pending Fee Dues" : "Visual Attachments"}
+          value={
+            canManage
+              ? pendingStudentEntries.length.toString()
+              : withImagesCount.toString()
+          }
+          description={
+            canManage
+              ? `${clearedStudentEntriesCount} student fee(s) already paid`
+              : "Fees with image circulars"
+          }
+          icon={canManage ? Users : ImageIcon}
           iconColor="text-chart-3"
           iconBg="bg-chart-3/15"
+          accentClass="border-chart-3/25 bg-gradient-to-br from-chart-3/[0.05] via-card to-card"
         />
       </div>
 
@@ -501,7 +724,7 @@ export default function FeesModule() {
                 {isStudentOrParent && paidFees.length > 0 && !allFeesPaid && (
                   <Badge
                     variant="outline"
-                    className="text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                    className="text-[11px] font-semibold bg-chart-2/15 text-chart-2 border-chart-2/30"
                   >
                     <CheckCircle2 className="h-3 w-3 mr-1" />
                     {paidFees.length} Paid
@@ -603,12 +826,12 @@ export default function FeesModule() {
           ) : filteredFees.length === 0 ? (
             isStudentOrParent && allFeesPaid ? (
               <div className="p-6 sm:p-8">
-                <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/12 via-chart-2/10 to-primary/5 p-6 text-center space-y-4">
-                  <div className="mx-auto h-14 w-14 rounded-2xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs">
+                <div className="rounded-2xl border border-chart-2/30 bg-gradient-to-br from-chart-2/12 via-primary/5 to-chart-5/5 p-6 text-center space-y-4">
+                  <div className="mx-auto h-14 w-14 rounded-2xl bg-chart-2/20 text-chart-2 flex items-center justify-center shadow-xs">
                     <CheckCircle2 className="h-8 w-8" />
                   </div>
                   <div className="space-y-1.5 max-w-md mx-auto">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-semibold">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-chart-2 text-primary-foreground text-[11px] font-semibold">
                       <Sparkles className="h-3.5 w-3.5" />
                       All Active Fees Paid &amp; Cleared
                     </div>
@@ -628,7 +851,7 @@ export default function FeesModule() {
                       <Badge
                         key={pf.id}
                         variant="outline"
-                        className="text-xs font-semibold px-3 py-1 bg-card/90 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 gap-1.5"
+                        className="text-xs font-semibold px-3 py-1 bg-card/90 text-chart-2 border-chart-2/30 gap-1.5"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         {pf.title} &bull; ৳{Number(pf.amount || 0).toLocaleString()} PAID
@@ -804,6 +1027,272 @@ export default function FeesModule() {
           )}
         </CardContent>
       </Card>
+
+      {/* Active Fee Pending Students Ledger (Fees & Invoices Style - Removes student once PAID) */}
+      {canManage && (
+        <Card className="rounded-2xl border border-primary/20 bg-card shadow-xs overflow-hidden">
+          <CardHeader className="p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-chart-2/[0.06] via-card to-primary/[0.06] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
+                    <span className="h-7 w-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+                      <Receipt className="h-4 w-4" />
+                    </span>
+                    Active Fee Pending Students
+                  </CardTitle>
+                  <Badge
+                    variant="outline"
+                    className="text-[11px] font-mono bg-chart-4/15 text-chart-4 border-chart-4/30"
+                  >
+                    {filteredPendingEntries.length} / {pendingStudentEntries.length} unpaid
+                  </Badge>
+                </div>
+                <CardDescription className="text-xs mt-0.5">
+                  Students with active pending class fees. Collecting payment automatically clears and removes the student from this list.
+                </CardDescription>
+              </div>
+
+              {hasActivePendingFilters && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setPendingSearchQuery("");
+                    setPendingFeeFilter("ALL");
+                    setPendingClassFilter("ALL");
+                    setPendingRollFilter("");
+                  }}
+                  className="h-9 px-3 text-xs font-medium gap-1 bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 cursor-pointer self-start sm:self-center"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Reset Filters
+                </Button>
+              )}
+            </div>
+
+            {/* Filter Bar */}
+            <div className="w-full p-3 rounded-xl border border-primary/20 bg-card/90 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+              <div className="relative sm:col-span-4">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary" />
+                <Input
+                  placeholder="Search student, fee, or invoice..."
+                  value={pendingSearchQuery}
+                  onChange={(e) => setPendingSearchQuery(e.target.value)}
+                  className="h-9 pl-8 text-xs bg-background border-border/80"
+                />
+              </div>
+
+              <div className="sm:col-span-3 flex items-center gap-2">
+                <div className="h-7 w-7 rounded-md bg-chart-2/15 text-chart-2 flex items-center justify-center shrink-0">
+                  <Wallet className="h-3.5 w-3.5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <ShadcnSelect
+                    value={pendingFeeFilter}
+                    onValueChange={setPendingFeeFilter}
+                    className="bg-background border-border/80"
+                    options={[
+                      { value: "ALL", label: "All Active Fees" },
+                      ...fees.map((f) => ({
+                        value: f.id,
+                        label: `${f.title} (${f.gradeLevel?.name || "Class"})`,
+                      })),
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="sm:col-span-3 flex items-center gap-2">
+                <div className="h-7 w-7 rounded-md bg-primary/15 text-primary flex items-center justify-center shrink-0">
+                  <Layers className="h-3.5 w-3.5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <ShadcnSelect
+                    value={pendingClassFilter}
+                    onValueChange={setPendingClassFilter}
+                    className="bg-background border-border/80"
+                    options={[
+                      { value: "ALL", label: "All Classes" },
+                      ...classes.map((c) => ({ value: c.id, label: c.name })),
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
+                <Input
+                  placeholder="Roll (e.g. 01)"
+                  value={pendingRollFilter}
+                  onChange={(e) => setPendingRollFilter(e.target.value)}
+                  className="h-9 text-xs font-mono bg-background border-border/80"
+                />
+              </div>
+            </div>
+          </CardHeader>
+
+          <CardContent className="p-0">
+            {filteredPendingEntries.length === 0 ? (
+              pendingStudentEntries.length === 0 && clearedStudentEntriesCount > 0 ? (
+                <div className="p-6 sm:p-8">
+                  <div className="rounded-2xl border border-chart-2/30 bg-gradient-to-br from-chart-2/12 via-primary/5 to-chart-5/5 p-6 text-center space-y-2.5">
+                    <div className="mx-auto h-12 w-12 rounded-2xl bg-chart-2/20 text-chart-2 flex items-center justify-center">
+                      <CheckCircle2 className="h-7 w-7" />
+                    </div>
+                    <h3 className="text-sm font-bold text-foreground">
+                      All Students Cleared Active Fees!
+                    </h3>
+                    <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                      All {clearedStudentEntriesCount} active fee obligation(s) across assigned classes have been paid and removed from the pending list.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="py-10 text-center text-xs text-muted-foreground px-4">
+                  {pendingStudentEntries.length === 0
+                    ? "No pending student fee dues found for configured active fees."
+                    : "No pending students match your active filters."}
+                </div>
+              )
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-5/[0.08]">
+                    <TableRow className="border-b border-border hover:bg-transparent">
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                        Invoice No
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Student
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Active Fee
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Class &amp; Sec
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Due Date
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Due Amount
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Status
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                        Actions
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredPendingEntries.map((entry, idx) => {
+                      const stName = entry.student.user?.name || "Student";
+                      return (
+                        <TableRow
+                          key={entry.key}
+                          className={`border-b border-border/50 transition-colors hover:bg-primary/[0.04] ${
+                            idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                          }`}
+                        >
+                          <TableCell className="py-3.5 pl-5 font-mono text-xs">
+                            {entry.matchingInvoice ? (
+                              <span className="font-semibold text-foreground">
+                                {entry.matchingInvoice.invoiceNumber}
+                              </span>
+                            ) : (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] font-sans text-muted-foreground border-border"
+                              >
+                                Auto-Bill Ready
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="py-3.5">
+                            <div className="flex items-center gap-2.5">
+                              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0">
+                                {getInitials(stName)}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-foreground truncate">
+                                  {stName}
+                                </div>
+                                <span className="text-[10px] text-muted-foreground font-mono">
+                                  Roll: {entry.student.rollNumber || "01"}
+                                </span>
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell className="py-3.5">
+                            <div className="space-y-0.5">
+                              <p className="text-xs font-semibold text-foreground">
+                                {entry.fee.title}
+                              </p>
+                              <Badge
+                                variant="outline"
+                                className={`text-[10px] font-semibold ${getFrequencyBadgeClass(
+                                  entry.fee.frequency
+                                )}`}
+                              >
+                                {entry.fee.frequency}
+                              </Badge>
+                            </div>
+                          </TableCell>
+                          <TableCell className="py-3.5">
+                            <Badge
+                              variant="outline"
+                              className="text-[11px] font-semibold bg-chart-5/10 text-chart-5 border-chart-5/25"
+                            >
+                              {entry.fee.gradeLevel?.name || "Class"} &bull;{" "}
+                              {entry.student.section?.name || "A"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="py-3.5 text-xs font-mono text-muted-foreground">
+                            {entry.dueDate
+                              ? new Date(entry.dueDate).toLocaleDateString()
+                              : "—"}
+                          </TableCell>
+                          <TableCell className="py-3.5 font-mono text-sm font-bold text-primary">
+                            ৳{Number(entry.remainingAmount || 0).toLocaleString()}
+                          </TableCell>
+                          <TableCell className="py-3.5">
+                            <Badge
+                              variant="outline"
+                              className={`text-[10px] font-bold ${
+                                entry.status === "PARTIALLY_PAID"
+                                  ? "bg-chart-4/15 text-chart-4 border-chart-4/30"
+                                  : "bg-destructive/15 text-destructive border-destructive/30"
+                              }`}
+                            >
+                              {entry.status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="py-3.5 text-right pr-5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => {
+                                setCollectError("");
+                                setPaymentMethod("BKASH");
+                                setCollectingEntry(entry);
+                              }}
+                              className="h-7 px-3 text-[11px] rounded-md font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
+                            >
+                              Collect Fee
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Create New Fee Modal */}
       {canManage && (
@@ -1318,6 +1807,96 @@ export default function FeesModule() {
           </div>
         )}
       </FormDialog>
+
+      {/* Collect Active Fee Payment Modal */}
+      {canManage && (
+        <FormDialog
+          open={Boolean(collectingEntry)}
+          onOpenChange={(open) => {
+            if (!open) {
+              setCollectingEntry(null);
+              setCollectError("");
+            }
+          }}
+          title="Collect Active Class Fee"
+          description="Confirm payment receipt. Once paid, this student is automatically removed from the pending list."
+          icon={CreditCard}
+          badgeText="Fee Collection"
+          maxWidth="md"
+          footer={
+            <div className="flex items-center justify-end gap-2 w-full">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCollectingEntry(null)}
+                className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="collect-active-fee-form"
+                size="sm"
+                disabled={isPaying || isGeneratingInv}
+                className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary hover:bg-primary/90 text-primary-foreground"
+              >
+                {isPaying || isGeneratingInv ? "Recording..." : "Confirm & Mark Paid"}
+              </Button>
+            </div>
+          }
+        >
+          {collectingEntry && (
+            <form id="collect-active-fee-form" onSubmit={handleCollectActiveFee} className="space-y-4">
+              {collectError && (
+                <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{collectError}</span>
+                </div>
+              )}
+
+              <div className="p-3.5 rounded-xl border border-primary/25 bg-primary/[0.04] space-y-2 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Student</span>
+                  <span className="font-semibold text-foreground">
+                    {collectingEntry.student.user?.name} (Roll {collectingEntry.student.rollNumber})
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Class &amp; Fee</span>
+                  <span className="font-medium text-foreground">
+                    {collectingEntry.fee.gradeLevel?.name} &bull; {collectingEntry.fee.title}
+                  </span>
+                </div>
+                <div className="flex justify-between pt-1.5 border-t border-primary/15">
+                  <span className="font-semibold text-foreground">Payable Amount</span>
+                  <span className="font-mono text-base font-bold text-primary">
+                    ৳{Number(collectingEntry.remainingAmount || 0).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85">
+                  Collection Channel
+                </Label>
+                <ShadcnSelect
+                  value={paymentMethod}
+                  onValueChange={(val) => setPaymentMethod(val as any)}
+                  className="bg-card border-border/80"
+                  options={[
+                    { value: "BKASH", label: "bKash Merchant Pay" },
+                    { value: "NAGAD", label: "Nagad Online" },
+                    { value: "CREDIT_CARD", label: "POS / Card Terminal" },
+                    { value: "BANK_TRANSFER", label: "Bank Deposit / EFT" },
+                    { value: "CASH", label: "Cash at Campus Cashier" },
+                  ]}
+                />
+              </div>
+            </form>
+          )}
+        </FormDialog>
+      )}
     </div>
   );
 }

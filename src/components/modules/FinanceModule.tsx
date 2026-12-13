@@ -554,7 +554,7 @@ export default function FinanceModule() {
       {feedback && (
         <div className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
           feedback.includes("success") || feedback.includes("generated") || feedback.includes("processed") || feedback.includes("recorded")
-            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+            ? "bg-chart-2/15 text-chart-2 border border-chart-2/25"
             : "bg-destructive/10 text-destructive border border-destructive/20"
         }`}>
           <AlertCircle className="h-4 w-4 shrink-0" />
@@ -764,7 +764,7 @@ export default function FinanceModule() {
                         <TableCell className="py-3.5 font-mono text-xs font-bold text-foreground">
                           ৳{Number(inv.totalAmount).toLocaleString()}
                         </TableCell>
-                        <TableCell className="py-3.5 font-mono text-xs text-emerald-600 dark:text-emerald-400 font-bold">
+                        <TableCell className="py-3.5 font-mono text-xs text-chart-2 font-bold">
                           ৳{Number(inv.paidAmount).toLocaleString()}
                         </TableCell>
                         <TableCell className="py-3.5">
@@ -772,9 +772,9 @@ export default function FinanceModule() {
                             variant="outline"
                             className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
                               inv.status === "PAID"
-                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                                ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
                                 : inv.status === "PARTIALLY_PAID"
-                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                ? "bg-chart-4/15 text-chart-4 border-chart-4/30"
                                 : "bg-destructive/15 text-destructive border-destructive/30"
                             }`}
                           >
@@ -790,17 +790,17 @@ export default function FinanceModule() {
                                   setSelectedInvoice(inv);
                                   setShowPayModal(true);
                                 }}
-                                className="h-7 px-2.5 text-[11px] rounded-md font-semibold cursor-pointer bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs"
+                                className="h-7 px-2.5 text-[11px] rounded-md font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
                               >
                                 Collect Fee
                               </Button>
                             ) : (
-                              <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                              <span className="text-[11px] text-chart-4 font-medium">
                                 Pay at Accounts Office
                               </span>
                             )
                           ) : (
-                            <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono font-semibold">
+                            <span className="text-[11px] text-chart-2 font-mono font-semibold">
                               Paid in Full
                             </span>
                           )}
@@ -1016,7 +1016,7 @@ export default function FinanceModule() {
             </div>
           ) : (
             selectedClassId && (
-              <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-2">
+              <div className="p-3 rounded-xl border border-chart-4/30 bg-chart-4/15 text-xs text-chart-4 flex items-center gap-2">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>No students enrolled in this class yet. Select another class to generate an invoice.</span>
               </div>
@@ -1033,7 +1033,7 @@ export default function FinanceModule() {
               {paidStudentFees.length > 0 && !allActiveFeesPaidForStudent && (
                 <Badge
                   variant="outline"
-                  className="text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                  className="text-[10px] font-semibold bg-chart-2/15 text-chart-2 border-chart-2/30"
                 >
                   <CheckCircle2 className="h-3 w-3 mr-1" />
                   {paidStudentFees.length} already paid (hidden)
@@ -1051,22 +1051,22 @@ export default function FinanceModule() {
                 No active class fees assigned to this class yet. You can enter a custom fee description and amount below.
               </p>
             ) : allActiveFeesPaidForStudent ? (
-              <div className="p-4 rounded-xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/12 via-chart-2/10 to-primary/5 space-y-2.5">
+              <div className="p-4 rounded-xl border border-chart-2/30 bg-gradient-to-br from-chart-2/12 via-primary/5 to-chart-5/5 space-y-2.5">
                 <div className="flex items-start gap-3">
-                  <div className="h-9 w-9 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <div className="h-9 w-9 rounded-xl bg-chart-2/20 text-chart-2 flex items-center justify-center shrink-0">
                     <CheckCircle2 className="h-5 w-5" />
                   </div>
                   <div className="space-y-1 flex-1 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                      <p className="text-xs font-bold text-chart-2 flex items-center gap-1">
                         <Sparkles className="h-3.5 w-3.5" />
                         All Active Class Fees Paid!
                       </p>
-                      <Badge className="text-[10px] bg-emerald-600 text-white border-0">
+                      <Badge className="text-[10px] bg-chart-2 text-primary-foreground border-0">
                         100% Cleared
                       </Badge>
                     </div>
-                    <p className="text-[11px] text-emerald-700/85 dark:text-emerald-300/85">
+                    <p className="text-[11px] text-muted-foreground">
                       {selectedStudentObj?.user?.name} has already paid all {paidStudentFees.length} active fee schedule(s) for {selectedStudentObj?.gradeLevel?.name}. You can still create a custom manual invoice below if needed.
                     </p>
                   </div>
@@ -1076,7 +1076,7 @@ export default function FinanceModule() {
                     <Badge
                       key={pf.id}
                       variant="outline"
-                      className="text-[10px] font-semibold bg-card/80 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 gap-1"
+                      className="text-[10px] font-semibold bg-card/80 text-chart-2 border-chart-2/30 gap-1"
                     >
                       <CheckCircle2 className="h-3 w-3" />
                       {pf.title} &bull; ৳{Number(pf.amount || 0).toLocaleString()} Paid
@@ -1246,7 +1246,7 @@ export default function FinanceModule() {
               <Button
                 type="submit"
                 disabled={isPaying}
-                className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {isPaying ? "Recording..." : "Record Payment Receipt"}
               </Button>

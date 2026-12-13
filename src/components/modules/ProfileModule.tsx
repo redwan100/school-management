@@ -266,11 +266,11 @@ export default function ProfileModule() {
                           variant="outline"
                           className={`text-[10px] font-semibold ${
                             feeSummary.allActiveFeesPaid && feeSummary.totalDue === 0
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                              ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
                               : feeSummary.allActiveFeesPaid
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                              ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
                               : feeSummary.totalPaid > 0
-                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                              ? "bg-chart-4/15 text-chart-4 border-chart-4/30"
                               : "bg-destructive/10 text-destructive border-destructive/25"
                           }`}
                         >
@@ -498,9 +498,9 @@ export default function ProfileModule() {
                     variant="outline"
                     className={`text-[10px] font-semibold ${
                       feeSummary?.allActiveFeesPaid
-                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                        ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
                         : feeSummary?.paidClassFeesCount > 0
-                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                        ? "bg-chart-4/15 text-chart-4 border-chart-4/30"
                         : "bg-muted text-muted-foreground border-border"
                     }`}
                   >
@@ -594,9 +594,9 @@ export default function ProfileModule() {
                       variant="outline"
                       className={`text-[10px] font-semibold ${
                         feeSummary.feeAccountStatus === "PAID" || feeSummary.allActiveFeesPaid
-                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                          ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
                           : feeSummary.feeAccountStatus === "PARTIAL"
-                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                          ? "bg-chart-4/15 text-chart-4 border-chart-4/30"
                           : "bg-destructive/10 text-destructive border-destructive/25"
                       }`}
                     >
