@@ -845,11 +845,12 @@ model ClassFee {
   description  String?
   imageUrl     String?
   gradeLevelId String
-  gradeLevel   GradeLevel @relation(fields: [gradeLevelId], references: [id], onDelete: Cascade)
+  gradeLevel   GradeLevel    @relation(fields: [gradeLevelId], references: [id], onDelete: Cascade)
   tenantId     String
-  tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceItems InvoiceItem[]
 
-  createdAt    DateTime   @default(now())
+  createdAt    DateTime      @default(now())
   updatedAt    DateTime   @updatedAt
 
   @@index([tenantId])
@@ -891,6 +892,8 @@ model InvoiceItem {
   invoice        StudentInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   feeStructureId String?
   feeStructure   FeeStructure?  @relation(fields: [feeStructureId], references: [id], onDelete: SetNull)
+  classFeeId     String?
+  classFee       ClassFee?      @relation(fields: [classFeeId], references: [id], onDelete: SetNull)
   description    String
   amount         Decimal        @db.Decimal(10, 2)
 

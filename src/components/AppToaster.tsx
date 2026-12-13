@@ -37,9 +37,9 @@ export function AppToaster() {
             primary: "var(--destructive)",
             secondary: "var(--card)",
           },
-          style: {
-            border: "0.1px solid var(--destructive)",
-          },
+          // style: {
+          //   border: "0.1px solid var(--destructive)",
+          // },
         },
       }}
     />

@@ -326,7 +326,7 @@ export const baseApi = createApi({
         method: "POST",
         body: feeData,
       }),
-      invalidatesTags: ["Fee", "Stats"],
+      invalidatesTags: ["Fee", "User", "Student", "Stats"],
     }),
     updateClassFee: builder.mutation<any, any>({
       query: (feeData) => ({
@@ -334,14 +334,14 @@ export const baseApi = createApi({
         method: "PUT",
         body: feeData,
       }),
-      invalidatesTags: ["Fee", "Stats"],
+      invalidatesTags: ["Fee", "User", "Student", "Stats"],
     }),
     deleteClassFee: builder.mutation<any, { id: string }>({
       query: ({ id }) => ({
         url: `/fees?id=${encodeURIComponent(id)}`,
         method: "DELETE",
       }),
-      invalidatesTags: ["Fee", "Stats"],
+      invalidatesTags: ["Fee", "User", "Student", "Stats"],
     }),
 
     // Finance & Invoices
@@ -361,7 +361,7 @@ export const baseApi = createApi({
         method: "POST",
         body: { type: "PAYMENT", ...payData },
       }),
-      invalidatesTags: ["Finance", "Stats"],
+      invalidatesTags: ["Finance", "Fee", "User", "Student", "Stats"],
     }),
     createInvoice: builder.mutation<any, any>({
       query: (invoiceData) => ({
@@ -369,7 +369,7 @@ export const baseApi = createApi({
         method: "POST",
         body: invoiceData,
       }),
-      invalidatesTags: ["Finance", "Stats"],
+      invalidatesTags: ["Finance", "Fee", "User", "Student", "Stats"],
     }),
 
     // Expenses

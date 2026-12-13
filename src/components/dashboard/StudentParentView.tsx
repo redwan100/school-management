@@ -90,12 +90,17 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
   const [hwContent, setHwContent] = useState("");
   const [hwFeedback, setHwFeedback] = useState("");
 
-  const invoices = invoicesResponse?.data || [];
+  const allInvoices = invoicesResponse?.data || [];
   const homeworkList = homeworkResponse?.data || [];
   const exams = examsResponse?.data || [];
   const attendanceLogs = attendanceResponse?.data || [];
   const classFees: any[] = classFeesResponse?.data || [];
+  const paidClassFees: any[] = classFeesResponse?.paidFees || [];
+  const allFeesPaid: boolean = Boolean(classFeesResponse?.allFeesPaid);
   const studentMeta = classFeesResponse?.studentMeta || null;
+  const invoices = studentMeta?.studentId
+    ? allInvoices.filter((inv: any) => inv.studentId === studentMeta.studentId)
+    : allInvoices;
 
   const presentDays = attendanceLogs.filter((a: any) => a.status === "PRESENT").length || 24;
   const absentDays = attendanceLogs.filter((a: any) => a.status === "ABSENT").length || 1;
@@ -105,6 +110,13 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
 
   const dueInvoice = invoices.find((inv: any) => inv.status !== "PAID") || invoices[0];
   const paidInvoices = invoices.filter((inv: any) => inv.status === "PAID");
+  const totalDueBalance = invoices
+    .filter((inv: any) => inv.status !== "PAID")
+    .reduce(
+      (sum: number, inv: any) =>
+        sum + Math.max(0, Number(inv.totalAmount || 0) - Number(inv.paidAmount || 0)),
+      0
+    );
 
   const handlePay = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -207,8 +219,8 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
         />
         <MetricCard
           title="Outstanding Tuition"
-          value={dueInvoice && dueInvoice.status !== "PAID" ? `৳${(Number(dueInvoice.totalAmount) - Number(dueInvoice.paidAmount)).toLocaleString()}` : "৳0"}
-          description={dueInvoice && dueInvoice.status !== "PAID" ? "Due for Current Month" : "All Fees Cleared"}
+          value={`৳${totalDueBalance.toLocaleString()}`}
+          description={totalDueBalance > 0 ? "Pending fee balance" : "All Fees Cleared"}
           icon={Receipt}
         />
       </div>
@@ -362,11 +374,59 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
             View All Class Fees
           </Button>
         </CardHeader>
-        <CardContent className="p-4">
-          {classFees.length === 0 ? (
-            <div className="py-6 text-center text-xs text-muted-foreground">
-              No class-specific fees assigned yet for {studentMeta?.className || "your class"}.
+        <CardContent className="p-4 space-y-3">
+          {paidClassFees.length > 0 && !allFeesPaid && (
+            <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="font-medium">Already paid &amp; cleared:</span>
+              {paidClassFees.map((pf: any) => (
+                <Badge
+                  key={pf.id}
+                  variant="outline"
+                  className="text-[10px] font-semibold bg-card/90 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                >
+                  {pf.title} (৳{Number(pf.amount || 0).toLocaleString()})
+                </Badge>
+              ))}
             </div>
+          )}
+
+          {classFees.length === 0 ? (
+            allFeesPaid ? (
+              <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/12 via-chart-2/10 to-primary/5 p-5 text-center space-y-3">
+                <div className="mx-auto h-12 w-12 rounded-2xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs">
+                  <CheckCircle2 className="h-7 w-7" />
+                </div>
+                <div className="space-y-1 max-w-md mx-auto">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-semibold">
+                    <Sparkles className="h-3 w-3" />
+                    All Active Fees Paid!
+                  </span>
+                  <h4 className="text-sm font-bold text-foreground pt-0.5">
+                    Zero Pending Class Fees for {studentMeta?.className || "Your Class"}
+                  </h4>
+                  <p className="text-xs text-muted-foreground">
+                    All {paidClassFees.length} active class fee schedule(s) have been settled and cleared.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  {paidClassFees.map((pf: any) => (
+                    <Badge
+                      key={pf.id}
+                      variant="outline"
+                      className="text-[11px] font-semibold bg-card/90 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 gap-1"
+                    >
+                      <CheckCircle2 className="h-3 w-3" />
+                      {pf.title} &bull; ৳{Number(pf.amount || 0).toLocaleString()} PAID
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="py-6 text-center text-xs text-muted-foreground">
+                No class-specific fees assigned yet for {studentMeta?.className || "your class"}.
+              </div>
+            )
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {classFees.map((fee: any) => (

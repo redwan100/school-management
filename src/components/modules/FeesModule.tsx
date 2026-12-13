@@ -23,6 +23,7 @@ import {
   CheckCircle2,
   Eye,
   GraduationCap,
+  Sparkles,
 } from "lucide-react";
 import {
   Card,
@@ -120,6 +121,8 @@ export default function FeesModule() {
   const [deleteClassFee, { isLoading: isDeleting }] = useDeleteClassFeeMutation();
 
   const fees: any[] = feesResponse?.data || [];
+  const paidFees: any[] = feesResponse?.paidFees || [];
+  const allFeesPaid: boolean = Boolean(feesResponse?.allFeesPaid);
   const studentMeta = feesResponse?.studentMeta || null;
   const classes: any[] = useMemo(() => {
     const raw = classesResponse?.data || [];
@@ -423,11 +426,13 @@ export default function FeesModule() {
       {/* KPI Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
-          title={isStudentOrParent ? "My Class Fees" : "Total Fee Schedules"}
+          title={isStudentOrParent ? "Pending Class Fees" : "Total Fee Schedules"}
           value={fees.length.toString()}
           description={
             isStudentOrParent
-              ? `Assigned to ${studentMeta?.className || "your class"}`
+              ? allFeesPaid
+                ? "All active fees cleared!"
+                : `Remaining for ${studentMeta?.className || "your class"}`
               : "Active configured fee plans"
           }
           icon={Wallet}
@@ -435,9 +440,17 @@ export default function FeesModule() {
           iconBg="bg-primary/10"
         />
         <MetricCard
-          title={isStudentOrParent ? "Total Fee Value" : "Configured Total"}
-          value={`৳${totalAssignedAmount.toLocaleString()}`}
-          description="Combined schedule sum"
+          title={isStudentOrParent ? "Paid Class Fees" : "Configured Total"}
+          value={
+            isStudentOrParent
+              ? paidFees.length.toString()
+              : `৳${totalAssignedAmount.toLocaleString()}`
+          }
+          description={
+            isStudentOrParent
+              ? `Cleared fee schedule(s)`
+              : "Combined schedule sum"
+          }
           icon={CheckCircle2}
           iconColor="text-chart-2"
           iconBg="bg-chart-2/15"
@@ -481,8 +494,19 @@ export default function FeesModule() {
                   variant="outline"
                   className="text-[11px] font-mono bg-primary/10 text-primary border-primary/25"
                 >
-                  {filteredFees.length} / {fees.length} fees
+                  {isStudentOrParent && allFeesPaid
+                    ? "All Paid"
+                    : `${filteredFees.length} / ${fees.length} fees`}
                 </Badge>
+                {isStudentOrParent && paidFees.length > 0 && !allFeesPaid && (
+                  <Badge
+                    variant="outline"
+                    className="text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                  >
+                    <CheckCircle2 className="h-3 w-3 mr-1" />
+                    {paidFees.length} Paid
+                  </Badge>
+                )}
               </div>
               <CardDescription className="text-xs mt-0.5">
                 {isStudentOrParent
@@ -577,20 +601,58 @@ export default function FeesModule() {
               Loading class fee schedules...
             </div>
           ) : filteredFees.length === 0 ? (
-            <div className="py-12 text-center space-y-2 px-4">
-              <p className="text-sm font-semibold text-foreground">
-                {fees.length === 0
-                  ? isStudentOrParent
-                    ? `No fee schedules assigned yet for ${studentMeta?.className || "your class"}.`
-                    : "No class fees configured yet."
-                  : "No class fees match your current filter."}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {canManage
-                  ? 'Click "+ Create Fee" to assign a new fee schedule with description and optional image.'
-                  : "When administration assigns a fee to your class, it will appear right here."}
-              </p>
-            </div>
+            isStudentOrParent && allFeesPaid ? (
+              <div className="p-6 sm:p-8">
+                <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/12 via-chart-2/10 to-primary/5 p-6 text-center space-y-4">
+                  <div className="mx-auto h-14 w-14 rounded-2xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs">
+                    <CheckCircle2 className="h-8 w-8" />
+                  </div>
+                  <div className="space-y-1.5 max-w-md mx-auto">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-semibold">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      All Active Fees Paid &amp; Cleared
+                    </div>
+                    <h3 className="text-lg font-bold text-foreground pt-1">
+                      Zero Pending Class Fees!
+                    </h3>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      You have paid all {paidFees.length} active fee schedule(s) assigned to{" "}
+                      <span className="font-semibold text-foreground">
+                        {studentMeta?.className || "your class"}
+                      </span>
+                      . Cleared fees are automatically archived from your pending dues list.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    {paidFees.map((pf: any) => (
+                      <Badge
+                        key={pf.id}
+                        variant="outline"
+                        className="text-xs font-semibold px-3 py-1 bg-card/90 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 gap-1.5"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {pf.title} &bull; ৳{Number(pf.amount || 0).toLocaleString()} PAID
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="py-12 text-center space-y-2 px-4">
+                <p className="text-sm font-semibold text-foreground">
+                  {fees.length === 0
+                    ? isStudentOrParent
+                      ? `No fee schedules assigned yet for ${studentMeta?.className || "your class"}.`
+                      : "No class fees configured yet."
+                    : "No class fees match your current filter."}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {canManage
+                    ? 'Click "+ Create Fee" to assign a new fee schedule with description and optional image.'
+                    : "When administration assigns a fee to your class, it will appear right here."}
+                </p>
+              </div>
+            )
           ) : (
             <div className="overflow-x-auto">
               <Table>

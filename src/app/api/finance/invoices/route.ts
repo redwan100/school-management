@@ -55,6 +55,9 @@ export async function POST(request: Request) {
       academicYearId,
       invoiceNumber,
       subTotal,
+      description,
+      classFeeId,
+      dueDate,
       tenantId: rawTenantId,
     } = body;
 
@@ -101,10 +104,11 @@ export async function POST(request: Request) {
     }
 
     // 2. Default: Create New Student Invoice
-    let resolvedStudentId = studentId;
-    if (!resolvedStudentId) {
-      const firstStudent = await prisma.studentProfile.findFirst({ where: { tenantId } });
-      resolvedStudentId = firstStudent?.id;
+    if (!studentId) {
+      return NextResponse.json(
+        { success: false, message: "Please select a student for this invoice." },
+        { status: 400 }
+      );
     }
 
     let resolvedYearId = academicYearId;
@@ -113,29 +117,57 @@ export async function POST(request: Request) {
       resolvedYearId = firstYear?.id;
     }
 
-    const subTotalNum = Number(subTotal) || 4500;
+    const subTotalNum = Number(subTotal);
+    if (!Number.isFinite(subTotalNum) || subTotalNum <= 0) {
+      return NextResponse.json(
+        { success: false, message: "Invoice amount must be greater than 0." },
+        { status: 400 }
+      );
+    }
+
     const invNumber = invoiceNumber || `INV-${Date.now().toString().slice(-6)}`;
+    const cleanDescription = String(description || "Monthly Tuition Fee").trim();
+    const parsedDueDate = dueDate ? new Date(dueDate) : new Date(Date.now() + 15 * 86400000);
 
     const invoice = await prisma.studentInvoice.create({
       data: {
         invoiceNumber: invNumber,
-        studentId: resolvedStudentId,
+        studentId,
         academicYearId: resolvedYearId,
-        dueDate: new Date(Date.now() + 15 * 86400000),
+        dueDate: Number.isNaN(parsedDueDate.getTime())
+          ? new Date(Date.now() + 15 * 86400000)
+          : parsedDueDate,
         subTotal: subTotalNum,
         totalAmount: subTotalNum,
         paidAmount: 0,
         status: "UNPAID",
         tenantId,
+        items: {
+          create: [
+            {
+              description: cleanDescription,
+              amount: subTotalNum,
+              ...(classFeeId ? { classFeeId: String(classFeeId).trim() } : {}),
+            },
+          ],
+        },
       },
       include: {
         student: {
-          include: { user: true },
+          include: { user: true, gradeLevel: true, section: true },
         },
+        items: true,
       },
     });
 
-    return NextResponse.json({ success: true, data: invoice }, { status: 201 });
+    return NextResponse.json(
+      {
+        success: true,
+        data: invoice,
+        message: "Student fee invoice generated successfully!",
+      },
+      { status: 201 }
+    );
   } catch (error) {
     return NextResponse.json(
       { success: false, message: "Failed to create invoice", error: String(error) },

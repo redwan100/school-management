@@ -12,7 +12,6 @@ import {
   GraduationCap,
   Briefcase,
   Lock,
-  CheckCircle2,
   AlertCircle,
   Calendar,
   BookOpen,
@@ -22,7 +21,8 @@ import {
   Bus,
   Library,
   Award,
-  Save,
+  KeyRound,
+  Sparkles,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShadcnSelect } from "@/components/ui/form-field";
-import { DashboardBanner } from "@/components/common/DashboardBanner";
+import { FormDialog } from "@/components/common/FormDialog";
+import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 
 const BLOOD_GROUP_OPTIONS = [
   { value: "A_POSITIVE", label: "A+ (A Positive)" },
@@ -42,6 +43,23 @@ const BLOOD_GROUP_OPTIONS = [
   { value: "AB_POSITIVE", label: "AB+ (AB Positive)" },
   { value: "AB_NEGATIVE", label: "AB- (AB Negative)" },
 ];
+
+function getInitials(name?: string | null): string {
+  const clean = String(name || "").trim();
+  if (!clean) return "U";
+  return clean
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
+
+function formatBloodGroup(bg?: string | null): string {
+  if (!bg) return "Not Recorded";
+  const found = BLOOD_GROUP_OPTIONS.find((o) => o.value === bg);
+  return found ? found.label.split(" ")[0] : bg.replace("_", " ");
+}
 
 export default function ProfileModule() {
   const dispatch = useAppDispatch();
@@ -61,87 +79,99 @@ export default function ProfileModule() {
   const isStudent = activeRole === "STUDENT" || activeRole === "PARENT";
   const isTeacher = activeRole === "TEACHER";
 
-  // Form states (for Teacher & Admin self-update)
+  // Edit Modal State (personal info editable only after clicking Edit)
+  const [showEditModal, setShowEditModal] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [qualification, setQualification] = useState("");
-  const [bloodGroup, setBloodGroup] = useState("A_POSITIVE");
+  const [bloodGroup, setBloodGroup] = useState("O_POSITIVE");
   const [emergencyContact, setEmergencyContact] = useState("");
   const [address, setAddress] = useState("");
   const [religion, setReligion] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [feedback, setFeedback] = useState("");
-  const [isError, setIsError] = useState(false);
+  const [editError, setEditError] = useState("");
+
+  const syncFormFromProfile = (p: any) => {
+    if (!p) return;
+    setName(p.name || "");
+    setPhone(p.phone || "");
+    if (p.staffProfile) {
+      setQualification(p.staffProfile.qualification || "");
+      const ec = p.staffProfile.emergencyContact || "";
+      if (ec.includes("Blood:")) {
+        const [contactPart, bloodPart] = ec.split("Blood:");
+        setEmergencyContact(contactPart.replace("|", "").trim());
+        const bg = bloodPart?.trim();
+        if (BLOOD_GROUP_OPTIONS.some((o) => o.value === bg)) {
+          setBloodGroup(bg);
+        }
+      } else {
+        setEmergencyContact(ec);
+      }
+    }
+    if (p.studentProfile) {
+      setBloodGroup(p.studentProfile.bloodGroup || "O_POSITIVE");
+      setAddress(p.studentProfile.address || "");
+      setReligion(p.studentProfile.religion || "");
+    }
+  };
 
   useEffect(() => {
     if (profile) {
-      setName(profile.name || "");
-      setPhone(profile.phone || "");
-      if (profile.staffProfile) {
-        setQualification(profile.staffProfile.qualification || "");
-        const ec = profile.staffProfile.emergencyContact || "";
-        if (ec.includes("Blood: ")) {
-          const [contactPart, bloodPart] = ec.split("Blood:");
-          setEmergencyContact(contactPart.replace("|", "").trim());
-          const bg = bloodPart?.trim();
-          if (BLOOD_GROUP_OPTIONS.some((o) => o.value === bg)) {
-            setBloodGroup(bg);
-          }
-        } else {
-          setEmergencyContact(ec);
-        }
-      }
-      if (profile.studentProfile) {
-        if (profile.studentProfile.bloodGroup) {
-          setBloodGroup(profile.studentProfile.bloodGroup);
-        }
-        setAddress(profile.studentProfile.address || "");
-        setReligion(profile.studentProfile.religion || "");
-      }
+      syncFormFromProfile(profile);
     }
   }, [profile]);
+
+  const handleOpenEditModal = () => {
+    syncFormFromProfile(profile);
+    setNewPassword("");
+    setEditError("");
+    setShowEditModal(true);
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile?.id) return;
 
-    setFeedback("");
-    setIsError(false);
+    setEditError("");
+    if (!name.trim()) {
+      setEditError("Full Name is required.");
+      return;
+    }
 
     try {
       const payload = isStudent
         ? {
             userId: profile.id,
-            name,
-            phone,
+            name: name.trim(),
+            phone: phone.trim(),
             bloodGroup,
-            address,
-            religion,
+            address: address.trim(),
+            religion: religion.trim(),
             newPassword: newPassword.trim() || undefined,
           }
         : {
             userId: profile.id,
-            name,
-            phone,
-            qualification,
+            name: name.trim(),
+            phone: phone.trim(),
+            qualification: qualification.trim(),
             bloodGroup,
-            emergencyContact,
+            emergencyContact: emergencyContact.trim(),
             newPassword: newPassword.trim() || undefined,
           };
 
       const res = await updateProfile(payload).unwrap();
 
       if (res?.success) {
-        setFeedback(res.message || "Profile updated successfully!");
         setNewPassword("");
         if (res.user?.name) {
           dispatch(updateUserProfile({ name: res.user.name }));
         }
+        setShowEditModal(false);
         refetch();
       }
     } catch (err: any) {
-      setIsError(true);
-      setFeedback(err?.data?.message || "Failed to update profile.");
+      setEditError(err?.data?.message || "Failed to update profile.");
     }
   };
 
@@ -153,554 +183,811 @@ export default function ProfileModule() {
     );
   }
 
-  // ================================================================
-  // STUDENT / PARENT COMPLETE READ-ONLY INFORMATION VIEW
-  // ================================================================
-  if (isStudent) {
-    const attendances = studentProfile?.attendances || [];
-    const presentCount = attendances.filter((a: any) => a.status === "PRESENT").length;
-    const examMarks = studentProfile?.examMarks || [];
-    const invoices = studentProfile?.invoices || [];
-    const bookIssues = studentProfile?.bookIssues || [];
+  const displayName = profile?.name || user?.name || "User Profile";
+  const displayEmail = profile?.email || user?.email || "";
+  const displayPhone = profile?.phone || studentProfile?.parent?.user?.phone || "Not provided";
+  const displayBlood = isStudent
+    ? formatBloodGroup(studentProfile?.bloodGroup)
+    : (() => {
+        const ec = staffProfile?.emergencyContact || "";
+        if (ec.includes("Blood:")) {
+          return formatBloodGroup(ec.split("Blood:")[1]?.trim());
+        }
+        return "Not Recorded";
+      })();
 
-    return (
-      <div className="space-y-6 animate-in fade-in-50 duration-200">
-        <DashboardBanner
-          badgeText="Student Information & Profile Portal"
-          badgeSubtext={activeTenantName}
-          title={profile?.name || user?.name || "Student Profile"}
-          description="View all your academic, attendance, exam marks, and fee records (Read-Only). You may update only your personal contact & profile info below."
-          actions={
-            <Badge variant="outline" className="gap-1.5 text-xs py-1 px-3 bg-muted/40">
-              <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-              Profile Info Editable • Academic Info Read-Only
-            </Badge>
-          }
-        />
+  const cleanStaffEmergency = (() => {
+    const ec = staffProfile?.emergencyContact || "";
+    return ec.includes("Blood:") ? ec.split("Blood:")[0].replace("|", "").trim() : ec;
+  })();
 
-        {/* Identity & Placement Overview */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <Card className="rounded-xl border border-border bg-card shadow-xs">
-            <CardHeader className="pb-3 border-b border-border">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <GraduationCap className="h-4 w-4 text-primary" />
-                Academic Identity
-              </CardTitle>
-              <CardDescription className="text-xs">Official enrolled student credentials</CardDescription>
-            </CardHeader>
-            <CardContent className="pt-4 space-y-2.5 text-xs">
-              <div className="flex justify-between py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Admission No</span>
-                <span className="font-mono font-semibold text-primary">
-                  {studentProfile?.admissionNumber || "N/A"}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Class &amp; Section</span>
-                <span className="font-semibold text-foreground">
-                  {studentProfile?.gradeLevel?.name || "N/A"} &mdash; Sec {studentProfile?.section?.name || "A"}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Roll Number</span>
-                <span className="font-mono font-semibold text-foreground">
-                  #{studentProfile?.rollNumber || "01"}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Email Address</span>
-                <span className="text-foreground truncate max-w-[180px]">{profile?.email}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-muted-foreground">Admission Date</span>
-                <span className="font-mono text-foreground">
-                  {studentProfile?.admissionDate
-                    ? new Date(studentProfile.admissionDate).toLocaleDateString()
-                    : "N/A"}
-                </span>
-              </div>
-            </CardContent>
-          </Card>
+  const attendances = studentProfile?.attendances || [];
+  const presentCount = attendances.filter((a: any) => a.status === "PRESENT").length;
+  const examMarks = studentProfile?.examMarks || [];
+  const invoices = studentProfile?.invoices || [];
+  const bookIssues = studentProfile?.bookIssues || [];
+  const feeSummary = profile?.feeStatusSummary || null;
 
-          <Card className="rounded-xl border border-border bg-card shadow-xs">
-            <CardHeader className="pb-3 border-b border-border">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <User className="h-4 w-4 text-primary" />
-                Personal &amp; Guardian Details
-              </CardTitle>
-              <CardDescription className="text-xs">Demographics, medical &amp; parent contact</CardDescription>
-            </CardHeader>
-            <CardContent className="pt-4 space-y-2.5 text-xs">
-              <div className="flex justify-between py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Gender</span>
-                <span className="font-medium text-foreground">{studentProfile?.gender || "N/A"}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-border/50">
-                <span className="text-muted-foreground flex items-center gap-1">
-                  <HeartPulse className="h-3 w-3 text-destructive" /> Blood Group
-                </span>
-                <Badge variant="outline" className="text-[10px] font-mono">
-                  {studentProfile?.bloodGroup?.replace("_", " ") || "Not Recorded"}
-                </Badge>
-              </div>
-              <div className="flex justify-between py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Father&apos;s Name</span>
-                <span className="font-medium text-foreground">
-                  {studentProfile?.parent?.fatherName || studentProfile?.parent?.user?.name || "Registered Guardian"}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Mother&apos;s Name</span>
-                <span className="font-medium text-foreground">
-                  {studentProfile?.parent?.motherName || "Recorded"}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Contact Phone</span>
-                <span className="font-mono text-foreground">
-                  {studentProfile?.parent?.user?.phone || profile?.phone || "N/A"}
-                </span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-muted-foreground flex items-center gap-1">
-                  <MapPin className="h-3 w-3" /> Address
-                </span>
-                <span className="text-foreground truncate max-w-[180px]">
-                  {studentProfile?.address || "Dhaka, Bangladesh"}
-                </span>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-xl border border-border bg-card shadow-xs">
-            <CardHeader className="pb-3 border-b border-border">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <Bus className="h-4 w-4 text-primary" />
-                Campus Facilities &amp; Summary
-              </CardTitle>
-              <CardDescription className="text-xs">Transport, library &amp; recent attendance</CardDescription>
-            </CardHeader>
-            <CardContent className="pt-4 space-y-2.5 text-xs">
-              <div className="flex justify-between py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Recent Attendance</span>
-                <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-500/30">
-                  {presentCount} / {attendances.length || 0} Days Present
-                </Badge>
-              </div>
-              <div className="flex justify-between py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Transport Route</span>
-                <span className="font-medium text-foreground">
-                  {studentProfile?.transportAllocation?.route?.routeName || "Self Commute"}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-border/50">
-                <span className="text-muted-foreground flex items-center gap-1">
-                  <Library className="h-3 w-3" /> Books Borrowed
-                </span>
-                <span className="font-mono font-semibold text-foreground">
-                  {bookIssues.filter((b: any) => b.status === "ISSUED").length} Active
-                </span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-muted-foreground flex items-center gap-1">
-                  <Coins className="h-3 w-3" /> Fee Invoices
-                </span>
-                <span className="font-mono text-foreground">{invoices.length} Records</span>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Student Self-Service Personal Profile Update Form */}
-        <Card className="rounded-xl border border-primary/20 bg-card shadow-xs">
-          <CardHeader className="pb-3 border-b border-border">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <User className="h-4 w-4 text-primary" />
-                  Update My Personal Profile Info
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  You can update only your personal profile info. Academic records, marks, attendance, and fees cannot be modified or deleted.
-                </CardDescription>
-              </div>
-              <Badge variant="outline" className="text-[10px] font-mono text-primary border-primary/25 shrink-0">
-                Personal Info Only
-              </Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="pt-5">
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              {feedback && (
-                <div
-                  className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
-                    !isError
-                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                      : "bg-destructive/10 text-destructive border border-destructive/20"
-                  }`}
-                >
-                  {!isError ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  ) : (
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                  )}
-                  <span>{feedback}</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="space-y-1.5">
-                  <Label>Full Name *</Label>
-                  <Input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Your full name"
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Phone Number</Label>
-                  <Input
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+8801700000000"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Blood Group</Label>
-                  <ShadcnSelect
-                    value={bloodGroup}
-                    onValueChange={setBloodGroup}
-                    options={BLOOD_GROUP_OPTIONS}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="space-y-1.5">
-                  <Label>Residential Address</Label>
-                  <Input
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder="Your residential address"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Religion</Label>
-                  <Input
-                    value={religion}
-                    onChange={(e) => setReligion(e.target.value)}
-                    placeholder="Optional"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>New Password (Optional)</Label>
-                  <Input
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Min 6 chars (or leave blank)"
-                    minLength={6}
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end pt-2 border-t border-border">
-                <Button
-                  type="submit"
-                  disabled={isSaving}
-                  className="h-9 px-5 rounded-lg text-xs font-semibold gap-2 cursor-pointer"
-                >
-                  <Save className="h-3.5 w-3.5" />
-                  {isSaving ? "Saving..." : "Update My Profile"}
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-
-        {/* Academic Results & Fee Ledger Read-Only Summary */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card className="rounded-xl border border-border bg-card shadow-xs">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <Award className="h-4 w-4 text-primary" />
-                My Exam Marks &amp; Transcripts
-              </CardTitle>
-              <CardDescription className="text-xs">Latest published subject scores</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {examMarks.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-4 text-center">
-                  No exam marks published yet for this student.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {examMarks.slice(0, 6).map((mk: any) => (
-                    <div
-                      key={mk.id}
-                      className="flex items-center justify-between p-2.5 rounded-lg border border-border bg-muted/20 text-xs"
-                    >
-                      <div>
-                        <p className="font-semibold text-foreground">
-                          {mk.examSchedule?.subject?.name || "Subject"}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground">
-                          {mk.examSchedule?.examGroup?.name || "Examination"}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-foreground">
-                          {mk.marksObtained} / {mk.examSchedule?.maxMarks || 100}
-                        </span>
-                        <Badge variant="outline" className="text-[10px]">
-                          {mk.grade || "A"}
-                        </Badge>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-xl border border-border bg-card shadow-xs">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-primary" />
-                My Fee Statements &amp; Dues
-              </CardTitle>
-              <CardDescription className="text-xs">Institutional tuition billing records</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {invoices.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-4 text-center">
-                  No fee invoices generated yet.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {invoices.slice(0, 6).map((inv: any) => (
-                    <div
-                      key={inv.id}
-                      className="flex items-center justify-between p-2.5 rounded-lg border border-border bg-muted/20 text-xs"
-                    >
-                      <div>
-                        <p className="font-semibold text-foreground">{inv.title}</p>
-                        <p className="text-[10px] font-mono text-muted-foreground">
-                          {inv.invoiceNumber} &bull; Due: {new Date(inv.dueDate).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-foreground">
-                          ৳{Number(inv.totalAmount).toLocaleString()}
-                        </span>
-                        <Badge
-                          variant={inv.status === "PAID" ? "outline" : "destructive"}
-                          className={`text-[10px] ${
-                            inv.status === "PAID" ? "text-emerald-600 border-emerald-500/30" : ""
-                          }`}
-                        >
-                          {inv.status}
-                        </Badge>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    );
-  }
-
-  // ================================================================
-  // TEACHER / ADMIN SELF-PROFILE MANAGEMENT VIEW
-  // ================================================================
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
-      <DashboardBanner
-        badgeText={isTeacher ? "Teacher Self-Service Profile" : "Administrator Profile"}
-        badgeSubtext={activeTenantName}
-        title={profile?.name || user?.name || "My Profile"}
-        description={
-          isTeacher
-            ? "Teachers can update their personal profile details, contact information, and password here. Institutional designation and salary are managed by Super Admin."
-            : "Manage your personal profile credentials and account security settings."
-        }
-      />
+      {/* Aesthetic Profile Hero Card */}
+      <Card className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.08] via-card to-chart-5/[0.06] shadow-xs overflow-hidden">
+        <CardContent className="p-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div className="flex items-start sm:items-center gap-4 min-w-0">
+              <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-gradient-to-br from-primary to-chart-5 text-primary-foreground font-bold text-xl sm:text-2xl flex items-center justify-center shadow-sm shrink-0">
+                {getInitials(displayName)}
+              </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Read-Only Institutional Credentials */}
-        <Card className="rounded-xl border border-border bg-card shadow-xs">
-          <CardHeader className="pb-3 border-b border-border">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <Briefcase className="h-4 w-4 text-primary" />
-              Institutional Assignment
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Managed by Super Admin (Read-Only)
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-4 space-y-3 text-xs">
-            <div className="flex justify-between py-1.5 border-b border-border/50">
-              <span className="text-muted-foreground">Account Role</span>
-              <Badge variant="outline" className="font-mono text-[10px] text-primary border-primary/30">
-                {profile?.role || activeRole}
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] font-semibold bg-primary/10 text-primary border-primary/25"
+                  >
+                    <Sparkles className="h-3 w-3 mr-1" />
+                    {isStudent
+                      ? "Student Profile Portal"
+                      : isTeacher
+                      ? "Faculty Profile Portal"
+                      : "Administrator Profile"}
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] font-mono bg-card/80 text-muted-foreground border-border"
+                  >
+                    {activeTenantName || "Ideal International School"}
+                  </Badge>
+                </div>
+
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground truncate">
+                  {displayName}
+                </h1>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1.5">
+                    <Mail className="h-3.5 w-3.5 text-primary" />
+                    {displayEmail}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <Phone className="h-3.5 w-3.5 text-chart-2" />
+                    {displayPhone}
+                  </span>
+                  {isStudent && studentProfile ? (
+                    <>
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] font-semibold bg-chart-5/10 text-chart-5 border-chart-5/25"
+                      >
+                        {studentProfile.gradeLevel?.name} • Section {studentProfile.section?.name || "A"} • Roll #{studentProfile.rollNumber}
+                      </Badge>
+                      {feeSummary && (
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] font-semibold ${
+                            feeSummary.allActiveFeesPaid && feeSummary.totalDue === 0
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                              : feeSummary.allActiveFeesPaid
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                              : feeSummary.totalPaid > 0
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                              : "bg-destructive/10 text-destructive border-destructive/25"
+                          }`}
+                        >
+                          {feeSummary.allActiveFeesPaid
+                            ? "Active Class Fees: Paid"
+                            : feeSummary.totalClassFeesCount > 0
+                            ? `Class Fees: ${feeSummary.paidClassFeesCount}/${feeSummary.totalClassFeesCount} Paid`
+                            : feeSummary.totalDue === 0
+                            ? "Account: Cleared"
+                            : `Due: ৳${Number(feeSummary.totalDue || 0).toLocaleString()}`}
+                        </Badge>
+                      )}
+                    </>
+                  ) : staffProfile ? (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] font-semibold bg-chart-5/10 text-chart-5 border-chart-5/25"
+                    >
+                      {staffProfile.designation} • {staffProfile.employeeId}
+                    </Badge>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <Badge
+                variant="outline"
+                className="text-[11px] py-1.5 px-3 bg-card/90 text-muted-foreground border-border gap-1.5"
+              >
+                <Lock className="h-3.5 w-3.5 text-chart-3" />
+                {isStudent ? "Academic Info Locked" : "Institutional Info Locked"}
               </Badge>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleOpenEditModal}
+                className="h-9 px-4 rounded-xl text-xs font-semibold gap-2 cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
+              >
+                <WithiconsEditDuo
+                  primaryColor="currentColor"
+                  secondaryColor="currentColor"
+                  className="h-4 w-4"
+                />
+                Edit Personal Info
+              </Button>
             </div>
-            <div className="flex justify-between py-1.5 border-b border-border/50">
-              <span className="text-muted-foreground">Email Address</span>
-              <span className="font-medium text-foreground truncate max-w-[180px]">{profile?.email}</span>
-            </div>
-            {staffProfile && (
-              <>
+          </div>
+        </CardContent>
+      </Card>
+
+      {isStudent ? (
+        <>
+          {/* Student 3-Column Details Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Academic Identity (Read-Only) */}
+            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+              <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-primary/[0.06] to-transparent">
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-sm font-bold flex items-center gap-2">
+                    <span className="h-7 w-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+                      <GraduationCap className="h-4 w-4" />
+                    </span>
+                    Academic Identity
+                  </CardTitle>
+                  <Badge variant="outline" className="text-[10px] font-mono text-muted-foreground">
+                    Read-Only
+                  </Badge>
+                </div>
+                <CardDescription className="text-xs">
+                  Official enrolled student credentials
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-4 space-y-2.5 text-xs">
                 <div className="flex justify-between py-1.5 border-b border-border/50">
-                  <span className="text-muted-foreground">Employee ID</span>
-                  <span className="font-mono font-semibold text-foreground">{staffProfile.employeeId}</span>
+                  <span className="text-muted-foreground">Admission No</span>
+                  <span className="font-mono font-bold text-primary">
+                    {studentProfile?.admissionNumber || "N/A"}
+                  </span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-border/50">
-                  <span className="text-muted-foreground">Designation</span>
-                  <span className="font-medium text-foreground">{staffProfile.designation}</span>
+                  <span className="text-muted-foreground">Class &amp; Section</span>
+                  <span className="font-semibold text-foreground">
+                    {studentProfile?.gradeLevel?.name || "N/A"} &mdash;{" "}
+                    {studentProfile?.section?.name || "Section A"}
+                  </span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-border/50">
-                  <span className="text-muted-foreground">Base Salary</span>
+                  <span className="text-muted-foreground">Roll Number</span>
                   <span className="font-mono font-semibold text-foreground">
-                    ৳ {Number(staffProfile.baseSalary || 0).toLocaleString()}
+                    #{studentProfile?.rollNumber || "01"}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-border/50">
+                  <span className="text-muted-foreground">Email Address</span>
+                  <span className="text-foreground truncate max-w-[180px]">{displayEmail}</span>
+                </div>
+                <div className="flex justify-between py-1.5">
+                  <span className="text-muted-foreground">Admission Date</span>
+                  <span className="font-mono text-foreground">
+                    {studentProfile?.admissionDate
+                      ? new Date(studentProfile.admissionDate).toLocaleDateString()
+                      : "N/A"}
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Personal & Guardian Details (With Quick Edit Button) */}
+            <Card className="rounded-2xl border border-primary/25 bg-card shadow-xs overflow-hidden">
+              <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-chart-5/[0.08] to-transparent">
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-sm font-bold flex items-center gap-2">
+                    <span className="h-7 w-7 rounded-lg bg-chart-5/15 text-chart-5 flex items-center justify-center">
+                      <User className="h-4 w-4" />
+                    </span>
+                    Personal &amp; Contact Info
+                  </CardTitle>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleOpenEditModal}
+                    className="h-7 px-2.5 text-[11px] font-semibold gap-1 border-primary/25 text-primary bg-primary/5 hover:bg-primary/15 cursor-pointer"
+                  >
+                    <WithiconsEditDuo className="h-3.5 w-3.5" />
+                    Edit
+                  </Button>
+                </div>
+                <CardDescription className="text-xs">
+                  Editable personal profile &amp; parent info
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-4 space-y-2.5 text-xs">
+                <div className="flex justify-between py-1.5 border-b border-border/50">
+                  <span className="text-muted-foreground">Gender</span>
+                  <span className="font-medium text-foreground">
+                    {studentProfile?.gender || "N/A"}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-border/50">
+                  <span className="text-muted-foreground flex items-center gap-1">
+                    <HeartPulse className="h-3.5 w-3.5 text-destructive" /> Blood Group
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] font-mono bg-destructive/10 text-destructive border-destructive/25"
+                  >
+                    {displayBlood}
+                  </Badge>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-border/50">
+                  <span className="text-muted-foreground">Religion</span>
+                  <span className="font-medium text-foreground">
+                    {studentProfile?.religion || "Not Specified"}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-border/50">
+                  <span className="text-muted-foreground">Father&apos;s Name</span>
+                  <span className="font-medium text-foreground">
+                    {studentProfile?.parent?.fatherName ||
+                      studentProfile?.parent?.user?.name ||
+                      "Registered Guardian"}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-border/50">
+                  <span className="text-muted-foreground">Mother&apos;s Name</span>
+                  <span className="font-medium text-foreground">
+                    {studentProfile?.parent?.motherName || "Recorded"}
                   </span>
                 </div>
                 <div className="flex justify-between py-1.5">
                   <span className="text-muted-foreground flex items-center gap-1">
-                    <Calendar className="h-3 w-3" /> Joining Date
+                    <MapPin className="h-3.5 w-3.5 text-primary" /> Address
                   </span>
-                  <span className="font-mono text-foreground">
-                    {staffProfile.joiningDate
-                      ? new Date(staffProfile.joiningDate).toLocaleDateString()
-                      : "N/A"}
+                  <span className="text-foreground text-right max-w-[190px] truncate">
+                    {studentProfile?.address || "Dhaka, Bangladesh"}
                   </span>
                 </div>
-              </>
-            )}
+              </CardContent>
+            </Card>
 
-            {isTeacher && (
-              <div className="p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-muted-foreground flex items-start gap-2 mt-2">
-                <Lock className="h-3.5 w-3.5 text-amber-500 shrink-0 mt-0.5" />
-                <span>
-                  As a faculty member, you can update your personal details on the right. Other institutional modules remain read-only.
+            {/* Campus Facilities & Summary */}
+            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+              <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-chart-2/[0.08] to-transparent">
+                <CardTitle className="text-sm font-bold flex items-center gap-2">
+                  <span className="h-7 w-7 rounded-lg bg-chart-2/15 text-chart-2 flex items-center justify-center">
+                    <Bus className="h-4 w-4" />
+                  </span>
+                  Campus Facilities &amp; Summary
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Transport, library &amp; recent attendance
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-4 space-y-2.5 text-xs">
+                <div className="flex justify-between py-1.5 border-b border-border/50">
+                  <span className="text-muted-foreground">Recent Attendance</span>
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] bg-chart-2/15 text-chart-2 border-chart-2/30 font-semibold"
+                  >
+                    {presentCount} / {attendances.length || 0} Days Present
+                  </Badge>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-border/50">
+                  <span className="text-muted-foreground">Transport Route</span>
+                  <span className="font-medium text-foreground">
+                    {studentProfile?.transportAllocation?.route?.routeName || "Self Commute"}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-border/50">
+                  <span className="text-muted-foreground flex items-center gap-1">
+                    <Library className="h-3.5 w-3.5 text-chart-5" /> Books Borrowed
+                  </span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {bookIssues.filter((b: any) => b.status === "ISSUED").length} Active
+                  </span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-border/50">
+                  <span className="text-muted-foreground flex items-center gap-1">
+                    <Coins className="h-3.5 w-3.5 text-chart-3" /> Class Fee Status
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] font-semibold ${
+                      feeSummary?.allActiveFeesPaid
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                        : feeSummary?.paidClassFeesCount > 0
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                        : "bg-muted text-muted-foreground border-border"
+                    }`}
+                  >
+                    {feeSummary?.allActiveFeesPaid
+                      ? "All Active Fees Paid"
+                      : feeSummary?.totalClassFeesCount > 0
+                      ? `${feeSummary.paidClassFeesCount} / ${feeSummary.totalClassFeesCount} Paid`
+                      : "No Active Fees"}
+                  </Badge>
+                </div>
+                <div className="flex justify-between py-1.5">
+                  <span className="text-muted-foreground">Account Balance</span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {feeSummary
+                      ? `Paid ৳${Number(feeSummary.totalPaid || 0).toLocaleString()} • Due ৳${Number(feeSummary.totalDue || 0).toLocaleString()}`
+                      : `${invoices.length} Records`}
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Academic Results & Fee Ledger Summary */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+              <CardHeader className="pb-3 border-b border-border/60">
+                <CardTitle className="text-sm font-bold flex items-center gap-2">
+                  <span className="h-7 w-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+                    <Award className="h-4 w-4" />
+                  </span>
+                  My Exam Marks &amp; Transcripts
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Latest published subject scores
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-4">
+                {examMarks.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-4 text-center">
+                    No exam marks published yet for this student.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {examMarks.slice(0, 6).map((mk: any) => (
+                      <div
+                        key={mk.id}
+                        className="flex items-center justify-between p-3 rounded-xl border border-border bg-muted/20 text-xs"
+                      >
+                        <div>
+                          <p className="font-semibold text-foreground">
+                            {mk.examSchedule?.subject?.name || "Subject"}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {mk.examSchedule?.examGroup?.name || "Examination"}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-primary">
+                            {mk.marksObtained} / {mk.examSchedule?.maxMarks || 100}
+                          </span>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] bg-chart-2/15 text-chart-2 border-chart-2/30"
+                          >
+                            {mk.gradeLetter || mk.grade || "A"}
+                          </Badge>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+              <CardHeader className="pb-3 border-b border-border/60">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-sm font-bold flex items-center gap-2">
+                      <span className="h-7 w-7 rounded-lg bg-chart-3/15 text-chart-3 flex items-center justify-center">
+                        <BookOpen className="h-4 w-4" />
+                      </span>
+                      My Fee Statements &amp; Dues
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Synced institutional fee payments &amp; billing status
+                    </CardDescription>
+                  </div>
+                  {feeSummary && (
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] font-semibold ${
+                        feeSummary.feeAccountStatus === "PAID" || feeSummary.allActiveFeesPaid
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                          : feeSummary.feeAccountStatus === "PARTIAL"
+                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                          : "bg-destructive/10 text-destructive border-destructive/25"
+                      }`}
+                    >
+                      {feeSummary.allActiveFeesPaid && feeSummary.totalDue === 0
+                        ? "PAID & CLEARED"
+                        : feeSummary.allActiveFeesPaid
+                        ? "ACTIVE FEES PAID"
+                        : feeSummary.feeAccountStatus}
+                    </Badge>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent className="pt-4">
+                {invoices.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-4 text-center">
+                    No fee invoices generated yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {invoices.slice(0, 6).map((inv: any) => (
+                      <div
+                        key={inv.id}
+                        className="flex items-center justify-between p-3 rounded-xl border border-border bg-muted/20 text-xs"
+                      >
+                        <div>
+                          <p className="font-semibold text-foreground">
+                            {inv.items?.[0]?.description || inv.title || "Tuition Fee"}
+                          </p>
+                          <p className="text-[10px] font-mono text-muted-foreground">
+                            {inv.invoiceNumber} &bull; Due:{" "}
+                            {new Date(inv.dueDate).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-foreground">
+                            ৳{Number(inv.totalAmount).toLocaleString()}
+                          </span>
+                          <Badge
+                            variant={inv.status === "PAID" ? "outline" : "destructive"}
+                            className={`text-[10px] ${
+                              inv.status === "PAID"
+                                ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
+                                : ""
+                            }`}
+                          >
+                            {inv.status}
+                          </Badge>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      ) : (
+        /* Teacher / Admin Read-Only Two-Card Showcase */
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left: Read-Only Institutional Credentials */}
+          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+            <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-primary/[0.06] to-transparent">
+              <CardTitle className="text-sm font-bold flex items-center gap-2">
+                <span className="h-7 w-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+                  <Briefcase className="h-4 w-4" />
+                </span>
+                Institutional Assignment
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Managed by Super Admin (Read-Only)
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-4 space-y-3 text-xs">
+              <div className="flex justify-between py-1.5 border-b border-border/50">
+                <span className="text-muted-foreground">Account Role</span>
+                <Badge
+                  variant="outline"
+                  className="font-mono text-[10px] bg-primary/10 text-primary border-primary/25"
+                >
+                  {profile?.role || activeRole}
+                </Badge>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-border/50">
+                <span className="text-muted-foreground">Email Address</span>
+                <span className="font-medium text-foreground truncate max-w-[180px]">
+                  {displayEmail}
                 </span>
               </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Right: Editable Personal Profile Form */}
-        <Card className="lg:col-span-2 rounded-xl border border-border bg-card shadow-xs">
-          <CardHeader className="pb-3 border-b border-border">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-primary" />
-              Update Personal Profile Details
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Changes save directly to PostgreSQL and sync across your portal session.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-5">
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              {feedback && (
-                <div
-                  className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
-                    !isError
-                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                      : "bg-destructive/10 text-destructive border border-destructive/20"
-                  }`}
-                >
-                  {!isError ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  ) : (
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                  )}
-                  <span>{feedback}</span>
-                </div>
+              {staffProfile && (
+                <>
+                  <div className="flex justify-between py-1.5 border-b border-border/50">
+                    <span className="text-muted-foreground">Employee ID</span>
+                    <span className="font-mono font-bold text-primary">
+                      {staffProfile.employeeId}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1.5 border-b border-border/50">
+                    <span className="text-muted-foreground">Designation</span>
+                    <span className="font-medium text-foreground">{staffProfile.designation}</span>
+                  </div>
+                  <div className="flex justify-between py-1.5 border-b border-border/50">
+                    <span className="text-muted-foreground">Base Salary</span>
+                    <span className="font-mono font-semibold text-foreground">
+                      ৳ {Number(staffProfile.baseSalary || 0).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1.5">
+                    <span className="text-muted-foreground flex items-center gap-1">
+                      <Calendar className="h-3.5 w-3.5 text-chart-3" /> Joining Date
+                    </span>
+                    <span className="font-mono text-foreground">
+                      {staffProfile.joiningDate
+                        ? new Date(staffProfile.joiningDate).toLocaleDateString()
+                        : "N/A"}
+                    </span>
+                  </div>
+                </>
               )}
+            </CardContent>
+          </Card>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Right: Personal & Contact Overview Card (Opens Edit Modal on Click) */}
+          <Card className="lg:col-span-2 rounded-2xl border border-primary/25 bg-card shadow-xs overflow-hidden">
+            <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-chart-5/[0.08] via-card to-chart-2/[0.06]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <CardTitle className="text-sm font-bold flex items-center gap-2">
+                    <span className="h-7 w-7 rounded-lg bg-chart-5/15 text-chart-5 flex items-center justify-center">
+                      <ShieldCheck className="h-4 w-4" />
+                    </span>
+                    Personal &amp; Contact Information
+                  </CardTitle>
+                  <CardDescription className="text-xs mt-0.5">
+                    Click Edit to update your name, phone, qualification, blood group, or password.
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleOpenEditModal}
+                  className="h-8 px-3 text-xs font-semibold gap-1.5 border-primary/25 text-primary bg-primary/5 hover:bg-primary/15 cursor-pointer self-start sm:self-center"
+                >
+                  <WithiconsEditDuo className="h-3.5 w-3.5" />
+                  Edit Personal Info
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                <div className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Full Name
+                  </span>
+                  <p className="text-sm font-semibold text-foreground">{displayName}</p>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Primary Phone Number
+                  </span>
+                  <p className="text-sm font-mono font-semibold text-foreground">{displayPhone}</p>
+                </div>
+
+                {staffProfile && (
+                  <>
+                    <div className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Academic Qualification
+                      </span>
+                      <p className="text-sm font-semibold text-foreground">
+                        {staffProfile.qualification || "Not Specified"}
+                      </p>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Blood Group
+                      </span>
+                      <div>
+                        <Badge
+                          variant="outline"
+                          className="text-xs font-mono bg-destructive/10 text-destructive border-destructive/25"
+                        >
+                          {displayBlood}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Emergency Contact
+                      </span>
+                      <p className="text-sm font-mono font-semibold text-foreground">
+                        {cleanStaffEmergency || "Not Provided"}
+                      </p>
+                    </div>
+                  </>
+                )}
+
+                <div className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                    <KeyRound className="h-3 w-3 text-primary" /> Account Security
+                  </span>
+                  <p className="text-xs text-muted-foreground">
+                    Password protected &bull; Use Edit to set a new password
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Edit Personal Info Modal (Opens on Edit button click) */}
+      <FormDialog
+        open={showEditModal}
+        onOpenChange={(open) => {
+          setShowEditModal(open);
+          if (!open) {
+            setEditError("");
+            setNewPassword("");
+            syncFormFromProfile(profile);
+          }
+        }}
+        title="Edit Personal Information"
+        description={
+          isStudent
+            ? "Update your personal contact details, blood group, address, or password. Academic records remain read-only."
+            : "Update your personal profile details and account password."
+        }
+        icon={WithiconsEditDuo}
+        badgeText="Personal Info Only"
+        maxWidth="lg"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowEditModal(false)}
+              className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="edit-profile-form"
+              size="sm"
+              disabled={isSaving}
+              className="h-9 rounded-lg px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              {isSaving ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
+        }
+      >
+        <form id="edit-profile-form" onSubmit={handleSaveProfile} className="space-y-4">
+          {editError && (
+            <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{editError}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">
+                Full Name *
+              </Label>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your full name"
+                className="h-9 text-xs bg-card border-border/80"
+                required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">
+                Phone Number
+              </Label>
+              <Input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+8801700000000"
+                className="h-9 text-xs bg-card border-border/80 font-mono"
+              />
+            </div>
+          </div>
+
+          {isStudent ? (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
-                  <Label>Full Name *</Label>
-                  <Input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Your full name"
-                    required
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Blood Group
+                  </Label>
+                  <ShadcnSelect
+                    value={bloodGroup}
+                    onValueChange={setBloodGroup}
+                    className="bg-card border-border/80"
+                    options={BLOOD_GROUP_OPTIONS}
                   />
                 </div>
+
                 <div className="space-y-1.5">
-                  <Label>Primary Phone Number</Label>
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Religion
+                  </Label>
                   <Input
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+8801700000000"
+                    value={religion}
+                    onChange={(e) => setReligion(e.target.value)}
+                    placeholder="Optional"
+                    className="h-9 text-xs bg-card border-border/80"
                   />
                 </div>
               </div>
 
-              {staffProfile && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85">
+                  Residential Address
+                </Label>
+                <Input
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Your residential address"
+                  className="h-9 text-xs bg-card border-border/80"
+                />
+              </div>
+            </>
+          ) : (
+            staffProfile && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div className="space-y-1.5">
-                    <Label>Academic Qualification</Label>
+                    <Label className="text-[11px] font-semibold text-foreground/85">
+                      Academic Qualification
+                    </Label>
                     <Input
                       value={qualification}
                       onChange={(e) => setQualification(e.target.value)}
                       placeholder="e.g. M.Sc in Mathematics, B.Ed"
+                      className="h-9 text-xs bg-card border-border/80"
                     />
                   </div>
+
                   <div className="space-y-1.5">
-                    <Label>Blood Group</Label>
+                    <Label className="text-[11px] font-semibold text-foreground/85">
+                      Blood Group
+                    </Label>
                     <ShadcnSelect
                       value={bloodGroup}
                       onValueChange={setBloodGroup}
+                      className="bg-card border-border/80"
                       options={BLOOD_GROUP_OPTIONS}
                     />
                   </div>
                 </div>
-              )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {staffProfile && (
-                  <div className="space-y-1.5">
-                    <Label>Emergency Contact Number</Label>
-                    <Input
-                      value={emergencyContact}
-                      onChange={(e) => setEmergencyContact(e.target.value)}
-                      placeholder="Family / emergency phone"
-                    />
-                  </div>
-                )}
                 <div className="space-y-1.5">
-                  <Label>New Account Password (Optional)</Label>
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Emergency Contact Number
+                  </Label>
                   <Input
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Leave blank to keep current password"
-                    minLength={6}
+                    value={emergencyContact}
+                    onChange={(e) => setEmergencyContact(e.target.value)}
+                    placeholder="Family / emergency phone"
+                    className="h-9 text-xs bg-card border-border/80 font-mono"
                   />
                 </div>
-              </div>
+              </>
+            )
+          )}
 
-              <div className="flex items-center justify-end pt-3 border-t border-border">
-                <Button
-                  type="submit"
-                  disabled={isSaving}
-                  className="h-9 px-5 rounded-lg text-xs font-semibold gap-2 cursor-pointer"
-                >
-                  <Save className="h-3.5 w-3.5" />
-                  {isSaving ? "Saving Profile..." : "Update My Profile"}
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
+          <div className="space-y-1.5">
+            <Label className="text-[11px] font-semibold text-foreground/85">
+              New Password (Optional)
+            </Label>
+            <Input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Min 6 chars (leave blank to keep current password)"
+              minLength={6}
+              className="h-9 text-xs bg-card border-border/80"
+            />
+          </div>
+        </form>
+      </FormDialog>
     </div>
   );
 }

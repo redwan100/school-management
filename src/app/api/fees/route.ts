@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
+import { isClassFeePaid } from "@/lib/fee-matching";
 
 export const dynamic = "force-dynamic";
 
@@ -44,12 +45,16 @@ export async function GET(request: Request) {
     const tenantId = await resolveTenantId(tenantParam);
     const where: any = { tenantId };
     let studentMeta: any = null;
+    let studentIdsForPaidCheck: string[] = [];
 
     if (role === "STUDENT" || role === "PARENT") {
       if (!userId && !email) {
         return NextResponse.json({
           success: true,
           data: [],
+          paidFees: [],
+          totalClassFeesCount: 0,
+          allFeesPaid: false,
           studentMeta: null,
         });
       }
@@ -80,7 +85,9 @@ export async function GET(request: Request) {
 
       if (role === "STUDENT" && user?.studentProfile) {
         where.gradeLevelId = user.studentProfile.gradeLevelId;
+        studentIdsForPaidCheck = [user.studentProfile.id];
         studentMeta = {
+          studentId: user.studentProfile.id,
           studentName: user.name,
           className: user.studentProfile.gradeLevel?.name || "Enrolled Class",
           gradeLevelId: user.studentProfile.gradeLevelId,
@@ -97,8 +104,10 @@ export async function GET(request: Request) {
           new Set(user.parentProfile.children.map((c) => c.gradeLevelId))
         );
         where.gradeLevelId = { in: gradeIds };
+        studentIdsForPaidCheck = user.parentProfile.children.map((c) => c.id);
         const firstChild = user.parentProfile.children[0];
         studentMeta = {
+          studentId: firstChild.id,
           studentName: user.name,
           className: firstChild.gradeLevel?.name || "Ward Class",
           gradeLevelId: firstChild.gradeLevelId,
@@ -110,6 +119,9 @@ export async function GET(request: Request) {
         return NextResponse.json({
           success: true,
           data: [],
+          paidFees: [],
+          totalClassFeesCount: 0,
+          allFeesPaid: false,
           studentMeta: null,
         });
       }
@@ -134,9 +146,37 @@ export async function GET(request: Request) {
       orderBy: [{ createdAt: "desc" }],
     });
 
+    if (role === "STUDENT" || role === "PARENT") {
+      const paidInvoices = studentIdsForPaidCheck.length
+        ? await prisma.studentInvoice.findMany({
+            where: {
+              tenantId,
+              studentId: { in: studentIdsForPaidCheck },
+              status: "PAID",
+            },
+            include: { items: true },
+          })
+        : [];
+
+      const unpaidFees = fees.filter((fee) => !isClassFeePaid(fee, paidInvoices));
+      const paidFees = fees.filter((fee) => isClassFeePaid(fee, paidInvoices));
+
+      return NextResponse.json({
+        success: true,
+        data: unpaidFees,
+        paidFees,
+        totalClassFeesCount: fees.length,
+        allFeesPaid: fees.length > 0 && unpaidFees.length === 0,
+        studentMeta,
+      });
+    }
+
     return NextResponse.json({
       success: true,
       data: fees,
+      paidFees: [],
+      totalClassFeesCount: fees.length,
+      allFeesPaid: false,
       studentMeta,
     });
   } catch (error) {

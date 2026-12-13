@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, sanitizeUser } from "@/lib/auth";
+import { isClassFeePaid } from "@/lib/fee-matching";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ export async function GET(request: Request) {
               orderBy: { createdAt: "desc" },
               take: 15,
             },
-            invoices: { orderBy: { dueDate: "desc" }, take: 10 },
+            invoices: { include: { items: true }, orderBy: { createdAt: "desc" } },
             bookIssues: {
               include: { book: true },
               orderBy: { issueDate: "desc" },
@@ -62,7 +63,74 @@ export async function GET(request: Request) {
 
     const { passwordHash, ...safeUser } = user;
 
-    return NextResponse.json({ success: true, data: safeUser });
+    let feeStatusSummary: any = null;
+    if (user.studentProfile) {
+      const classFees = await prisma.classFee.findMany({
+        where: {
+          tenantId: user.studentProfile.tenantId,
+          gradeLevelId: user.studentProfile.gradeLevelId,
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      const studentInvoices = user.studentProfile.invoices || [];
+      const paidInvoices = studentInvoices.filter((inv) => inv.status === "PAID");
+
+      const paidClassFees = classFees.filter((fee) =>
+        isClassFeePaid(fee, paidInvoices)
+      );
+      const unpaidClassFees = classFees.filter(
+        (fee) => !isClassFeePaid(fee, paidInvoices)
+      );
+
+      const totalBilled = studentInvoices.reduce(
+        (acc, inv) => acc + Number(inv.totalAmount || 0),
+        0
+      );
+      const totalPaid = studentInvoices.reduce(
+        (acc, inv) => acc + Number(inv.paidAmount || 0),
+        0
+      );
+      const totalDue = Math.max(0, totalBilled - totalPaid);
+      const allActiveFeesPaid =
+        classFees.length > 0 && unpaidClassFees.length === 0;
+
+      let feeAccountStatus: "PAID" | "PARTIAL" | "DUE" | "CLEARED" = "CLEARED";
+      if (allActiveFeesPaid && totalDue === 0) {
+        feeAccountStatus = "PAID";
+      } else if (totalPaid > 0 && (totalDue > 0 || unpaidClassFees.length > 0)) {
+        feeAccountStatus = "PARTIAL";
+      } else if (totalDue > 0 || unpaidClassFees.length > 0) {
+        feeAccountStatus = "DUE";
+      } else if (totalPaid > 0 && totalDue === 0) {
+        feeAccountStatus = "PAID";
+      }
+
+      feeStatusSummary = {
+        feeAccountStatus,
+        allActiveFeesPaid,
+        totalClassFeesCount: classFees.length,
+        paidClassFeesCount: paidClassFees.length,
+        unpaidClassFeesCount: unpaidClassFees.length,
+        totalBilled,
+        totalPaid,
+        totalDue,
+        paidClassFees: paidClassFees.map((f) => ({
+          id: f.id,
+          title: f.title,
+          amount: Number(f.amount || 0),
+          frequency: f.frequency,
+        })),
+      };
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        ...safeUser,
+        feeStatusSummary,
+      },
+    });
   } catch (error) {
     return NextResponse.json(
       { success: false, message: "Failed to fetch profile", error: String(error) },
