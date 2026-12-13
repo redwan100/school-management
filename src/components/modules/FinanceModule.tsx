@@ -49,31 +49,40 @@ import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 
 export default function FinanceModule() {
-  const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
+  const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector((state) => state.auth);
+  const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
+  const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN" || activeRole === "ACCOUNTANT";
+
   const [activeTab, setActiveTab] = useState<"invoices" | "expenses">("invoices");
   const [statusFilter, setStatusFilter] = useState("");
 
   const { data: invoicesResponse, refetch: refetchInvoices } = useGetInvoicesQuery({
     tenantId: activeTenantId,
     status: statusFilter || undefined,
-  });
-
-  const { data: studentsResponse } = useGetStudentsQuery({
-    tenantId: activeTenantId,
-  });
-
-  const { data: classesResponse } = useGetClassesQuery({
-    tenantId: activeTenantId,
-  });
-
-  const { data: classFeesResponse } = useGetClassFeesQuery({
-    tenantId: activeTenantId,
+    userId: user?.id,
+    email: user?.email,
     role: activeRole,
   });
 
-  const { data: expensesResponse, refetch: refetchExpenses } = useGetExpensesQuery({
-    tenantId: activeTenantId,
-  });
+  const { data: studentsResponse } = useGetStudentsQuery(
+    { tenantId: activeTenantId },
+    { skip: isStudentOrParent }
+  );
+
+  const { data: classesResponse } = useGetClassesQuery(
+    { tenantId: activeTenantId },
+    { skip: isStudentOrParent }
+  );
+
+  const { data: classFeesResponse } = useGetClassFeesQuery(
+    { tenantId: activeTenantId, role: activeRole },
+    { skip: isStudentOrParent }
+  );
+
+  const { data: expensesResponse, refetch: refetchExpenses } = useGetExpensesQuery(
+    { tenantId: activeTenantId },
+    { skip: isStudentOrParent }
+  );
 
   const [payInvoice, { isLoading: isPaying }] = usePayInvoiceMutation();
   const [createInvoice, { isLoading: isCreatingInv }] = useCreateInvoiceMutation();
@@ -368,15 +377,17 @@ export default function FinanceModule() {
     }
   };
 
-  const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN" || activeRole === "ACCOUNTANT";
-
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
       <DashboardBanner
-        badgeText="Accounts & Treasury"
+        badgeText={isStudentOrParent ? "Personal Fee Ledger" : "Accounts & Treasury"}
         badgeSubtext={activeTenantName}
-        title="Finance, Fees & Outflow Management"
-        description="Student fee invoicing, payment gateway reconciliation (bKash/Nagad/Cards), and institutional expense auditing."
+        title={isStudentOrParent ? "My Fee Statements & Payment History" : "Finance, Fees & Outflow Management"}
+        description={
+          isStudentOrParent
+            ? "View your personal tuition invoices, cleared payments, and remaining dues (Read-Only)."
+            : "Student fee invoicing, payment gateway reconciliation (bKash/Nagad/Cards), and institutional expense auditing."
+        }
         buttonText={canModify ? (activeTab === "invoices" ? "Generate Student Invoice" : "Record Campus Expense") : undefined}
         onButtonClick={
           canModify
@@ -391,52 +402,67 @@ export default function FinanceModule() {
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
-          title="Total Billed"
+          title={isStudentOrParent ? "My Total Billed" : "Total Billed"}
           value={`৳${totalBilled.toLocaleString()}`}
-          description="Gross student receivables"
+          description={isStudentOrParent ? "Total invoiced to your account" : "Gross student receivables"}
           icon={Receipt}
         />
         <MetricCard
-          title="Collected Revenue"
+          title={isStudentOrParent ? "Total Paid" : "Collected Revenue"}
           value={`৳${totalPaid.toLocaleString()}`}
-          description="Reconciled collections"
+          description={isStudentOrParent ? "Verified cleared payments" : "Reconciled collections"}
           icon={CheckCircle2}
         />
         <MetricCard
-          title="Outstanding Dues"
+          title={isStudentOrParent ? "Pending Balance" : "Outstanding Dues"}
           value={`৳${totalDue.toLocaleString()}`}
-          description="Pending tuition fee"
+          description={isStudentOrParent ? "Remaining payable dues" : "Pending tuition fee"}
           icon={Clock}
         />
-        <MetricCard
-          title="Institutional Outflow"
-          value={`৳${Number(totalExpenses).toLocaleString()}`}
-          description="Operational campus expenses"
-          icon={TrendingDown}
-        />
+        {isStudentOrParent ? (
+          <MetricCard
+            title="Clearance Status"
+            value={
+              totalDue === 0 && invoices.length > 0
+                ? "All Paid"
+                : `${invoices.filter((i: any) => i.status !== "PAID").length} Pending`
+            }
+            description={`${invoices.length} personal statement(s)`}
+            icon={Wallet}
+          />
+        ) : (
+          <MetricCard
+            title="Institutional Outflow"
+            value={`৳${Number(totalExpenses).toLocaleString()}`}
+            description="Operational campus expenses"
+            icon={TrendingDown}
+          />
+        )}
       </div>
 
       {/* Tabs Switcher */}
-      <div className="flex items-center gap-2 border-b border-border pb-3">
-        <Button
-          variant={activeTab === "invoices" ? "default" : "ghost"}
-          size="sm"
-          onClick={() => setActiveTab("invoices")}
-          className="h-9 px-4 rounded-lg text-xs font-semibold flex items-center gap-2"
-        >
-          <Receipt className="h-4 w-4" />
-          Student Fee Invoices ({invoices.length})
-        </Button>
-        <Button
-          variant={activeTab === "expenses" ? "default" : "ghost"}
-          size="sm"
-          onClick={() => setActiveTab("expenses")}
-          className="h-9 px-4 rounded-lg text-xs font-semibold flex items-center gap-2"
-        >
-          <TrendingDown className="h-4 w-4" />
-          Campus Expenses & Outflows ({expenses.length})
-        </Button>
-      </div>
+      {!isStudentOrParent && (
+        <div className="flex items-center gap-2 border-b border-border pb-3">
+          <Button
+            variant={activeTab === "invoices" ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setActiveTab("invoices")}
+            className="h-9 px-4 rounded-lg text-xs font-semibold flex items-center gap-2"
+          >
+            <Receipt className="h-4 w-4" />
+            Student Fee Invoices ({invoices.length})
+          </Button>
+          <Button
+            variant={activeTab === "expenses" ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setActiveTab("expenses")}
+            className="h-9 px-4 rounded-lg text-xs font-semibold flex items-center gap-2"
+          >
+            <TrendingDown className="h-4 w-4" />
+            Campus Expenses & Outflows ({expenses.length})
+          </Button>
+        </div>
+      )}
 
       {feedback && (
         <div className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
@@ -450,13 +476,17 @@ export default function FinanceModule() {
       )}
 
       {/* Content based on Tab */}
-      {activeTab === "invoices" ? (
+      {isStudentOrParent || activeTab === "invoices" ? (
         <Card className="rounded-xl border border-border bg-card shadow-xs">
           <CardHeader className="p-5 pb-3 border-b border-border flex flex-row items-center justify-between">
             <div>
-              <CardTitle className="text-base font-semibold">Student Invoices</CardTitle>
+              <CardTitle className="text-base font-semibold">
+                {isStudentOrParent ? "My Fee Statements" : "Student Invoices"}
+              </CardTitle>
               <CardDescription className="text-xs">
-                Real-time fee billing records and payment gateway transaction statuses
+                {isStudentOrParent
+                  ? "Your personal fee invoices and verified payment statuses"
+                  : "Real-time fee billing records and payment gateway transaction statuses"}
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
@@ -473,14 +503,16 @@ export default function FinanceModule() {
                   ]}
                 />
               </div>
-              <Button
-                size="sm"
-                onClick={handleOpenCreateInvoiceModal}
-                className="h-8 rounded-lg px-2.5 text-xs font-medium cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5 mr-1" />
-                New Invoice
-              </Button>
+              {canModify && (
+                <Button
+                  size="sm"
+                  onClick={handleOpenCreateInvoiceModal}
+                  className="h-8 rounded-lg px-2.5 text-xs font-medium cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5 mr-1" />
+                  New Invoice
+                </Button>
+              )}
             </div>
           </CardHeader>
           <CardContent className="p-0">
@@ -547,18 +579,24 @@ export default function FinanceModule() {
                         </TableCell>
                         <TableCell className="text-right">
                           {inv.status !== "PAID" ? (
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                setSelectedInvoice(inv);
-                                setShowPayModal(true);
-                              }}
-                              className="h-7 px-2.5 text-[11px] rounded-md font-medium cursor-pointer bg-emerald-600 text-white hover:bg-emerald-700"
-                            >
-                              Collect Fee
-                            </Button>
+                            canModify ? (
+                              <Button
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedInvoice(inv);
+                                  setShowPayModal(true);
+                                }}
+                                className="h-7 px-2.5 text-[11px] rounded-md font-medium cursor-pointer bg-emerald-600 text-white hover:bg-emerald-700"
+                              >
+                                Collect Fee
+                              </Button>
+                            ) : (
+                              <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                                Pay at Accounts Office
+                              </span>
+                            )
                           ) : (
-                            <span className="text-[11px] text-muted-foreground font-mono">
+                            <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono font-semibold">
                               Paid in Full
                             </span>
                           )}

@@ -4,6 +4,28 @@ import { resolveTenantId } from "@/lib/tenantHelper";
 
 export const dynamic = "force-dynamic";
 
+function isFinanceAdmin(role: string): boolean {
+  return (
+    role === "SUPER_ADMIN" ||
+    role === "SCHOOL_ADMIN" ||
+    role === "ACCOUNTANT"
+  );
+}
+
+function getCallerContext(
+  request: Request,
+  fallback?: { role?: string | null; userId?: string | null; email?: string | null }
+) {
+  const role = String(request.headers.get("x-user-role") || fallback?.role || "")
+    .trim()
+    .toUpperCase();
+  const userId = String(request.headers.get("x-user-id") || fallback?.userId || "").trim();
+  const email = String(request.headers.get("x-user-email") || fallback?.email || "")
+    .trim()
+    .toLowerCase();
+  return { role, userId, email };
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -11,12 +33,51 @@ export async function GET(request: Request) {
     const studentId = searchParams.get("studentId");
     const status = searchParams.get("status");
 
+    const { role, userId, email } = getCallerContext(request, {
+      role: searchParams.get("role"),
+      userId: searchParams.get("userId"),
+      email: searchParams.get("email"),
+    });
+
     const tenantId = await resolveTenantId(tenantParam);
 
     const where: any = {};
     if (tenantId) where.tenantId = tenantId;
-    if (studentId) where.studentId = studentId;
     if (status) where.status = status;
+
+    if (role === "STUDENT" || role === "PARENT") {
+      if (!userId && !email) {
+        return NextResponse.json({ success: true, data: [] });
+      }
+
+      const user = await prisma.user.findFirst({
+        where: userId ? { id: userId, tenantId } : { email, tenantId },
+        include: {
+          studentProfile: { select: { id: true } },
+          parentProfile: {
+            include: {
+              children: { select: { id: true } },
+            },
+          },
+        },
+      });
+
+      if (role === "STUDENT" && user?.studentProfile) {
+        where.studentId = user.studentProfile.id;
+      } else if (
+        role === "PARENT" &&
+        user?.parentProfile?.children &&
+        user.parentProfile.children.length > 0
+      ) {
+        where.studentId = {
+          in: user.parentProfile.children.map((c) => c.id),
+        };
+      } else {
+        return NextResponse.json({ success: true, data: [] });
+      }
+    } else if (studentId) {
+      where.studentId = studentId;
+    }
 
     const invoices = await prisma.studentInvoice.findMany({
       where,
@@ -58,8 +119,17 @@ export async function POST(request: Request) {
       description,
       classFeeId,
       dueDate,
+      role: bodyRole,
       tenantId: rawTenantId,
     } = body;
+
+    const { role } = getCallerContext(request, { role: bodyRole });
+    if (role && !isFinanceAdmin(role)) {
+      return NextResponse.json(
+        { success: false, message: "Only Admin / Accountant can create invoices or collect fees." },
+        { status: 403 }
+      );
+    }
 
     const tenantId = await resolveTenantId(rawTenantId);
 

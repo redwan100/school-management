@@ -345,12 +345,25 @@ export const baseApi = createApi({
     }),
 
     // Finance & Invoices
-    getInvoices: builder.query<any, { tenantId?: string | null; studentId?: string; status?: string }>({
-      query: ({ tenantId, studentId, status }) => {
+    getInvoices: builder.query<
+      any,
+      {
+        tenantId?: string | null;
+        studentId?: string;
+        status?: string;
+        userId?: string;
+        email?: string;
+        role?: string;
+      }
+    >({
+      query: ({ tenantId, studentId, status, userId, email, role }) => {
         const params = new URLSearchParams();
         if (tenantId) params.append("tenantId", tenantId);
         if (studentId) params.append("studentId", studentId);
         if (status) params.append("status", status);
+        if (userId) params.append("userId", userId);
+        if (email) params.append("email", email);
+        if (role) params.append("role", role);
         return `/finance/invoices?${params.toString()}`;
       },
       providesTags: ["Finance"],
