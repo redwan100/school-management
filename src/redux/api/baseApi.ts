@@ -5,9 +5,18 @@ export const baseApi = createApi({
   baseQuery: fetchBaseQuery({
     baseUrl: "/api",
     prepareHeaders: (headers, { getState }: any) => {
-      const activeTenantId = getState()?.auth?.activeTenantId;
-      if (activeTenantId) {
-        headers.set("x-tenant-id", activeTenantId);
+      const authState = getState()?.auth;
+      if (authState?.activeTenantId) {
+        headers.set("x-tenant-id", authState.activeTenantId);
+      }
+      if (authState?.activeRole) {
+        headers.set("x-user-role", authState.activeRole);
+      }
+      if (authState?.user?.id) {
+        headers.set("x-user-id", authState.user.id);
+      }
+      if (authState?.user?.email) {
+        headers.set("x-user-email", authState.user.email);
       }
       return headers;
     },
@@ -20,6 +29,7 @@ export const baseApi = createApi({
     "Routine",
     "Exam",
     "Result",
+    "Fee",
     "Finance",
     "Attendance",
     "Homework",
@@ -288,6 +298,52 @@ export const baseApi = createApi({
       invalidatesTags: ["Result", "Exam", "Stats"],
     }),
 
+    // Class Fees (Class-targeted Fee Schedules with Description & Optional Image)
+    getClassFees: builder.query<
+      any,
+      {
+        tenantId?: string | null;
+        gradeLevelId?: string;
+        userId?: string;
+        email?: string;
+        role?: string;
+      }
+    >({
+      query: ({ tenantId, gradeLevelId, userId, email, role }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (gradeLevelId) params.append("gradeLevelId", gradeLevelId);
+        if (userId) params.append("userId", userId);
+        if (email) params.append("email", email);
+        if (role) params.append("role", role);
+        return `/fees?${params.toString()}`;
+      },
+      providesTags: ["Fee"],
+    }),
+    createClassFee: builder.mutation<any, any>({
+      query: (feeData) => ({
+        url: "/fees",
+        method: "POST",
+        body: feeData,
+      }),
+      invalidatesTags: ["Fee", "Stats"],
+    }),
+    updateClassFee: builder.mutation<any, any>({
+      query: (feeData) => ({
+        url: "/fees",
+        method: "PUT",
+        body: feeData,
+      }),
+      invalidatesTags: ["Fee", "Stats"],
+    }),
+    deleteClassFee: builder.mutation<any, { id: string }>({
+      query: ({ id }) => ({
+        url: `/fees?id=${encodeURIComponent(id)}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Fee", "Stats"],
+    }),
+
     // Finance & Invoices
     getInvoices: builder.query<any, { tenantId?: string | null; studentId?: string; status?: string }>({
       query: ({ tenantId, studentId, status }) => {
@@ -381,12 +437,25 @@ export const baseApi = createApi({
     }),
 
     // Leave Management
-    getLeaves: builder.query<any, { tenantId?: string | null; staffId?: string; status?: string }>({
-      query: ({ tenantId, staffId, status }) => {
+    getLeaves: builder.query<
+      any,
+      {
+        tenantId?: string | null;
+        staffId?: string;
+        status?: string;
+        userId?: string;
+        email?: string;
+        role?: string;
+      }
+    >({
+      query: ({ tenantId, staffId, status, userId, email, role }) => {
         const params = new URLSearchParams();
         if (tenantId) params.append("tenantId", tenantId);
         if (staffId) params.append("staffId", staffId);
         if (status) params.append("status", status);
+        if (userId) params.append("userId", userId);
+        if (email) params.append("email", email);
+        if (role) params.append("role", role);
         return `/leaves?${params.toString()}`;
       },
       providesTags: ["Leave"],
@@ -406,6 +475,31 @@ export const baseApi = createApi({
         body: { type: "REVIEW", ...reviewData },
       }),
       invalidatesTags: ["Leave"],
+    }),
+    updateLeave: builder.mutation<
+      any,
+      {
+        leaveId: string;
+        startDate?: string;
+        endDate?: string;
+        reason?: string;
+        status?: "PENDING" | "APPROVED" | "REJECTED";
+        reviewNotes?: string;
+      }
+    >({
+      query: (body) => ({
+        url: "/leaves",
+        method: "PUT",
+        body,
+      }),
+      invalidatesTags: ["Leave", "Stats"],
+    }),
+    deleteLeave: builder.mutation<any, { id: string }>({
+      query: ({ id }) => ({
+        url: `/leaves?id=${encodeURIComponent(id)}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Leave", "Stats"],
     }),
 
     // Attendance
@@ -623,6 +717,10 @@ export const {
   useCreateResultSheetMutation,
   useUpdateResultSheetMutation,
   useDeleteResultSheetMutation,
+  useGetClassFeesQuery,
+  useCreateClassFeeMutation,
+  useUpdateClassFeeMutation,
+  useDeleteClassFeeMutation,
   useGetInvoicesQuery,
   usePayInvoiceMutation,
   useCreateInvoiceMutation,
@@ -635,6 +733,8 @@ export const {
   useGetLeavesQuery,
   useApplyLeaveMutation,
   useReviewLeaveMutation,
+  useUpdateLeaveMutation,
+  useDeleteLeaveMutation,
   useGetAttendanceQuery,
   useSubmitAttendanceMutation,
   useUpdateAttendanceMutation,

@@ -195,6 +195,9 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
 
     try {
       const res = await applyLeave({
+        staffId: teacherProfile?.id,
+        userId: user?.id,
+        email: user?.email,
         startDate: leaveStart,
         endDate: leaveEnd,
         reason: leaveReason,

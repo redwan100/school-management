@@ -2,6 +2,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import authReducer from "./features/authSlice";
 import schoolReducer from "./features/schoolSlice";
 import { baseApi } from "./api/baseApi";
+import { rtkQueryToastMiddleware } from "./toastMiddleware";
 
 export const makeStore = () => {
   return configureStore({
@@ -11,7 +12,7 @@ export const makeStore = () => {
       [baseApi.reducerPath]: baseApi.reducer,
     },
     middleware: (getDefaultMiddleware) =>
-      getDefaultMiddleware().concat(baseApi.middleware),
+      getDefaultMiddleware().concat(baseApi.middleware, rtkQueryToastMiddleware),
   });
 };
 

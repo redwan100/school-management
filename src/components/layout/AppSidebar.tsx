@@ -22,6 +22,7 @@ import {
   Plus,
   FileSpreadsheet,
   Layers,
+  Wallet,
 } from "lucide-react";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,7 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
         { id: "lessons", label: "Lesson Planning", icon: BookOpen },
         { id: "exams", label: "Exams & Marksheet", icon: Award },
         { id: "results", label: "Result Sheets", icon: FileSpreadsheet },
+        { id: "fees", label: "Class Fees", icon: Wallet },
         { id: "finance", label: "Fees & Invoices", icon: Receipt },
         { id: "library", label: "Library & Transport", icon: Library },
         { id: "notices", label: "Notice Board", icon: Bell },
@@ -91,6 +93,7 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
         { id: "homework", label: "Homework", icon: GraduationCap },
         { id: "exams", label: "Exam Marksheet", icon: Award },
         { id: "results", label: "My Result Sheets", icon: FileSpreadsheet },
+        { id: "fees", label: "My Class Fees", icon: Wallet },
         { id: "finance", label: "Fee Statements", icon: Receipt },
         { id: "messages", label: "Teacher Chat", icon: MessageSquare },
         { id: "notices", label: "Notice Board", icon: Bell },
@@ -101,6 +104,7 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
     return [
       ...common,
       { id: "profile", label: "My Profile", icon: UserCircle },
+      { id: "fees", label: "Class Fees", icon: Wallet },
       { id: "finance", label: "Accounts & Fees", icon: Receipt },
       { id: "payroll", label: "Staff Payroll", icon: Coins },
       { id: "library", label: "Library & Transport", icon: Library },

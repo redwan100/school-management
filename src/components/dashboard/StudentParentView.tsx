@@ -9,6 +9,7 @@ import {
   useSubmitHomeworkMutation,
   useGetExamsQuery,
   useGetAttendanceQuery,
+  useGetClassFeesQuery,
 } from "@/redux/api/baseApi";
 import {
   Calendar,
@@ -18,13 +19,16 @@ import {
   FileText,
   CreditCard,
   Sparkles,
-  Download,
   Send,
   CheckCircle2,
   AlertCircle,
   Building2,
   Phone,
+  Wallet,
+  Eye,
+  Image as ImageIcon,
 } from "lucide-react";
+import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -59,10 +63,22 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
     tenantId: activeTenantId,
   });
 
+  const { data: classFeesResponse } = useGetClassFeesQuery({
+    tenantId: activeTenantId,
+    userId: user?.id,
+    email: user?.email,
+    role: activeRole,
+  });
+
   const [payInvoice, { isLoading: isPaying }] = usePayInvoiceMutation();
   const [submitHomework, { isLoading: isSubmittingHw }] = useSubmitHomeworkMutation();
 
   // Modals & States
+  const [previewFeeImage, setPreviewFeeImage] = useState<{
+    url: string;
+    title: string;
+    className?: string;
+  } | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [selectedMethod, setSelectedMethod] = useState<"BKASH" | "NAGAD" | "CREDIT_CARD">("BKASH");
@@ -78,6 +94,8 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
   const homeworkList = homeworkResponse?.data || [];
   const exams = examsResponse?.data || [];
   const attendanceLogs = attendanceResponse?.data || [];
+  const classFees: any[] = classFeesResponse?.data || [];
+  const studentMeta = classFeesResponse?.studentMeta || null;
 
   const presentDays = attendanceLogs.filter((a: any) => a.status === "PRESENT").length || 24;
   const absentDays = attendanceLogs.filter((a: any) => a.status === "ABSENT").length || 1;
@@ -145,8 +163,12 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
       <DashboardBanner
         badgeText={activeRole === "PARENT" ? "Parental Progress Portal" : "Student Learning Portal"}
         badgeSubtext={activeTenantName}
-        title={activeRole === "PARENT" ? "Ward: Arif Hossain (Roll 01)" : `Hello, ${user?.name || "Arif Hossain"}`}
-        description="Class 10 • Section A • Admission ID: ADM-2026-1001. View all your academic records, class routine, attendance standing, exam marksheets, and fee statements."
+        title={
+          activeRole === "PARENT"
+            ? `Ward: ${studentMeta?.studentName || user?.name || "Student"}${studentMeta?.rollNumber ? ` (Roll ${studentMeta.rollNumber})` : ""}`
+            : `Hello, ${user?.name || "Student"}`
+        }
+        description={`${studentMeta?.className || "Enrolled Class"}${studentMeta?.sectionName ? ` • ${studentMeta.sectionName}` : ""}${studentMeta?.admissionNumber ? ` • Admission ID: ${studentMeta.admissionNumber}` : ""}. View all your academic records, class fees, routine, attendance standing, and exam marksheets.`}
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -281,9 +303,9 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
                 variant="ghost"
                 size="sm"
                 onClick={() => window.print()}
-                className="h-8 gap-1 text-xs cursor-pointer"
+                className="h-8 gap-1.5 text-xs cursor-pointer"
               >
-                <Download className="h-3.5 w-3.5" />
+                <KubaiDuotonePrinter className="h-4 w-4 text-primary" />
                 Print PDF
               </Button>
             </div>
@@ -317,6 +339,107 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
           </CardFooter>
         </Card>
       </div>
+
+      {/* Class-Specific Fees Card (Filtered strictly by enrolled class) */}
+      <Card className="rounded-xl border border-primary/20 bg-card shadow-xs overflow-hidden">
+        <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.04] flex flex-row items-center justify-between gap-3">
+          <div>
+            <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
+              <Wallet className="h-4 w-4 text-primary" />
+              Class Fee Schedules ({studentMeta?.className || "My Class"})
+            </CardTitle>
+            <CardDescription className="text-xs text-muted-foreground">
+              Fees &amp; notices assigned specifically to your enrolled class.
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onNavigate?.("fees")}
+            className="h-8 px-3 text-xs font-semibold cursor-pointer"
+          >
+            View All Class Fees
+          </Button>
+        </CardHeader>
+        <CardContent className="p-4">
+          {classFees.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">
+              No class-specific fees assigned yet for {studentMeta?.className || "your class"}.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {classFees.map((fee: any) => (
+                <div
+                  key={fee.id}
+                  className="p-4 rounded-xl border border-border bg-muted/20 hover:bg-primary/[0.03] transition-colors flex items-start gap-3"
+                >
+                  {fee.imageUrl && (
+                    <button
+                      type="button"
+                      title="Click to preview fee image"
+                      aria-label={`View image for ${fee.title}`}
+                      onClick={() =>
+                        setPreviewFeeImage({
+                          url: fee.imageUrl,
+                          title: fee.title,
+                          className: fee.gradeLevel?.name,
+                        })
+                      }
+                      className="group/img relative h-12 w-12 rounded-xl overflow-hidden border border-primary/25 bg-card shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <img
+                        src={fee.imageUrl}
+                        alt={fee.title}
+                        className="h-full w-full object-cover transition-transform duration-200 group-hover/img:scale-105"
+                      />
+                      <span className="absolute inset-0 bg-foreground/55 opacity-0 group-hover/img:opacity-100 transition-opacity duration-150 flex items-center justify-center text-background">
+                        <Eye className="h-4 w-4" />
+                      </span>
+                    </button>
+                  )}
+
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h4 className="text-sm font-bold text-foreground truncate">{fee.title}</h4>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] font-semibold bg-chart-5/10 text-chart-5 border-chart-5/25"
+                          >
+                            {fee.gradeLevel?.name || studentMeta?.className}
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] font-semibold bg-primary/10 text-primary border-primary/25"
+                          >
+                            {fee.frequency}
+                          </Badge>
+                          {fee.dueDate && (
+                            <span className="text-[10px] font-mono text-muted-foreground">
+                              Due: {new Date(fee.dueDate).toLocaleDateString()}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span className="font-mono text-base font-extrabold text-primary shrink-0">
+                        ৳{Number(fee.amount || 0).toLocaleString()}
+                      </span>
+                    </div>
+
+                    {fee.description && (
+                      <p className="text-xs text-muted-foreground leading-relaxed whitespace-pre-line">
+                        {fee.description}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Attendance Compliance & Monthly Log Card */}
       <Card className="rounded-xl border border-border bg-card shadow-xs">
@@ -591,6 +714,29 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
               </Button>
             </div>
           </form>
+        )}
+      </FormDialog>
+
+      {/* Fee Notice Image Preview Modal */}
+      <FormDialog
+        open={Boolean(previewFeeImage)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewFeeImage(null);
+        }}
+        title={previewFeeImage?.title || "Fee Image Preview"}
+        description={previewFeeImage?.className ? `Assigned to ${previewFeeImage.className}` : "Fee notice attachment"}
+        icon={ImageIcon}
+        badgeText="Attachment"
+        maxWidth="lg"
+      >
+        {previewFeeImage && (
+          <div className="flex items-center justify-center rounded-xl border border-border bg-muted/30 p-3">
+            <img
+              src={previewFeeImage.url}
+              alt={previewFeeImage.title}
+              className="max-h-[60vh] w-auto rounded-lg object-contain"
+            />
+          </div>
         )}
       </FormDialog>
     </div>

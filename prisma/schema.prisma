@@ -162,6 +162,7 @@ model Tenant {
   reportCards          ReportCard[]
   feeCategories        FeeCategory[]
   feeStructures        FeeStructure[]
+  classFees            ClassFee[]
   studentInvoices      StudentInvoice[]
   paymentTransactions  PaymentTransaction[]
   expenseCategories    ExpenseCategory[]
@@ -389,6 +390,7 @@ model GradeLevel {
   subjects    Subject[]
   students    StudentProfile[]
   feeStructures FeeStructure[]
+  classFees   ClassFee[]
   examSchedules ExamSchedule[]
 
   createdAt   DateTime       @default(now())
@@ -832,6 +834,26 @@ model FeeStructure {
 
   @@unique([feeCategoryId, gradeLevelId, academicYearId])
   @@index([tenantId])
+}
+
+model ClassFee {
+  id           String     @id @default(cuid())
+  title        String
+  amount       Decimal    @db.Decimal(10, 2)
+  frequency    String     @default("MONTHLY") // MONTHLY, ONETIME, YEARLY, TERM
+  dueDate      DateTime?  @db.Date
+  description  String?
+  imageUrl     String?
+  gradeLevelId String
+  gradeLevel   GradeLevel @relation(fields: [gradeLevelId], references: [id], onDelete: Cascade)
+  tenantId     String
+  tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([tenantId])
+  @@index([gradeLevelId])
 }
 
 model StudentInvoice {

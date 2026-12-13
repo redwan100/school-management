@@ -1,0 +1,405 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { resolveTenantId } from "@/lib/tenantHelper";
+
+export const dynamic = "force-dynamic";
+
+function isFeeAdmin(role: string): boolean {
+  return role === "SUPER_ADMIN" || role === "SCHOOL_ADMIN" || role === "ACCOUNTANT";
+}
+
+function getCallerContext(
+  request: Request,
+  fallback?: { role?: string | null; userId?: string | null; email?: string | null }
+) {
+  const role = String(
+    request.headers.get("x-user-role") || fallback?.role || ""
+  )
+    .trim()
+    .toUpperCase();
+  const userId = String(
+    request.headers.get("x-user-id") || fallback?.userId || ""
+  ).trim();
+  const email = String(
+    request.headers.get("x-user-email") || fallback?.email || ""
+  )
+    .trim()
+    .toLowerCase();
+
+  return { role, userId, email };
+}
+
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const tenantParam = searchParams.get("tenantId");
+    const gradeLevelId = searchParams.get("gradeLevelId");
+
+    const { role, userId, email } = getCallerContext(request, {
+      role: searchParams.get("role"),
+      userId: searchParams.get("userId"),
+      email: searchParams.get("email"),
+    });
+
+    const tenantId = await resolveTenantId(tenantParam);
+    const where: any = { tenantId };
+    let studentMeta: any = null;
+
+    if (role === "STUDENT" || role === "PARENT") {
+      if (!userId && !email) {
+        return NextResponse.json({
+          success: true,
+          data: [],
+          studentMeta: null,
+        });
+      }
+
+      const user = await prisma.user.findFirst({
+        where: userId
+          ? { id: userId, tenantId }
+          : { email, tenantId },
+        include: {
+          studentProfile: {
+            include: {
+              gradeLevel: { select: { id: true, name: true, orderIndex: true } },
+              section: { select: { id: true, name: true } },
+            },
+          },
+          parentProfile: {
+            include: {
+              children: {
+                include: {
+                  gradeLevel: { select: { id: true, name: true, orderIndex: true } },
+                  section: { select: { id: true, name: true } },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (role === "STUDENT" && user?.studentProfile) {
+        where.gradeLevelId = user.studentProfile.gradeLevelId;
+        studentMeta = {
+          studentName: user.name,
+          className: user.studentProfile.gradeLevel?.name || "Enrolled Class",
+          gradeLevelId: user.studentProfile.gradeLevelId,
+          sectionName: user.studentProfile.section?.name || "",
+          rollNumber: user.studentProfile.rollNumber,
+          admissionNumber: user.studentProfile.admissionNumber,
+        };
+      } else if (
+        role === "PARENT" &&
+        user?.parentProfile?.children &&
+        user.parentProfile.children.length > 0
+      ) {
+        const gradeIds = Array.from(
+          new Set(user.parentProfile.children.map((c) => c.gradeLevelId))
+        );
+        where.gradeLevelId = { in: gradeIds };
+        const firstChild = user.parentProfile.children[0];
+        studentMeta = {
+          studentName: user.name,
+          className: firstChild.gradeLevel?.name || "Ward Class",
+          gradeLevelId: firstChild.gradeLevelId,
+          sectionName: firstChild.section?.name || "",
+          rollNumber: firstChild.rollNumber,
+          admissionNumber: firstChild.admissionNumber,
+        };
+      } else {
+        return NextResponse.json({
+          success: true,
+          data: [],
+          studentMeta: null,
+        });
+      }
+    } else if (isFeeAdmin(role)) {
+      if (gradeLevelId && gradeLevelId !== "ALL") {
+        where.gradeLevelId = gradeLevelId;
+      }
+    } else {
+      return NextResponse.json(
+        { success: false, message: "Your role does not have permission to access class fees." },
+        { status: 403 }
+      );
+    }
+
+    const fees = await prisma.classFee.findMany({
+      where,
+      include: {
+        gradeLevel: {
+          select: { id: true, name: true, orderIndex: true },
+        },
+      },
+      orderBy: [{ createdAt: "desc" }],
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: fees,
+      studentMeta,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: "Failed to load class fees", error: String(error) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const {
+      title,
+      amount,
+      frequency,
+      dueDate,
+      description,
+      imageUrl,
+      gradeLevelId,
+      gradeLevelIds,
+      tenantId: rawTenantId,
+      role: bodyRole,
+    } = body;
+
+    const { role } = getCallerContext(request, { role: bodyRole });
+    if (!isFeeAdmin(role)) {
+      return NextResponse.json(
+        { success: false, message: "Only Admin / Super Admin is authorized to create fees." },
+        { status: 403 }
+      );
+    }
+
+    const cleanTitle = String(title || "").trim();
+    const numericAmount = Number(amount);
+
+    if (!cleanTitle) {
+      return NextResponse.json(
+        { success: false, message: "Fee title is required." },
+        { status: 400 }
+      );
+    }
+
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return NextResponse.json(
+        { success: false, message: "Fee amount must be greater than 0." },
+        { status: 400 }
+      );
+    }
+
+    const targetGradeIds: string[] = Array.isArray(gradeLevelIds) && gradeLevelIds.length > 0
+      ? Array.from(new Set(gradeLevelIds.map((id: any) => String(id).trim()).filter(Boolean)))
+      : gradeLevelId
+      ? [String(gradeLevelId).trim()]
+      : [];
+
+    if (targetGradeIds.length === 0) {
+      return NextResponse.json(
+        { success: false, message: "Please assign at least one class for this fee." },
+        { status: 400 }
+      );
+    }
+
+    const tenantId = await resolveTenantId(rawTenantId);
+
+    const validGrades = await prisma.gradeLevel.findMany({
+      where: { tenantId, id: { in: targetGradeIds } },
+      select: { id: true },
+    });
+
+    if (validGrades.length !== targetGradeIds.length) {
+      return NextResponse.json(
+        { success: false, message: "One or more selected classes do not exist." },
+        { status: 400 }
+      );
+    }
+
+    const parsedDueDate = dueDate ? new Date(dueDate) : null;
+    if (parsedDueDate && Number.isNaN(parsedDueDate.getTime())) {
+      return NextResponse.json(
+        { success: false, message: "Invalid due date format." },
+        { status: 400 }
+      );
+    }
+
+    const allowedFrequencies = new Set(["MONTHLY", "ONETIME", "YEARLY", "TERM"]);
+    const cleanFrequency = allowedFrequencies.has(String(frequency || "").toUpperCase())
+      ? String(frequency).toUpperCase()
+      : "MONTHLY";
+
+    const cleanDescription = description ? String(description).trim() : null;
+    const cleanImageUrl = imageUrl ? String(imageUrl).trim() : null;
+
+    const createdFees = await prisma.$transaction(
+      targetGradeIds.map((gId) =>
+        prisma.classFee.create({
+          data: {
+            title: cleanTitle,
+            amount: numericAmount,
+            frequency: cleanFrequency,
+            dueDate: parsedDueDate,
+            description: cleanDescription,
+            imageUrl: cleanImageUrl,
+            gradeLevelId: gId,
+            tenantId,
+          },
+          include: {
+            gradeLevel: { select: { id: true, name: true, orderIndex: true } },
+          },
+        })
+      )
+    );
+
+    return NextResponse.json(
+      {
+        success: true,
+        data: createdFees.length === 1 ? createdFees[0] : createdFees,
+        count: createdFees.length,
+        message:
+          createdFees.length > 1
+            ? `Fee assigned to ${createdFees.length} classes successfully!`
+            : "Class fee created successfully!",
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: "Failed to create class fee", error: String(error) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PUT(request: Request) {
+  try {
+    const body = await request.json();
+    const {
+      id,
+      title,
+      amount,
+      frequency,
+      dueDate,
+      description,
+      imageUrl,
+      gradeLevelId,
+      role: bodyRole,
+    } = body;
+
+    const { role } = getCallerContext(request, { role: bodyRole });
+    if (!isFeeAdmin(role)) {
+      return NextResponse.json(
+        { success: false, message: "Only Admin / Super Admin is authorized to update fees." },
+        { status: 403 }
+      );
+    }
+
+    if (!id) {
+      return NextResponse.json(
+        { success: false, message: "Fee ID is required." },
+        { status: 400 }
+      );
+    }
+
+    const cleanTitle = title !== undefined ? String(title).trim() : undefined;
+    if (cleanTitle !== undefined && !cleanTitle) {
+      return NextResponse.json(
+        { success: false, message: "Fee title cannot be empty." },
+        { status: 400 }
+      );
+    }
+
+    const numericAmount = amount !== undefined ? Number(amount) : undefined;
+    if (numericAmount !== undefined && (!Number.isFinite(numericAmount) || numericAmount <= 0)) {
+      return NextResponse.json(
+        { success: false, message: "Fee amount must be greater than 0." },
+        { status: 400 }
+      );
+    }
+
+    let parsedDueDate: Date | null | undefined = undefined;
+    if (dueDate === "" || dueDate === null) {
+      parsedDueDate = null;
+    } else if (dueDate !== undefined) {
+      const d = new Date(dueDate);
+      if (Number.isNaN(d.getTime())) {
+        return NextResponse.json(
+          { success: false, message: "Invalid due date format." },
+          { status: 400 }
+        );
+      }
+      parsedDueDate = d;
+    }
+
+    const allowedFrequencies = new Set(["MONTHLY", "ONETIME", "YEARLY", "TERM"]);
+    const cleanFrequency =
+      frequency && allowedFrequencies.has(String(frequency).toUpperCase())
+        ? String(frequency).toUpperCase()
+        : undefined;
+
+    const updated = await prisma.classFee.update({
+      where: { id },
+      data: {
+        ...(cleanTitle !== undefined ? { title: cleanTitle } : {}),
+        ...(numericAmount !== undefined ? { amount: numericAmount } : {}),
+        ...(cleanFrequency ? { frequency: cleanFrequency } : {}),
+        ...(parsedDueDate !== undefined ? { dueDate: parsedDueDate } : {}),
+        ...(description !== undefined
+          ? { description: description ? String(description).trim() : null }
+          : {}),
+        ...(imageUrl !== undefined
+          ? { imageUrl: imageUrl ? String(imageUrl).trim() : null }
+          : {}),
+        ...(gradeLevelId ? { gradeLevelId: String(gradeLevelId).trim() } : {}),
+      },
+      include: {
+        gradeLevel: { select: { id: true, name: true, orderIndex: true } },
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: updated,
+      message: "Class fee updated successfully!",
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: "Failed to update class fee", error: String(error) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    const { role } = getCallerContext(request, { role: searchParams.get("role") });
+
+    if (!isFeeAdmin(role)) {
+      return NextResponse.json(
+        { success: false, message: "Only Admin / Super Admin is authorized to delete fees." },
+        { status: 403 }
+      );
+    }
+
+    if (!id) {
+      return NextResponse.json(
+        { success: false, message: "Fee ID is required." },
+        { status: 400 }
+      );
+    }
+
+    await prisma.classFee.delete({ where: { id } });
+
+    return NextResponse.json({
+      success: true,
+      message: "Class fee deleted successfully!",
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: "Failed to delete class fee", error: String(error) },
+      { status: 500 }
+    );
+  }
+}

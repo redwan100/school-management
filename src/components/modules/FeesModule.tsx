@@ -1,0 +1,1261 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useAppSelector } from "@/redux/hooks";
+import {
+  useGetClassFeesQuery,
+  useCreateClassFeeMutation,
+  useUpdateClassFeeMutation,
+  useDeleteClassFeeMutation,
+  useGetClassesQuery,
+} from "@/redux/api/baseApi";
+import {
+  Wallet,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Layers,
+  Image as ImageIcon,
+  Upload,
+  X,
+  AlertCircle,
+  CalendarDays,
+  CheckCircle2,
+  Eye,
+  GraduationCap,
+} from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { ShadcnSelect } from "@/components/ui/form-field";
+import { DatePicker } from "@/components/ui/date-picker";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { MetricCard } from "@/components/common/MetricCard";
+import { DashboardBanner } from "@/components/common/DashboardBanner";
+import { FormDialog } from "@/components/common/FormDialog";
+import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
+import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+
+const FREQUENCY_OPTIONS = [
+  { value: "MONTHLY", label: "Monthly" },
+  { value: "ONETIME", label: "One-Time" },
+  { value: "TERM", label: "Per Term" },
+  { value: "YEARLY", label: "Yearly" },
+];
+
+function getFrequencyBadgeClass(freq: string): string {
+  switch (String(freq || "").toUpperCase()) {
+    case "MONTHLY":
+      return "bg-primary/10 text-primary border-primary/25";
+    case "ONETIME":
+      return "bg-chart-2/15 text-chart-2 border-chart-2/25";
+    case "TERM":
+      return "bg-chart-3/15 text-chart-3 border-chart-3/25";
+    case "YEARLY":
+      return "bg-chart-5/15 text-chart-5 border-chart-5/25";
+    default:
+      return "bg-muted text-muted-foreground border-border";
+  }
+}
+
+function formatIsoDateOnly(value?: string | Date | null): string {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toISOString().split("T")[0];
+}
+
+export default function FeesModule() {
+  const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector(
+    (state) => state.auth
+  );
+
+  const canManage =
+    activeRole === "SUPER_ADMIN" ||
+    activeRole === "SCHOOL_ADMIN" ||
+    activeRole === "ACCOUNTANT";
+  const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
+
+  // Filters
+  const [searchQuery, setSearchQuery] = useState("");
+  const [classFilter, setClassFilter] = useState("ALL");
+  const [frequencyFilter, setFrequencyFilter] = useState("ALL");
+
+  // Queries & Mutations
+  const {
+    data: feesResponse,
+    isLoading,
+    refetch,
+  } = useGetClassFeesQuery({
+    tenantId: activeTenantId,
+    gradeLevelId: canManage && classFilter !== "ALL" ? classFilter : undefined,
+    userId: user?.id,
+    email: user?.email,
+    role: activeRole,
+  });
+
+  const { data: classesResponse } = useGetClassesQuery(
+    { tenantId: activeTenantId },
+    { skip: isStudentOrParent }
+  );
+
+  const [createClassFee, { isLoading: isCreating }] = useCreateClassFeeMutation();
+  const [updateClassFee, { isLoading: isUpdating }] = useUpdateClassFeeMutation();
+  const [deleteClassFee, { isLoading: isDeleting }] = useDeleteClassFeeMutation();
+
+  const fees: any[] = feesResponse?.data || [];
+  const studentMeta = feesResponse?.studentMeta || null;
+  const classes: any[] = useMemo(() => {
+    const raw = classesResponse?.data || [];
+    return [...raw].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+  }, [classesResponse?.data]);
+
+  // Create Modal State
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [title, setTitle] = useState("");
+  const [amount, setAmount] = useState("");
+  const [frequency, setFrequency] = useState("MONTHLY");
+  const [dueDate, setDueDate] = useState("");
+  const [description, setDescription] = useState("");
+  const [selectedGradeIds, setSelectedGradeIds] = useState<string[]>([]);
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageName, setImageName] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  // Edit Modal State
+  const [editingFee, setEditingFee] = useState<any | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editAmount, setEditAmount] = useState("");
+  const [editFrequency, setEditFrequency] = useState("MONTHLY");
+  const [editDueDate, setEditDueDate] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editGradeId, setEditGradeId] = useState("");
+  const [editImageUrl, setEditImageUrl] = useState("");
+  const [editImageName, setEditImageName] = useState("");
+  const [isEditUploading, setIsEditUploading] = useState(false);
+  const [editError, setEditError] = useState("");
+
+  // Delete & Preview Modals
+  const [deletingFee, setDeletingFee] = useState<any | null>(null);
+  const [previewImage, setPreviewImage] = useState<{
+    url: string;
+    title: string;
+    className?: string;
+  } | null>(null);
+
+  const filteredFees = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return fees.filter((f) => {
+      if (frequencyFilter !== "ALL" && String(f.frequency) !== frequencyFilter) {
+        return false;
+      }
+      if (canManage && classFilter !== "ALL" && f.gradeLevelId !== classFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const feeTitle = String(f.title || "").toLowerCase();
+      const feeDesc = String(f.description || "").toLowerCase();
+      const className = String(f.gradeLevel?.name || "").toLowerCase();
+      return feeTitle.includes(q) || feeDesc.includes(q) || className.includes(q);
+    });
+  }, [fees, searchQuery, frequencyFilter, classFilter, canManage]);
+
+  const totalAssignedAmount = useMemo(
+    () => fees.reduce((acc, f) => acc + Number(f.amount || 0), 0),
+    [fees]
+  );
+  const distinctClassesCount = useMemo(
+    () => new Set(fees.map((f) => f.gradeLevelId)).size,
+    [fees]
+  );
+  const withImagesCount = useMemo(
+    () => fees.filter((f) => Boolean(f.imageUrl)).length,
+    [fees]
+  );
+
+  const uploadFeeImage = async (
+    file: File,
+    mode: "create" | "edit"
+  ) => {
+    if (!file.type.startsWith("image/")) {
+      const msg = "Only image files (PNG, JPG, WebP, SVG) are allowed.";
+      if (mode === "create") setFormError(msg);
+      else setEditError(msg);
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      const msg = "Image file size must be 5MB or less.";
+      if (mode === "create") setFormError(msg);
+      else setEditError(msg);
+      return;
+    }
+
+    if (mode === "create") {
+      setFormError("");
+      setIsUploading(true);
+    } else {
+      setEditError("");
+      setIsEditUploading(true);
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "fees");
+
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (data.success && data.url) {
+        if (mode === "create") {
+          setImageUrl(data.url);
+          setImageName(file.name);
+        } else {
+          setEditImageUrl(data.url);
+          setEditImageName(file.name);
+        }
+      } else {
+        const msg = data.message || "Image upload failed.";
+        if (mode === "create") setFormError(msg);
+        else setEditError(msg);
+      }
+    } catch (err: any) {
+      const msg = err?.message || "Image upload request failed.";
+      if (mode === "create") setFormError(msg);
+      else setEditError(msg);
+    } finally {
+      if (mode === "create") setIsUploading(false);
+      else setIsEditUploading(false);
+    }
+  };
+
+  const resetCreateForm = () => {
+    setTitle("");
+    setAmount("");
+    setFrequency("MONTHLY");
+    setDueDate("");
+    setDescription("");
+    setSelectedGradeIds(classes[0]?.id ? [classes[0].id] : []);
+    setImageUrl("");
+    setImageName("");
+    setFormError("");
+  };
+
+  const handleOpenCreateModal = () => {
+    resetCreateForm();
+    setShowCreateModal(true);
+  };
+
+  const toggleClassSelection = (gradeId: string) => {
+    setSelectedGradeIds((prev) =>
+      prev.includes(gradeId) ? prev.filter((id) => id !== gradeId) : [...prev, gradeId]
+    );
+  };
+
+  const handleCreateFee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError("");
+
+    if (!title.trim()) {
+      setFormError("Please enter a fee title.");
+      return;
+    }
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setFormError("Please enter a valid positive fee amount.");
+      return;
+    }
+    if (selectedGradeIds.length === 0) {
+      setFormError("Please select at least one class to assign this fee.");
+      return;
+    }
+
+    try {
+      const res = await createClassFee({
+        title: title.trim(),
+        amount: numericAmount,
+        frequency,
+        dueDate: dueDate || undefined,
+        description: description.trim() || undefined,
+        imageUrl: imageUrl || undefined,
+        gradeLevelIds: selectedGradeIds,
+        tenantId: activeTenantId || "ideal-school",
+      }).unwrap();
+
+      if (res?.success) {
+        setShowCreateModal(false);
+        resetCreateForm();
+        refetch();
+      }
+    } catch (err: any) {
+      setFormError(err?.data?.message || "Failed to create class fee.");
+    }
+  };
+
+  const handleOpenEdit = (fee: any) => {
+    if (!canManage) return;
+    setEditingFee(fee);
+    setEditTitle(fee.title || "");
+    setEditAmount(String(Number(fee.amount || 0)));
+    setEditFrequency(fee.frequency || "MONTHLY");
+    setEditDueDate(formatIsoDateOnly(fee.dueDate));
+    setEditDescription(fee.description || "");
+    setEditGradeId(fee.gradeLevelId || "");
+    setEditImageUrl(fee.imageUrl || "");
+    setEditImageName(fee.imageUrl ? fee.imageUrl.split("/").pop() || "Attached image" : "");
+    setEditError("");
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManage || !editingFee) return;
+    setEditError("");
+
+    if (!editTitle.trim()) {
+      setEditError("Fee title cannot be empty.");
+      return;
+    }
+    const numericAmount = Number(editAmount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setEditError("Fee amount must be greater than 0.");
+      return;
+    }
+    if (!editGradeId) {
+      setEditError("Please assign a class for this fee.");
+      return;
+    }
+
+    try {
+      const res = await updateClassFee({
+        id: editingFee.id,
+        title: editTitle.trim(),
+        amount: numericAmount,
+        frequency: editFrequency,
+        dueDate: editDueDate || null,
+        description: editDescription.trim() || null,
+        imageUrl: editImageUrl || null,
+        gradeLevelId: editGradeId,
+      }).unwrap();
+
+      if (res?.success) {
+        setEditingFee(null);
+        refetch();
+      }
+    } catch (err: any) {
+      setEditError(err?.data?.message || "Failed to update class fee.");
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!canManage || !deletingFee) return;
+    try {
+      const res = await deleteClassFee({ id: deletingFee.id }).unwrap();
+      if (res?.success) {
+        setDeletingFee(null);
+        refetch();
+      }
+    } catch {
+      // Handled via global toast middleware
+    }
+  };
+
+  const hasActiveFilters =
+    searchQuery.trim() !== "" ||
+    frequencyFilter !== "ALL" ||
+    (canManage && classFilter !== "ALL");
+
+  return (
+    <div className="space-y-6 animate-in fade-in-50 duration-200">
+      <DashboardBanner
+        badgeText={isStudentOrParent ? "Student Fee Schedule" : "Class Fee Configuration"}
+        badgeSubtext={
+          isStudentOrParent && studentMeta?.className
+            ? `${studentMeta.className}${studentMeta.sectionName ? ` • ${studentMeta.sectionName}` : ""}`
+            : activeTenantName
+        }
+        title={
+          isStudentOrParent
+            ? `Class Fees — ${studentMeta?.className || "My Enrolled Class"}`
+            : "Class-Wise Fees & Notice Management"
+        }
+        description={
+          isStudentOrParent
+            ? "View tuition, exam, lab, and institutional fees assigned specifically to your enrolled class."
+            : "Create class-specific fee schedules with descriptions and optional visual notices. Students automatically see only fees assigned to their class."
+        }
+        buttonText={canManage ? "Create New Fee" : undefined}
+        onButtonClick={canManage ? handleOpenCreateModal : undefined}
+        actions={
+          isStudentOrParent ? (
+            <Badge
+              variant="outline"
+              className="text-xs px-3 py-1 bg-primary/10 text-primary border-primary/25 font-semibold"
+            >
+              <GraduationCap className="h-3.5 w-3.5 mr-1.5" />
+              {studentMeta?.className
+                ? `Class Filter Active: ${studentMeta.className}`
+                : "Class-Filtered View"}
+            </Badge>
+          ) : undefined
+        }
+      />
+
+      {/* KPI Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <MetricCard
+          title={isStudentOrParent ? "My Class Fees" : "Total Fee Schedules"}
+          value={fees.length.toString()}
+          description={
+            isStudentOrParent
+              ? `Assigned to ${studentMeta?.className || "your class"}`
+              : "Active configured fee plans"
+          }
+          icon={Wallet}
+          iconColor="text-primary"
+          iconBg="bg-primary/10"
+        />
+        <MetricCard
+          title={isStudentOrParent ? "Total Fee Value" : "Configured Total"}
+          value={`৳${totalAssignedAmount.toLocaleString()}`}
+          description="Combined schedule sum"
+          icon={CheckCircle2}
+          iconColor="text-chart-2"
+          iconBg="bg-chart-2/15"
+        />
+        <MetricCard
+          title={isStudentOrParent ? "Enrolled Class" : "Classes Covered"}
+          value={
+            isStudentOrParent
+              ? studentMeta?.className || "—"
+              : distinctClassesCount.toString()
+          }
+          description={
+            isStudentOrParent
+              ? studentMeta?.sectionName || "Verified academic placement"
+              : "Distinct classes with fees"
+          }
+          icon={Layers}
+          iconColor="text-chart-5"
+          iconBg="bg-chart-5/15"
+        />
+        <MetricCard
+          title="Visual Attachments"
+          value={withImagesCount.toString()}
+          description="Fees with image circulars"
+          icon={ImageIcon}
+          iconColor="text-chart-3"
+          iconBg="bg-chart-3/15"
+        />
+      </div>
+
+      {/* Main Directory Card */}
+      <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+        <CardHeader className="p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-primary/[0.05] via-card to-chart-5/[0.04] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <CardTitle className="text-base font-bold text-foreground">
+                  {isStudentOrParent ? "Assigned Class Fee Notices" : "Class Fee Directory"}
+                </CardTitle>
+                <Badge
+                  variant="outline"
+                  className="text-[11px] font-mono bg-primary/10 text-primary border-primary/25"
+                >
+                  {filteredFees.length} / {fees.length} fees
+                </Badge>
+              </div>
+              <CardDescription className="text-xs mt-0.5">
+                {isStudentOrParent
+                  ? `Displaying only fee items assigned to ${studentMeta?.className || "your enrolled class"}.`
+                  : "Filter by class or billing frequency, inspect fee descriptions/images, or manage schedules."}
+              </CardDescription>
+            </div>
+
+            <div className="flex items-center gap-2 self-start sm:self-center">
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setClassFilter("ALL");
+                    setFrequencyFilter("ALL");
+                  }}
+                  className="h-9 px-3 text-xs font-medium gap-1 bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Reset
+                </Button>
+              )}
+              {canManage && (
+                <Button
+                  size="sm"
+                  onClick={handleOpenCreateModal}
+                  className="h-9 rounded-lg px-3.5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+                >
+                  <Plus className="h-3.5 w-3.5 mr-1.5" />
+                  Create Fee
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Search & Filters */}
+          <div className="w-full p-3 rounded-xl border border-primary/20 bg-card/85 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+            <div className={`relative ${canManage ? "sm:col-span-6" : "sm:col-span-8"}`}>
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary" />
+              <Input
+                placeholder="Search fee title, description, or class..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-9 pl-8 text-xs bg-background border-border/80"
+              />
+            </div>
+
+            {canManage && (
+              <div className="sm:col-span-3 flex items-center gap-2">
+                <div className="h-7 w-7 rounded-md bg-primary/15 text-primary flex items-center justify-center shrink-0">
+                  <Layers className="h-3.5 w-3.5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <ShadcnSelect
+                    value={classFilter}
+                    onValueChange={setClassFilter}
+                    className="bg-background border-border/80"
+                    options={[
+                      { value: "ALL", label: "All Classes" },
+                      ...classes.map((c) => ({ value: c.id, label: c.name })),
+                    ]}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className={`${canManage ? "sm:col-span-3" : "sm:col-span-4"} flex items-center gap-2`}>
+              <div className="h-7 w-7 rounded-md bg-chart-5/15 text-chart-5 flex items-center justify-center shrink-0">
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <ShadcnSelect
+                  value={frequencyFilter}
+                  onValueChange={setFrequencyFilter}
+                  className="bg-background border-border/80"
+                  options={[
+                    { value: "ALL", label: "All Frequencies" },
+                    ...FREQUENCY_OPTIONS,
+                  ]}
+                />
+              </div>
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="py-12 text-center text-xs text-muted-foreground">
+              Loading class fee schedules...
+            </div>
+          ) : filteredFees.length === 0 ? (
+            <div className="py-12 text-center space-y-2 px-4">
+              <p className="text-sm font-semibold text-foreground">
+                {fees.length === 0
+                  ? isStudentOrParent
+                    ? `No fee schedules assigned yet for ${studentMeta?.className || "your class"}.`
+                    : "No class fees configured yet."
+                  : "No class fees match your current filter."}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {canManage
+                  ? 'Click "+ Create Fee" to assign a new fee schedule with description and optional image.'
+                  : "When administration assigns a fee to your class, it will appear right here."}
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
+                  <TableRow className="border-b border-border hover:bg-transparent">
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[76px]">
+                      Image
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Fee Title & Description
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Assigned Class
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Amount
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Frequency & Due
+                    </TableHead>
+                    {canManage && (
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                        Actions
+                      </TableHead>
+                    )}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredFees.map((fee: any, idx: number) => (
+                    <TableRow
+                      key={fee.id}
+                      className={`border-b border-border/50 transition-colors hover:bg-primary/[0.04] ${
+                        idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                      }`}
+                    >
+                      <TableCell className="py-3.5 pl-5">
+                        {fee.imageUrl ? (
+                          <button
+                            type="button"
+                            title="Click to preview fee image"
+                            aria-label={`View image for ${fee.title}`}
+                            onClick={() =>
+                              setPreviewImage({
+                                url: fee.imageUrl,
+                                title: fee.title,
+                                className: fee.gradeLevel?.name,
+                              })
+                            }
+                            className="group/img relative h-11 w-11 rounded-xl overflow-hidden border border-primary/25 bg-muted/40 block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            <img
+                              src={fee.imageUrl}
+                              alt={fee.title}
+                              className="h-full w-full object-cover transition-transform duration-200 group-hover/img:scale-105"
+                            />
+                            <span className="absolute inset-0 bg-foreground/55 opacity-0 group-hover/img:opacity-100 transition-opacity duration-150 flex items-center justify-center text-background">
+                              <Eye className="h-4 w-4" />
+                            </span>
+                          </button>
+                        ) : (
+                          <div
+                            title="No image attached"
+                            className="h-11 w-11 rounded-xl border border-dashed border-border/80 bg-muted/30 flex items-center justify-center text-muted-foreground/45"
+                          >
+                            <ImageIcon className="h-4 w-4" />
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="py-3.5 max-w-[320px]">
+                        <div className="space-y-1">
+                          <div className="font-semibold text-xs text-foreground">
+                            {fee.title}
+                          </div>
+                          {fee.description ? (
+                            <p className="text-[11px] text-muted-foreground leading-relaxed whitespace-pre-line line-clamp-2">
+                              {fee.description}
+                            </p>
+                          ) : (
+                            <span className="text-[11px] text-muted-foreground/70 italic">
+                              No description provided
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="py-3.5">
+                        <Badge
+                          variant="outline"
+                          className="text-[11px] font-semibold bg-chart-5/10 text-chart-5 border-chart-5/25"
+                        >
+                          {fee.gradeLevel?.name || "Class"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="py-3.5">
+                        <span className="font-mono text-sm font-bold text-primary">
+                          ৳{Number(fee.amount || 0).toLocaleString()}
+                        </span>
+                      </TableCell>
+                      <TableCell className="py-3.5">
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] font-semibold ${getFrequencyBadgeClass(
+                              fee.frequency
+                            )}`}
+                          >
+                            {fee.frequency}
+                          </Badge>
+                          {fee.dueDate && (
+                            <span className="text-[10px] text-muted-foreground font-mono flex items-center gap-1">
+                              <CalendarDays className="h-3 w-3 text-chart-3" />
+                              Due: {new Date(fee.dueDate).toLocaleDateString()}
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
+                      {canManage && (
+                        <TableCell className="py-3.5 text-right pr-5">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="outline"
+                              title="Edit class fee"
+                              aria-label={`Edit ${fee.title}`}
+                              onClick={() => handleOpenEdit(fee)}
+                              className="h-7 w-7 rounded-md border-primary/25 bg-primary/5 text-primary hover:bg-primary/15 cursor-pointer"
+                            >
+                              <WithiconsEditDuo className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="outline"
+                              title="Delete class fee"
+                              aria-label={`Delete ${fee.title}`}
+                              onClick={() => setDeletingFee(fee)}
+                              className="h-7 w-7 rounded-md border-destructive/25 bg-destructive/5 text-destructive hover:bg-destructive/15 cursor-pointer"
+                            >
+                              <IcTwotoneDelete className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Create New Fee Modal */}
+      {canManage && (
+        <FormDialog
+          open={showCreateModal}
+          onOpenChange={(open) => {
+            setShowCreateModal(open);
+            if (!open) setFormError("");
+          }}
+          title="Create & Assign Class Fee"
+          description="Set fee amount, assign target class(es), add a description, and optionally attach an image circular."
+          icon={Wallet}
+          badgeText="Fee Setup"
+          maxWidth="lg"
+          footer={
+            <div className="flex items-center justify-end gap-2 w-full">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowCreateModal(false)}
+                className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="create-fee-form"
+                size="sm"
+                disabled={isCreating || isUploading}
+                className="h-9 rounded-lg px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                {isCreating ? "Saving Fee..." : "Create Class Fee"}
+              </Button>
+            </div>
+          }
+        >
+          <form id="create-fee-form" onSubmit={handleCreateFee} className="space-y-4">
+            {formError && (
+              <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85">
+                  Fee Title *
+                </Label>
+                <Input
+                  placeholder="e.g. Tuition Fee, Exam Fee, Lab Fee"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="h-9 text-xs bg-card border-border/80"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85">
+                  Fee Amount (BDT ৳) *
+                </Label>
+                <Input
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  placeholder="e.g. 2500"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  className="h-9 text-xs bg-card border-border/80 font-mono"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85">
+                  Billing Frequency
+                </Label>
+                <ShadcnSelect
+                  value={frequency}
+                  onValueChange={setFrequency}
+                  className="bg-card border-border/80"
+                  options={FREQUENCY_OPTIONS}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85">
+                  Due Date (Optional)
+                </Label>
+                <DatePicker
+                  value={dueDate}
+                  onChange={setDueDate}
+                  placeholder="Select due date (optional)"
+                />
+              </div>
+            </div>
+
+            {/* Assign Class(es) */}
+            <div className="space-y-2 p-3.5 rounded-xl border border-primary/20 bg-primary/[0.03]">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[11px] font-semibold text-foreground/90">
+                  Assign to Class(es) * ({selectedGradeIds.length} selected)
+                </Label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedGradeIds(classes.map((c) => c.id))}
+                    className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    Select All
+                  </button>
+                  <span className="text-muted-foreground text-xs">&bull;</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedGradeIds([])}
+                    className="text-[11px] font-medium text-muted-foreground hover:text-destructive cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+
+              {classes.length === 0 ? (
+                <p className="text-xs text-destructive">
+                  No classes found. Please create a class first.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {classes.map((cls) => {
+                    const isSelected = selectedGradeIds.includes(cls.id);
+                    return (
+                      <button
+                        key={cls.id}
+                        type="button"
+                        onClick={() => toggleClassSelection(cls.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                          isSelected
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-card text-foreground border-border hover:border-primary/40 hover:bg-primary/5"
+                        }`}
+                      >
+                        {cls.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Description */}
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">
+                Fee Description
+              </Label>
+              <Textarea
+                rows={3}
+                placeholder="Write details about this fee, payment instructions, late fee rules, or items included..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="bg-card border-border/80"
+              />
+            </div>
+
+            {/* Optional Image Upload */}
+            <div className="space-y-2 p-3.5 rounded-xl border border-dashed border-primary/30 bg-muted/20">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[11px] font-semibold text-foreground/85 flex items-center gap-1.5">
+                  <ImageIcon className="h-3.5 w-3.5 text-primary" />
+                  Fee Notice Image
+                </Label>
+                <Badge variant="outline" className="text-[10px] font-medium text-muted-foreground">
+                  Optional
+                </Badge>
+              </div>
+
+              {imageUrl ? (
+                <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-border bg-card">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={imageUrl}
+                      alt="Fee attachment preview"
+                      className="h-12 w-12 rounded-lg object-cover border border-border shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-foreground truncate">
+                        {imageName || "Uploaded image"}
+                      </p>
+                      <p className="text-[11px] text-chart-2 font-medium">
+                        Image attached & ready
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setImageUrl("");
+                      setImageName("");
+                    }}
+                    className="h-8 px-2.5 text-xs text-destructive hover:bg-destructive/10 border-destructive/30 cursor-pointer shrink-0"
+                  >
+                    <X className="h-3.5 w-3.5 mr-1" />
+                    Remove
+                  </Button>
+                </div>
+              ) : (
+                <label className="flex flex-col items-center justify-center gap-1.5 py-4 px-3 rounded-lg border border-border/70 bg-card/70 hover:bg-primary/[0.04] transition-colors cursor-pointer">
+                  <Upload className="h-5 w-5 text-primary" />
+                  <span className="text-xs font-medium text-foreground">
+                    {isUploading
+                      ? "Uploading image..."
+                      : "Click to upload fee notice image (PNG, JPG, WebP)"}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    Optional • Max 5MB • Visible to assigned class students
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={isUploading}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) uploadFeeImage(f, "create");
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+          </form>
+        </FormDialog>
+      )}
+
+      {/* Edit Fee Modal */}
+      {canManage && (
+        <FormDialog
+          open={Boolean(editingFee)}
+          onOpenChange={(open) => {
+            if (!open) {
+              setEditingFee(null);
+              setEditError("");
+            }
+          }}
+          title="Edit Class Fee"
+          description="Update fee amount, class assignment, description, or optional image."
+          icon={WithiconsEditDuo}
+          badgeText="Edit Fee"
+          maxWidth="lg"
+          footer={
+            <div className="flex items-center justify-end gap-2 w-full">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEditingFee(null)}
+                className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="edit-fee-form"
+                size="sm"
+                disabled={isUpdating || isEditUploading}
+                className="h-9 rounded-lg px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                {isUpdating ? "Saving..." : "Save Changes"}
+              </Button>
+            </div>
+          }
+        >
+          {editingFee && (
+            <form id="edit-fee-form" onSubmit={handleSaveEdit} className="space-y-4">
+              {editError && (
+                <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{editError}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Fee Title *
+                  </Label>
+                  <Input
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="h-9 text-xs bg-card border-border/80"
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Assigned Class *
+                  </Label>
+                  <ShadcnSelect
+                    value={editGradeId}
+                    onValueChange={setEditGradeId}
+                    className="bg-card border-border/80"
+                    options={classes.map((c) => ({ value: c.id, label: c.name }))}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Amount (BDT ৳) *
+                  </Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    value={editAmount}
+                    onChange={(e) => setEditAmount(e.target.value)}
+                    className="h-9 text-xs bg-card border-border/80 font-mono"
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Frequency
+                  </Label>
+                  <ShadcnSelect
+                    value={editFrequency}
+                    onValueChange={setEditFrequency}
+                    className="bg-card border-border/80"
+                    options={FREQUENCY_OPTIONS}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Due Date (Optional)
+                  </Label>
+                  <DatePicker
+                    value={editDueDate}
+                    onChange={setEditDueDate}
+                    placeholder="Select due date"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85">
+                  Fee Description
+                </Label>
+                <Textarea
+                  rows={3}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  className="bg-card border-border/80"
+                />
+              </div>
+
+              {/* Optional Image */}
+              <div className="space-y-2 p-3.5 rounded-xl border border-dashed border-primary/30 bg-muted/20">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-[11px] font-semibold text-foreground/85 flex items-center gap-1.5">
+                    <ImageIcon className="h-3.5 w-3.5 text-primary" />
+                    Fee Notice Image
+                  </Label>
+                  <Badge variant="outline" className="text-[10px] font-medium text-muted-foreground">
+                    Optional
+                  </Badge>
+                </div>
+
+                {editImageUrl ? (
+                  <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-border bg-card">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={editImageUrl}
+                        alt="Fee preview"
+                        className="h-12 w-12 rounded-lg object-cover border border-border shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-foreground truncate">
+                          {editImageName || "Attached image"}
+                        </p>
+                        <p className="text-[11px] text-chart-2 font-medium">
+                          Image attached
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditImageUrl("");
+                        setEditImageName("");
+                      }}
+                      className="h-8 px-2.5 text-xs text-destructive hover:bg-destructive/10 border-destructive/30 cursor-pointer shrink-0"
+                    >
+                      <X className="h-3.5 w-3.5 mr-1" />
+                      Remove
+                    </Button>
+                  </div>
+                ) : (
+                  <label className="flex flex-col items-center justify-center gap-1.5 py-3.5 px-3 rounded-lg border border-border/70 bg-card/70 hover:bg-primary/[0.04] transition-colors cursor-pointer">
+                    <Upload className="h-4 w-4 text-primary" />
+                    <span className="text-xs font-medium text-foreground">
+                      {isEditUploading ? "Uploading image..." : "Upload optional image"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={isEditUploading}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) uploadFeeImage(f, "edit");
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </form>
+          )}
+        </FormDialog>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {canManage && (
+        <FormDialog
+          open={Boolean(deletingFee)}
+          onOpenChange={(open) => {
+            if (!open) setDeletingFee(null);
+          }}
+          title="Delete Class Fee"
+          description="Are you sure you want to remove this class fee schedule?"
+          icon={IcTwotoneDelete}
+          badgeText="Confirm Delete"
+          maxWidth="md"
+          footer={
+            <div className="flex items-center justify-end gap-2 w-full">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDeletingFee(null)}
+                className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={isDeleting}
+                onClick={handleConfirmDelete}
+                className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer"
+              >
+                {isDeleting ? "Deleting..." : "Confirm Delete"}
+              </Button>
+            </div>
+          }
+        >
+          {deletingFee && (
+            <div className="p-3.5 rounded-xl border border-destructive/25 bg-destructive/5 space-y-1.5 text-xs">
+              <p className="font-semibold text-foreground">{deletingFee.title}</p>
+              <p className="text-muted-foreground">
+                Class: <span className="font-semibold text-foreground">{deletingFee.gradeLevel?.name}</span> &bull; Amount:{" "}
+                <span className="font-mono font-semibold text-foreground">
+                  ৳{Number(deletingFee.amount || 0).toLocaleString()}
+                </span>
+              </p>
+            </div>
+          )}
+        </FormDialog>
+      )}
+
+      {/* Image Preview Modal */}
+      <FormDialog
+        open={Boolean(previewImage)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewImage(null);
+        }}
+        title={previewImage?.title || "Fee Attachment Preview"}
+        description={previewImage?.className ? `Assigned to ${previewImage.className}` : "Uploaded fee circular image"}
+        icon={ImageIcon}
+        badgeText="Attachment"
+        maxWidth="lg"
+        footer={
+          <div className="flex items-center justify-end w-full">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPreviewImage(null)}
+              className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer"
+            >
+              Close Preview
+            </Button>
+          </div>
+        }
+      >
+        {previewImage && (
+          <div className="flex items-center justify-center rounded-xl border border-border bg-muted/30 p-3">
+            <img
+              src={previewImage.url}
+              alt={previewImage.title}
+              className="max-h-[60vh] w-auto rounded-lg object-contain"
+            />
+          </div>
+        )}
+      </FormDialog>
+    </div>
+  );
+}

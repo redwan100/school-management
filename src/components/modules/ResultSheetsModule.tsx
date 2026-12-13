@@ -22,13 +22,13 @@ import {
   CheckCircle2,
   AlertCircle,
   TrendingUp,
-  Printer,
   FileCheck2,
   GraduationCap,
   X,
 } from "lucide-react";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1478,7 +1478,7 @@ export default function ResultSheetsModule() {
                   onClick={() => window.print()}
                   className="h-9 px-3.5 text-xs gap-1.5 cursor-pointer"
                 >
-                  <Printer className="h-3.5 w-3.5" />
+                  <KubaiDuotonePrinter className="h-4 w-4 text-primary" />
                   Print Result Sheet
                 </Button>
                 <Button

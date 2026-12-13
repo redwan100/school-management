@@ -8,6 +8,8 @@ export async function POST(request: Request) {
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
+    const rawFolder = String(formData.get("folder") || "notices").trim().toLowerCase();
+    const targetFolder = rawFolder === "fees" ? "fees" : "notices";
 
     if (!file) {
       return NextResponse.json({ success: false, message: "No file uploaded" }, { status: 400 });
@@ -33,8 +35,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // Target upload folder in public/uploads/notices
-    const uploadDir = path.join(process.cwd(), "public", "uploads", "notices");
+    // Target upload folder in public/uploads/{notices|fees}
+    const uploadDir = path.join(process.cwd(), "public", "uploads", targetFolder);
     await mkdir(uploadDir, { recursive: true });
 
     // Sanitize filename and create unique timestamped name
@@ -45,7 +47,7 @@ export async function POST(request: Request) {
 
     await writeFile(filePath, buffer);
 
-    const publicUrl = `/uploads/notices/${uniqueFileName}`;
+    const publicUrl = `/uploads/${targetFolder}/${uniqueFileName}`;
 
     return NextResponse.json({
       success: true,

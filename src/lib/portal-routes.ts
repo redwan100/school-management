@@ -14,7 +14,7 @@ export const PORTAL_TAB_ROUTES = {
   marks: "/dashboard/exams",
   results: "/dashboard/results",
   finance: "/dashboard/finance",
-  fees: "/dashboard/finance",
+  fees: "/dashboard/fees",
   library: "/dashboard/library",
   transport: "/dashboard/library",
   notices: "/dashboard/notices",

@@ -16,13 +16,13 @@ import {
   CreditCard,
   FileText,
   AlertCircle,
-  Download,
   Search,
   SlidersHorizontal,
   X,
   Wallet,
 } from "lucide-react";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
+import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -574,7 +574,7 @@ export default function PayrollModule() {
         description="Adjust base salary, allowances, and tax/PF deductions for this payroll period."
         icon={Wallet}
         badgeText={editingPayroll?.status || "DRAFT"}
-        maxWidth="md"
+        maxWidth="xl"
         footer={
           <div className="flex items-center justify-end gap-2 w-full">
             <Button
@@ -591,7 +591,7 @@ export default function PayrollModule() {
               form="edit-salary-form"
               size="sm"
               disabled={isUpdating}
-              className="h-9 rounded-lg px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+              className="h-9 rounded-lg px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
             >
               {isUpdating ? "Saving..." : "Save Salary Changes"}
             </Button>
@@ -613,82 +613,129 @@ export default function PayrollModule() {
               </div>
             )}
 
-            <div className="p-3.5 rounded-xl border border-primary/25 bg-primary/[0.04] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-9 w-9 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-xs flex items-center justify-center shrink-0">
+            <div className="p-4 rounded-xl border border-primary/25 bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.06] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-10 w-10 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-xs flex items-center justify-center shrink-0">
                   {getInitials(editingPayroll.staff?.user?.name)}
                 </div>
-                <div className="min-w-0">
-                  <p className="font-semibold text-xs text-foreground truncate">
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-bold text-sm text-foreground truncate">
                     {editingPayroll.staff?.user?.name || "Faculty Member"}
                   </p>
-                  <p className="text-[11px] text-muted-foreground font-mono">
-                    {editingPayroll.staff?.employeeId} &bull; Month {editingPayroll.payrollMonth}/
-                    {editingPayroll.payrollYear}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground font-mono">
+                    <span className="px-1.5 py-0.5 rounded bg-chart-3/12 text-chart-3 font-semibold">
+                      {editingPayroll.staff?.employeeId}
+                    </span>
+                    <span>&bull;</span>
+                    <span>
+                      Period: Month {editingPayroll.payrollMonth}/{editingPayroll.payrollYear}
+                    </span>
+                  </div>
                 </div>
               </div>
               <Badge
                 variant="outline"
-                className="text-[10px] font-medium bg-chart-5/10 text-chart-5 border-chart-5/25 shrink-0"
+                className="text-[11px] font-semibold bg-chart-5/12 text-chart-5 border-chart-5/25 shrink-0"
               >
                 {editingPayroll.staff?.department?.name || "Faculty"}
               </Badge>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 rounded-xl border border-primary/25 bg-primary/[0.04] space-y-1.5">
-                <Label className="text-[11px] font-bold text-primary">Base Salary (৳)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step="1"
-                  value={editBaseSalary}
-                  onChange={(e) => setEditBaseSalary(e.target.value)}
-                  className="h-9 text-xs font-mono bg-card border-border/80"
-                  required
-                />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div className="p-3.5 rounded-xl border border-primary/25 bg-primary/[0.04] flex flex-col justify-between gap-2.5">
+                <div className="space-y-0.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-primary whitespace-nowrap">
+                    Base Salary (৳)
+                  </Label>
+                  <p className="text-[10px] text-muted-foreground">Monthly basic pay</p>
+                </div>
+                <div className="relative">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-primary">
+                    ৳
+                  </span>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={editBaseSalary}
+                    onChange={(e) => setEditBaseSalary(e.target.value)}
+                    className="h-9 pl-7 text-xs font-mono font-semibold bg-card border-border/80"
+                    required
+                  />
+                </div>
               </div>
 
-              <div className="p-3 rounded-xl border border-chart-2/25 bg-chart-2/[0.05] space-y-1.5">
-                <Label className="text-[11px] font-bold text-chart-2">Allowances (+৳)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step="1"
-                  value={editAllowances}
-                  onChange={(e) => setEditAllowances(e.target.value)}
-                  className="h-9 text-xs font-mono bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
-                  required
-                />
+              <div className="p-3.5 rounded-xl border border-chart-2/25 bg-chart-2/[0.05] flex flex-col justify-between gap-2.5">
+                <div className="space-y-0.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-chart-2 whitespace-nowrap">
+                    Allowances (+৳)
+                  </Label>
+                  <p className="text-[10px] text-muted-foreground">Medical &amp; house rent</p>
+                </div>
+                <div className="relative">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-chart-2">
+                    +
+                  </span>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={editAllowances}
+                    onChange={(e) => setEditAllowances(e.target.value)}
+                    className="h-9 pl-6 text-xs font-mono font-semibold bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
+                    required
+                  />
+                </div>
               </div>
 
-              <div className="p-3 rounded-xl border border-destructive/25 bg-destructive/[0.04] space-y-1.5">
-                <Label className="text-[11px] font-bold text-destructive">Deductions (-৳)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step="1"
-                  value={editDeductions}
-                  onChange={(e) => setEditDeductions(e.target.value)}
-                  className="h-9 text-xs font-mono bg-card border-border/80 focus-visible:border-destructive focus-visible:ring-destructive/25"
-                  required
-                />
+              <div className="p-3.5 rounded-xl border border-destructive/25 bg-destructive/[0.04] flex flex-col justify-between gap-2.5">
+                <div className="space-y-0.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-destructive whitespace-nowrap">
+                    Deductions (-৳)
+                  </Label>
+                  <p className="text-[10px] text-muted-foreground">Tax &amp; provident fund</p>
+                </div>
+                <div className="relative">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-destructive">
+                    &minus;
+                  </span>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={editDeductions}
+                    onChange={(e) => setEditDeductions(e.target.value)}
+                    className="h-9 pl-6 text-xs font-mono font-semibold bg-card border-border/80 focus-visible:border-destructive focus-visible:ring-destructive/25"
+                    required
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl border border-chart-5/25 bg-gradient-to-r from-primary/[0.05] to-chart-5/[0.06] flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="p-4 rounded-xl border border-chart-5/25 bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.06] flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                   Calculated Net Payable
                 </p>
-                <p className="text-[11px] text-muted-foreground">
-                  Base Salary + Allowances &minus; Deductions
-                </p>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-muted-foreground">
+                  <span className="text-foreground font-semibold">
+                    ৳{(Number(editBaseSalary) || 0).toLocaleString()}
+                  </span>
+                  <span>+</span>
+                  <span className="text-chart-2 font-semibold">
+                    ৳{(Number(editAllowances) || 0).toLocaleString()}
+                  </span>
+                  <span>&minus;</span>
+                  <span className="text-destructive font-semibold">
+                    ৳{(Number(editDeductions) || 0).toLocaleString()}
+                  </span>
+                </div>
               </div>
-              <span className="font-mono text-lg font-bold text-primary">
-                ৳{computedNetPreview.toLocaleString()}
-              </span>
+              <div className="px-3.5 py-1.5 rounded-lg bg-primary/12 border border-primary/25">
+                <span className="font-mono text-xl font-bold text-primary">
+                  ৳{computedNetPreview.toLocaleString()}
+                </span>
+              </div>
             </div>
 
             <FormSwitch
@@ -725,7 +772,7 @@ export default function PayrollModule() {
               onClick={() => window.print()}
               className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
             >
-              <Download className="h-3.5 w-3.5 mr-1.5" />
+              <KubaiDuotonePrinter className="h-4 w-4 mr-1.5" />
               Print / Save PDF
             </Button>
           </div>
