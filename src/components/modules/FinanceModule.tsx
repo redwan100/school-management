@@ -27,6 +27,9 @@ import {
   GraduationCap,
   Layers,
   Sparkles,
+  Search,
+  SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { isClassFeePaid } from "@/lib/fee-matching";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,17 +51,30 @@ import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 
+function getInitials(name?: string | null): string {
+  const clean = String(name || "").trim();
+  if (!clean) return "ST";
+  return clean
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
+
 export default function FinanceModule() {
   const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector((state) => state.auth);
   const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
   const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN" || activeRole === "ACCOUNTANT";
 
   const [activeTab, setActiveTab] = useState<"invoices" | "expenses">("invoices");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [classFilter, setClassFilter] = useState("ALL");
+  const [rollFilter, setRollFilter] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const { data: invoicesResponse, refetch: refetchInvoices } = useGetInvoicesQuery({
     tenantId: activeTenantId,
-    status: statusFilter || undefined,
     userId: user?.id,
     email: user?.email,
     role: activeRole,
@@ -283,6 +299,67 @@ export default function FinanceModule() {
   const totalPaid = invoices.reduce((acc: number, inv: any) => acc + Number(inv.paidAmount || 0), 0);
   const totalDue = Math.max(0, totalBilled - totalPaid);
 
+  const invoiceClassOptions = useMemo(() => {
+    const classNames = new Set<string>();
+    classes.forEach((c: any) => {
+      if (c.name) classNames.add(c.name);
+    });
+    invoices.forEach((inv: any) => {
+      const name = inv.student?.gradeLevel?.name;
+      if (name) classNames.add(name);
+    });
+    return Array.from(classNames).map((name) => ({ value: name, label: name }));
+  }, [classes, invoices]);
+
+  const filteredInvoices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const r = rollFilter.trim().toLowerCase();
+
+    return invoices.filter((inv: any) => {
+      if (statusFilter && statusFilter !== "ALL" && inv.status !== statusFilter) {
+        return false;
+      }
+      if (!isStudentOrParent && classFilter && classFilter !== "ALL") {
+        const clsName = String(inv.student?.gradeLevel?.name || "");
+        if (clsName !== classFilter) return false;
+      }
+      if (!isStudentOrParent && r) {
+        const roll = String(inv.student?.rollNumber || "").toLowerCase();
+        if (!roll.includes(r)) return false;
+      }
+      if (q) {
+        const invNo = String(inv.invoiceNumber || "").toLowerCase();
+        const stName = String(inv.student?.user?.name || "").toLowerCase();
+        const roll = String(inv.student?.rollNumber || "").toLowerCase();
+        const clsName = String(inv.student?.gradeLevel?.name || "").toLowerCase();
+        const itemDesc = String(inv.items?.[0]?.description || "").toLowerCase();
+        if (
+          !invNo.includes(q) &&
+          !stName.includes(q) &&
+          !roll.includes(q) &&
+          !clsName.includes(q) &&
+          !itemDesc.includes(q)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [invoices, statusFilter, classFilter, rollFilter, searchQuery, isStudentOrParent]);
+
+  const hasActiveFilters =
+    statusFilter !== "ALL" ||
+    (!isStudentOrParent && classFilter !== "ALL") ||
+    (!isStudentOrParent && rollFilter.trim() !== "") ||
+    searchQuery.trim() !== "";
+
+  const resetInvoiceFilters = () => {
+    setStatusFilter("ALL");
+    setClassFilter("ALL");
+    setRollFilter("");
+    setSearchQuery("");
+  };
+
   const handleCreateInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
     setInvoiceError("");
@@ -406,18 +483,24 @@ export default function FinanceModule() {
           value={`৳${totalBilled.toLocaleString()}`}
           description={isStudentOrParent ? "Total invoiced to your account" : "Gross student receivables"}
           icon={Receipt}
+          iconColor="text-primary"
+          iconBg="bg-primary/10"
         />
         <MetricCard
           title={isStudentOrParent ? "Total Paid" : "Collected Revenue"}
           value={`৳${totalPaid.toLocaleString()}`}
           description={isStudentOrParent ? "Verified cleared payments" : "Reconciled collections"}
           icon={CheckCircle2}
+          iconColor="text-chart-2"
+          iconBg="bg-chart-2/15"
         />
         <MetricCard
           title={isStudentOrParent ? "Pending Balance" : "Outstanding Dues"}
           value={`৳${totalDue.toLocaleString()}`}
           description={isStudentOrParent ? "Remaining payable dues" : "Pending tuition fee"}
           icon={Clock}
+          iconColor="text-chart-3"
+          iconBg="bg-chart-3/15"
         />
         {isStudentOrParent ? (
           <MetricCard
@@ -429,6 +512,8 @@ export default function FinanceModule() {
             }
             description={`${invoices.length} personal statement(s)`}
             icon={Wallet}
+            iconColor="text-chart-5"
+            iconBg="bg-chart-5/15"
           />
         ) : (
           <MetricCard
@@ -436,6 +521,8 @@ export default function FinanceModule() {
             value={`৳${Number(totalExpenses).toLocaleString()}`}
             description="Operational campus expenses"
             icon={TrendingDown}
+            iconColor="text-destructive"
+            iconBg="bg-destructive/10"
           />
         )}
       </div>
@@ -477,107 +564,224 @@ export default function FinanceModule() {
 
       {/* Content based on Tab */}
       {isStudentOrParent || activeTab === "invoices" ? (
-        <Card className="rounded-xl border border-border bg-card shadow-xs">
-          <CardHeader className="p-5 pb-3 border-b border-border flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-base font-semibold">
-                {isStudentOrParent ? "My Fee Statements" : "Student Invoices"}
-              </CardTitle>
-              <CardDescription className="text-xs">
-                {isStudentOrParent
-                  ? "Your personal fee invoices and verified payment statuses"
-                  : "Real-time fee billing records and payment gateway transaction statuses"}
-              </CardDescription>
+        <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+          <CardHeader className="p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.05] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-base font-bold text-foreground">
+                    {isStudentOrParent ? "My Fee Statements" : "Student Invoices"}
+                  </CardTitle>
+                  <Badge
+                    variant="outline"
+                    className="text-[11px] font-mono bg-primary/10 text-primary border-primary/25"
+                  >
+                    {filteredInvoices.length} / {invoices.length} invoices
+                  </Badge>
+                </div>
+                <CardDescription className="text-xs mt-0.5">
+                  {isStudentOrParent
+                    ? "Your personal fee invoices and verified payment statuses"
+                    : "Filter by class name, student roll, status, or search invoice & fee details"}
+                </CardDescription>
+              </div>
+              <div className="flex items-center gap-2 self-start sm:self-center">
+                {hasActiveFilters && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={resetInvoiceFilters}
+                    className="h-9 px-3 rounded-lg text-xs font-medium gap-1 bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Reset Filters
+                  </Button>
+                )}
+                {canModify && (
+                  <Button
+                    size="sm"
+                    onClick={handleOpenCreateInvoiceModal}
+                    className="h-9 rounded-lg px-3.5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-1.5" />
+                    New Invoice
+                  </Button>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="w-36">
-                <ShadcnSelect
-                  size="sm"
-                  value={statusFilter}
-                  onValueChange={setStatusFilter}
-                  options={[
-                    { value: "", label: "All Statuses" },
-                    { value: "PAID", label: "Paid" },
-                    { value: "UNPAID", label: "Unpaid" },
-                    { value: "PARTIALLY_PAID", label: "Partially Paid" },
-                  ]}
+
+            {/* Filter Bar (Class Name, Roll, Status & Search) */}
+            <div className="w-full p-3 rounded-xl border border-primary/20 bg-card/90 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+              <div className={`relative ${isStudentOrParent ? "sm:col-span-8" : "sm:col-span-4"}`}>
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary" />
+                <Input
+                  placeholder={
+                    isStudentOrParent
+                      ? "Search invoice no or fee title..."
+                      : "Search invoice, name, or fee..."
+                  }
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-9 pl-8 text-xs bg-background border-border/80"
                 />
               </div>
-              {canModify && (
-                <Button
-                  size="sm"
-                  onClick={handleOpenCreateInvoiceModal}
-                  className="h-8 rounded-lg px-2.5 text-xs font-medium cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5 mr-1" />
-                  New Invoice
-                </Button>
+
+              {!isStudentOrParent && (
+                <>
+                  <div className="sm:col-span-3 flex items-center gap-2">
+                    <div className="h-7 w-7 rounded-md bg-primary/15 text-primary flex items-center justify-center shrink-0">
+                      <Layers className="h-3.5 w-3.5" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <ShadcnSelect
+                        value={classFilter}
+                        onValueChange={setClassFilter}
+                        className="bg-background border-border/80"
+                        options={[
+                          { value: "ALL", label: "All Classes" },
+                          ...invoiceClassOptions,
+                        ]}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <Input
+                      placeholder="Roll No (e.g. 01)"
+                      value={rollFilter}
+                      onChange={(e) => setRollFilter(e.target.value)}
+                      className="h-9 text-xs font-mono bg-background border-border/80"
+                    />
+                  </div>
+                </>
               )}
+
+              <div className={`${isStudentOrParent ? "sm:col-span-4" : "sm:col-span-3"} flex items-center gap-2`}>
+                <div className="h-7 w-7 rounded-md bg-chart-5/15 text-chart-5 flex items-center justify-center shrink-0">
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <ShadcnSelect
+                    value={statusFilter}
+                    onValueChange={setStatusFilter}
+                    className="bg-background border-border/80"
+                    options={[
+                      { value: "ALL", label: "All Statuses" },
+                      { value: "PAID", label: "Paid" },
+                      { value: "UNPAID", label: "Unpaid" },
+                      { value: "PARTIALLY_PAID", label: "Partially Paid" },
+                    ]}
+                  />
+                </div>
+              </div>
             </div>
           </CardHeader>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
               <Table>
-                <TableHeader className="bg-muted/40">
-                  <TableRow className="border-b border-border">
-                    <TableHead className="text-xs font-semibold">Invoice No</TableHead>
-                    <TableHead className="text-xs font-semibold">Student</TableHead>
-                    <TableHead className="text-xs font-semibold">Class & Sec</TableHead>
-                    <TableHead className="text-xs font-semibold">Due Date</TableHead>
-                    <TableHead className="text-xs font-semibold">Total Amount</TableHead>
-                    <TableHead className="text-xs font-semibold">Paid</TableHead>
-                    <TableHead className="text-xs font-semibold">Status</TableHead>
-                    <TableHead className="text-xs font-semibold text-right">Actions</TableHead>
+                <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
+                  <TableRow className="border-b border-border hover:bg-transparent">
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                      Invoice No
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Student
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Class &amp; Sec
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Due Date
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Total Amount
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Paid
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Status
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                      Actions
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {invoices.length === 0 ? (
+                  {filteredInvoices.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={8} className="text-center py-8 text-xs text-muted-foreground">
-                        No invoices match the specified criteria.
+                      <TableCell colSpan={8} className="text-center py-10 text-xs text-muted-foreground">
+                        {invoices.length === 0
+                          ? "No student invoices generated yet."
+                          : "No invoices match the active class, roll, or status filter."}
                       </TableCell>
                     </TableRow>
                   ) : (
-                    invoices.map((inv: any) => (
-                      <TableRow key={inv.id} className="border-b border-border/50 hover:bg-muted/30">
-                        <TableCell className="font-mono text-xs font-medium text-foreground">
-                          <div>{inv.invoiceNumber}</div>
+                    filteredInvoices.map((inv: any, idx: number) => {
+                      const stName = inv.student?.user?.name || "Student";
+                      return (
+                      <TableRow
+                        key={inv.id}
+                        className={`border-b border-border/50 transition-colors hover:bg-primary/[0.04] ${
+                          idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                        }`}
+                      >
+                        <TableCell className="py-3.5 pl-5 font-mono text-xs font-medium text-foreground">
+                          <div className="font-semibold text-foreground">{inv.invoiceNumber}</div>
                           {inv.items?.[0]?.description && (
-                            <div className="text-[10px] font-sans text-primary font-medium truncate max-w-[160px]">
+                            <div className="text-[11px] font-sans text-primary font-semibold truncate max-w-[170px]">
                               {inv.items[0].description}
                             </div>
                           )}
                         </TableCell>
-                        <TableCell className="text-xs font-semibold text-foreground">
-                          {inv.student?.user?.name || "Student"}
-                          <span className="block text-[10px] text-muted-foreground font-mono">
-                            Roll: {inv.student?.rollNumber || "01"}
-                          </span>
+                        <TableCell className="py-3.5">
+                          <div className="flex items-center gap-2.5">
+                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0">
+                              {getInitials(stName)}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-foreground truncate">
+                                {stName}
+                              </div>
+                              <span className="inline-block text-[10px] text-muted-foreground font-mono">
+                                Roll: {inv.student?.rollNumber || "01"}
+                              </span>
+                            </div>
+                          </div>
                         </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          {inv.student?.gradeLevel?.name || "Class 10"} &bull; {inv.student?.section?.name || "A"}
+                        <TableCell className="py-3.5">
+                          <Badge
+                            variant="outline"
+                            className="text-[11px] font-semibold bg-chart-5/10 text-chart-5 border-chart-5/25"
+                          >
+                            {inv.student?.gradeLevel?.name || "Class 10"} &bull; {inv.student?.section?.name || "A"}
+                          </Badge>
                         </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
+                        <TableCell className="py-3.5 text-xs font-mono text-muted-foreground">
                           {new Date(inv.dueDate).toLocaleDateString()}
                         </TableCell>
-                        <TableCell className="font-mono text-xs font-semibold text-foreground">
+                        <TableCell className="py-3.5 font-mono text-xs font-bold text-foreground">
                           ৳{Number(inv.totalAmount).toLocaleString()}
                         </TableCell>
-                        <TableCell className="font-mono text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                        <TableCell className="py-3.5 font-mono text-xs text-emerald-600 dark:text-emerald-400 font-bold">
                           ৳{Number(inv.paidAmount).toLocaleString()}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="py-3.5">
                           <Badge
-                            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                            variant="outline"
+                            className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
                               inv.status === "PAID"
-                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
-                                : "bg-destructive/15 text-destructive border border-destructive/30"
+                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                                : inv.status === "PARTIALLY_PAID"
+                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                : "bg-destructive/15 text-destructive border-destructive/30"
                             }`}
                           >
                             {inv.status}
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="py-3.5 text-right pr-5">
                           {inv.status !== "PAID" ? (
                             canModify ? (
                               <Button
@@ -586,7 +790,7 @@ export default function FinanceModule() {
                                   setSelectedInvoice(inv);
                                   setShowPayModal(true);
                                 }}
-                                className="h-7 px-2.5 text-[11px] rounded-md font-medium cursor-pointer bg-emerald-600 text-white hover:bg-emerald-700"
+                                className="h-7 px-2.5 text-[11px] rounded-md font-semibold cursor-pointer bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs"
                               >
                                 Collect Fee
                               </Button>
@@ -602,7 +806,8 @@ export default function FinanceModule() {
                           )}
                         </TableCell>
                       </TableRow>
-                    ))
+                      );
+                    })
                   )}
                 </TableBody>
               </Table>

@@ -270,36 +270,122 @@ export async function POST(request: Request) {
 
     const cleanDescription = description ? String(description).trim() : null;
     const cleanImageUrl = imageUrl ? String(imageUrl).trim() : null;
+    const defaultDueDate = parsedDueDate || new Date(Date.now() + 15 * 86400000);
 
-    const createdFees = await prisma.$transaction(
-      targetGradeIds.map((gId) =>
-        prisma.classFee.create({
-          data: {
-            title: cleanTitle,
-            amount: numericAmount,
-            frequency: cleanFrequency,
-            dueDate: parsedDueDate,
-            description: cleanDescription,
-            imageUrl: cleanImageUrl,
-            gradeLevelId: gId,
-            tenantId,
-          },
-          include: {
-            gradeLevel: { select: { id: true, name: true, orderIndex: true } },
-          },
-        })
-      )
+    let academicYear = await prisma.academicYear.findFirst({
+      where: { tenantId },
+      orderBy: [{ isCurrent: "desc" }, { createdAt: "desc" }],
+    });
+
+    if (!academicYear) {
+      const yr = new Date().getFullYear();
+      academicYear = await prisma.academicYear.create({
+        data: {
+          name: `${yr}-${yr + 1}`,
+          startDate: new Date(yr, 0, 1),
+          endDate: new Date(yr, 11, 31),
+          isCurrent: true,
+          tenantId,
+        },
+      });
+    }
+
+    const enrolledStudents = await prisma.studentProfile.findMany({
+      where: {
+        tenantId,
+        gradeLevelId: { in: targetGradeIds },
+      },
+      select: { id: true, gradeLevelId: true },
+      orderBy: { rollNumber: "asc" },
+    });
+
+    const studentsByGrade = new Map<string, string[]>();
+    for (const st of enrolledStudents) {
+      const list = studentsByGrade.get(st.gradeLevelId) || [];
+      list.push(st.id);
+      studentsByGrade.set(st.gradeLevelId, list);
+    }
+
+    const timestampPrefix = Date.now().toString().slice(-6);
+    let invoiceSeq = 1;
+
+    const { createdFees, autoInvoicesCreated } = await prisma.$transaction(
+      async (tx) => {
+        const feesList: any[] = [];
+        let createdInvoicesCount = 0;
+
+        for (const gId of targetGradeIds) {
+          const createdFee = await tx.classFee.create({
+            data: {
+              title: cleanTitle,
+              amount: numericAmount,
+              frequency: cleanFrequency,
+              dueDate: parsedDueDate,
+              description: cleanDescription,
+              imageUrl: cleanImageUrl,
+              gradeLevelId: gId,
+              tenantId,
+            },
+            include: {
+              gradeLevel: { select: { id: true, name: true, orderIndex: true } },
+            },
+          });
+          feesList.push(createdFee);
+
+          const targetStudents = studentsByGrade.get(gId) || [];
+          for (const studentId of targetStudents) {
+            const uniqueInvNumber = `INV-${timestampPrefix}-${String(
+              invoiceSeq++
+            ).padStart(3, "0")}`;
+
+            await tx.studentInvoice.create({
+              data: {
+                invoiceNumber: uniqueInvNumber,
+                studentId,
+                academicYearId: academicYear.id,
+                dueDate: defaultDueDate,
+                subTotal: numericAmount,
+                totalAmount: numericAmount,
+                paidAmount: 0,
+                status: "UNPAID",
+                tenantId,
+                items: {
+                  create: [
+                    {
+                      description: cleanTitle,
+                      amount: numericAmount,
+                      classFeeId: createdFee.id,
+                    },
+                  ],
+                },
+              },
+            });
+            createdInvoicesCount += 1;
+          }
+        }
+
+        return {
+          createdFees: feesList,
+          autoInvoicesCreated: createdInvoicesCount,
+        };
+      }
     );
+
+    const invoiceSummary =
+      autoInvoicesCreated > 0
+        ? ` & ${autoInvoicesCreated} student invoice(s) auto-created!`
+        : "!";
 
     return NextResponse.json(
       {
         success: true,
         data: createdFees.length === 1 ? createdFees[0] : createdFees,
         count: createdFees.length,
+        autoInvoicesCreated,
         message:
           createdFees.length > 1
-            ? `Fee assigned to ${createdFees.length} classes successfully!`
-            : "Class fee created successfully!",
+            ? `Fee assigned to ${createdFees.length} classes${invoiceSummary}`
+            : `Class fee created${invoiceSummary}`,
       },
       { status: 201 }
     );
@@ -430,7 +516,20 @@ export async function DELETE(request: Request) {
       );
     }
 
-    await prisma.classFee.delete({ where: { id } });
+    await prisma.$transaction(async (tx) => {
+      // Clean up auto-generated unpaid invoices tied solely to this fee
+      await tx.studentInvoice.deleteMany({
+        where: {
+          status: "UNPAID",
+          paidAmount: 0,
+          items: {
+            some: { classFeeId: id },
+          },
+        },
+      });
+
+      await tx.classFee.delete({ where: { id } });
+    });
 
     return NextResponse.json({
       success: true,
