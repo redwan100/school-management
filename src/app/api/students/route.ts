@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
+import { computeNextClassRoll } from "@/utils/rollNumber";
 
 export const dynamic = "force-dynamic";
 
@@ -110,13 +111,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Auto-generate Admission Number & Roll Number if not provided
-    const currentYear = new Date().getFullYear();
-    const studentCount = await prisma.studentProfile.count({ where: { tenantId } });
-    const autoAdmissionNumber =
-      admissionNumber || `ADM-${currentYear}-${String(1001 + studentCount).padStart(4, "0")}`;
-    const autoRollNumber = rollNumber || String(studentCount + 1).padStart(2, "0");
-
     // Resolve GradeLevel and Section if not valid CUIDs
     let resolvedGradeId = gradeLevelId;
     let resolvedSectionId = sectionId;
@@ -146,6 +140,21 @@ export async function POST(request: Request) {
         { success: false, message: "Please configure at least one Class and Section in this school first" },
         { status: 400 }
       );
+    }
+
+    // Auto-generate Admission Number (institution-wide) & Class-wise Roll Number if not provided
+    const currentYear = new Date().getFullYear();
+    const studentCount = await prisma.studentProfile.count({ where: { tenantId } });
+    const autoAdmissionNumber =
+      admissionNumber || `ADM-${currentYear}-${String(1001 + studentCount).padStart(4, "0")}`;
+
+    let autoRollNumber = rollNumber?.trim();
+    if (!autoRollNumber) {
+      const classStudents = await prisma.studentProfile.findMany({
+        where: { tenantId, gradeLevelId: resolvedGradeId },
+        select: { rollNumber: true },
+      });
+      autoRollNumber = computeNextClassRoll(classStudents);
     }
 
     // Create ParentProfile if father/mother info is provided

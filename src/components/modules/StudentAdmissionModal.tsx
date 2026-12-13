@@ -27,6 +27,7 @@ import { DatePicker, formatDateToIsoLocal } from "@/components/ui/date-picker";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { FormDialog } from "@/components/common/FormDialog";
 import { AddressFieldsCard, parseAddressString } from "@/components/common/AddressFieldsCard";
+import { computeNextClassRoll } from "@/utils/rollNumber";
 
 const GENDER_OPTIONS = [
   { value: "MALE", label: "Male" },
@@ -129,6 +130,7 @@ export function StudentAdmissionModal({
   const [postalCode, setPostalCode] = useState("");
   const [admissionNo, setAdmissionNo] = useState("");
   const [rollNo, setRollNo] = useState("");
+  const [isRollManuallyEdited, setIsRollManuallyEdited] = useState(false);
   const [gradeLevelId, setGradeLevelId] = useState("");
   const [sectionId, setSectionId] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -144,9 +146,21 @@ export function StudentAdmissionModal({
     }))
   );
 
+  const activeGradeId = gradeLevelId || allSections[0]?.gradeLevelId || "";
+
+  const computeClassWiseNextRoll = (targetGradeId: string) => {
+    const classStudents = targetGradeId
+      ? students.filter(
+          (st: any) => (st.gradeLevelId || st.gradeLevel?.id) === targetGradeId
+        )
+      : students;
+
+    return computeNextClassRoll(classStudents);
+  };
+
   const currentYear = new Date().getFullYear();
   const nextAdmissionNo = `ADM-${currentYear}-${String(1001 + students.length).padStart(4, "0")}`;
-  const nextRollNo = String(students.length + 1).padStart(2, "0");
+  const nextRollNo = computeClassWiseNextRoll(activeGradeId);
 
   const resetForm = () => {
     setFirstName("");
@@ -166,11 +180,13 @@ export function StudentAdmissionModal({
     setPostalCode("");
     setAdmissionNo("");
     setRollNo("");
+    setIsRollManuallyEdited(false);
   };
 
   useEffect(() => {
     if (!open) return;
     setFeedback("");
+    setIsRollManuallyEdited(false);
 
     if (student?.id) {
       const nameParts = (student.user?.name || "").trim().split(/\s+/).filter(Boolean);
@@ -202,17 +218,26 @@ export function StudentAdmissionModal({
       setSectionId(student.sectionId || student.section?.id || "");
     } else {
       resetForm();
-      setAdmissionNo(nextAdmissionNo);
-      setRollNo(nextRollNo);
-      if (allSections.length > 0) {
-        setSectionId(allSections[0].id);
-        setGradeLevelId(allSections[0].gradeLevelId);
+      const initialSection = allSections[0];
+      const initialGradeId = initialSection?.gradeLevelId || "";
+      if (initialSection) {
+        setSectionId(initialSection.id);
+        setGradeLevelId(initialGradeId);
       }
+      setAdmissionNo(nextAdmissionNo);
+      setRollNo(computeClassWiseNextRoll(initialGradeId));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, student?.id]);
 
+  // Keep class-wise roll serial synced when classes/students load or class changes (unless user manually typed a roll)
+  useEffect(() => {
+    if (!open || isEditMode || isRollManuallyEdited) return;
+    setRollNo(nextRollNo);
+  }, [open, isEditMode, isRollManuallyEdited, nextRollNo]);
+
   const generateAutoIds = () => {
+    setIsRollManuallyEdited(false);
     setAdmissionNo(nextAdmissionNo);
     setRollNo(nextRollNo);
   };
@@ -513,9 +538,12 @@ export function StudentAdmissionModal({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setRollNo(nextRollNo)}
+                onClick={() => {
+                  setIsRollManuallyEdited(false);
+                  setRollNo(nextRollNo);
+                }}
                 className="h-7 px-2 text-[10px] gap-1 bg-card border-chart-5/30 text-chart-5 hover:bg-chart-5/10 cursor-pointer"
-                title="Auto calculate next roll number"
+                title="Auto calculate next class-wise roll number"
               >
                 <RefreshCw className="h-2.5 w-2.5" />
                 Auto Roll
@@ -542,7 +570,12 @@ export function StudentAdmissionModal({
               onValueChange={(val) => {
                 const sec = allSections.find((s: any) => s.id === val);
                 setSectionId(val);
-                if (sec) setGradeLevelId(sec.gradeLevelId);
+                if (sec) {
+                  setGradeLevelId(sec.gradeLevelId);
+                  if (!isEditMode && !isRollManuallyEdited) {
+                    setRollNo(computeClassWiseNextRoll(sec.gradeLevelId));
+                  }
+                }
               }}
               className="bg-card border-border/80"
               options={
@@ -593,7 +626,10 @@ export function StudentAdmissionModal({
               <Input
                 placeholder={nextRollNo}
                 value={rollNo}
-                onChange={(e) => setRollNo(e.target.value)}
+                onChange={(e) => {
+                  setIsRollManuallyEdited(true);
+                  setRollNo(e.target.value);
+                }}
                 className="h-9 text-xs rounded-lg font-mono bg-card border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
               />
             </div>
