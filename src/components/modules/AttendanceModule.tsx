@@ -29,6 +29,7 @@ import {
   Filter,
   History,
   Plus,
+  Calendar,
 } from "lucide-react";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
@@ -54,15 +55,49 @@ import { CreateClassModal } from "@/components/modules/CreateClassModal";
 type TabType = "STUDENTS" | "STAFF" | "HISTORY" | "ANALYTICS";
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY" | "EXCUSED";
 
+function getLocalDateString(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getInitials(name?: string | null, fallback = "U"): string {
+  const clean = (name || "").trim();
+  if (!clean) return fallback;
+  return clean
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
+function getStatusBadgeTone(status?: string): string {
+  switch (status) {
+    case "PRESENT":
+      return "bg-chart-2/15 text-chart-2 border border-chart-2/30";
+    case "ABSENT":
+      return "bg-destructive/15 text-destructive border border-destructive/30";
+    case "LATE":
+      return "bg-chart-4/15 text-chart-4 border border-chart-4/30";
+    case "HALF_DAY":
+      return "bg-chart-5/15 text-chart-5 border border-chart-5/30";
+    default:
+      return "bg-chart-3/15 text-chart-3 border border-chart-3/30";
+  }
+}
+
 export default function AttendanceModule() {
   const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
   const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
   const canActivityModify = canModify || activeRole === "TEACHER";
   const canDelete = canModify;
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = getLocalDateString();
   const [activeTab, setActiveTab] = useState<TabType>("STUDENTS");
   const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [dateError, setDateError] = useState("");
   const [selectedSectionId, setSelectedSectionId] = useState("");
   const [showCreateClass, setShowCreateClass] = useState(false);
   const [staffSearchQuery, setStaffSearchQuery] = useState("");
@@ -114,7 +149,6 @@ export default function AttendanceModule() {
     target: "STAFF",
   });
 
-  // Query for general history logs
   const { data: historyAttendanceResponse, refetch: refetchHistoryAtt } = useGetAttendanceQuery({
     tenantId: activeTenantId,
     target: historyTarget,
@@ -130,6 +164,30 @@ export default function AttendanceModule() {
   const staffList = staffResponse?.data || [];
   const studentLogs = studentAttendanceResponse?.data || [];
   const staffLogs = staffAttendanceResponse?.data || [];
+
+  // Date Validation Handler (Prevent selecting future / advanced dates)
+  const handleDateChange = (nextDate: string, allowEmpty = false, setter = setSelectedDate) => {
+    if (!nextDate) {
+      if (allowEmpty) {
+        setDateError("");
+        setter("");
+      } else {
+        setter(todayStr);
+      }
+      return;
+    }
+
+    if (nextDate > todayStr) {
+      setDateError(
+        `Advanced / future date (${nextDate}) is not allowed. Date has been kept within today (${todayStr}).`
+      );
+      setter(allowEmpty ? "" : todayStr);
+      return;
+    }
+
+    setDateError("");
+    setter(nextDate);
+  };
 
   // Flatten all sections
   const allSections = classes.flatMap((cls: any) =>
@@ -153,7 +211,10 @@ export default function AttendanceModule() {
       : [];
 
   const canMarkAttendance =
-    allSections.length > 0 && Boolean(selectedSectionId) && sectionStudents.length > 0;
+    allSections.length > 0 &&
+    Boolean(selectedSectionId) &&
+    sectionStudents.length > 0 &&
+    selectedDate <= todayStr;
 
   // Initialize student attendance sheet
   useEffect(() => {
@@ -167,13 +228,20 @@ export default function AttendanceModule() {
 
   // Initialize staff attendance sheet
   useEffect(() => {
-    const initial: Record<string, { status: AttendanceStatus; checkIn?: string; checkOut?: string; remarks?: string }> = {};
+    const initial: Record<
+      string,
+      { status: AttendanceStatus; checkIn?: string; checkOut?: string; remarks?: string }
+    > = {};
     staffList.forEach((member: any) => {
       const existing = staffLogs.find((l: any) => l.staffId === member.id);
       initial[member.id] = {
         status: (existing?.status as AttendanceStatus) || "PRESENT",
-        checkIn: existing?.checkIn ? new Date(existing.checkIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "08:30 AM",
-        checkOut: existing?.checkOut ? new Date(existing.checkOut).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "04:30 PM",
+        checkIn: existing?.checkIn
+          ? new Date(existing.checkIn).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          : "08:30 AM",
+        checkOut: existing?.checkOut
+          ? new Date(existing.checkOut).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          : "04:30 PM",
         remarks: existing?.remarks || "",
       };
     });
@@ -197,6 +265,11 @@ export default function AttendanceModule() {
   };
 
   const handleSaveStudentAttendance = async () => {
+    if (selectedDate > todayStr) {
+      setDateError(`Future dates cannot be saved. Please choose ${todayStr} or earlier.`);
+      return;
+    }
+
     if (!selectedSectionId) {
       setFeedback("Please select a valid class section.");
       return;
@@ -255,6 +328,11 @@ export default function AttendanceModule() {
   };
 
   const handleSaveStaffAttendance = async () => {
+    if (selectedDate > todayStr) {
+      setDateError(`Future dates cannot be saved. Please choose ${todayStr} or earlier.`);
+      return;
+    }
+
     const records = Object.entries(staffSheet).map(([staffId, data]) => ({
       staffId,
       status: data.status,
@@ -290,8 +368,12 @@ export default function AttendanceModule() {
     setEditStatus((record.status as AttendanceStatus) || "PRESENT");
     setEditRemarks(record.remarks || "");
     if (type === "STAFF") {
-      setEditCheckIn(record.checkIn ? new Date(record.checkIn).toISOString().slice(11, 16) : "08:30");
-      setEditCheckOut(record.checkOut ? new Date(record.checkOut).toISOString().slice(11, 16) : "16:30");
+      setEditCheckIn(
+        record.checkIn ? new Date(record.checkIn).toISOString().slice(11, 16) : "08:30"
+      );
+      setEditCheckOut(
+        record.checkOut ? new Date(record.checkOut).toISOString().slice(11, 16) : "16:30"
+      );
     }
   };
 
@@ -365,7 +447,8 @@ export default function AttendanceModule() {
   const studentAbsentCount = Object.values(studentSheet).filter((s) => s === "ABSENT").length;
   const studentLateCount = Object.values(studentSheet).filter((s) => s === "LATE").length;
   const studentTotal = sectionStudents.length;
-  const studentRate = studentTotal > 0 ? Math.round((studentPresentCount / studentTotal) * 100) : 100;
+  const studentRate =
+    studentTotal > 0 ? Math.round((studentPresentCount / studentTotal) * 100) : 100;
 
   const staffPresentCount = Object.values(staffSheet).filter((s) => s.status === "PRESENT").length;
   const staffAbsentCount = Object.values(staffSheet).filter((s) => s.status === "ABSENT").length;
@@ -378,15 +461,23 @@ export default function AttendanceModule() {
     const name = m.user?.name?.toLowerCase() || "";
     const email = m.user?.email?.toLowerCase() || "";
     const dept = m.department?.name?.toLowerCase() || "";
+    const desig = m.designation?.toLowerCase() || "";
+    const empId = m.employeeId?.toLowerCase() || "";
     const query = staffSearchQuery.toLowerCase();
-    return name.includes(query) || email.includes(query) || dept.includes(query);
+    return (
+      name.includes(query) ||
+      email.includes(query) ||
+      dept.includes(query) ||
+      desig.includes(query) ||
+      empId.includes(query)
+    );
   });
 
   const getTabBadgeClass = (isActive: boolean) =>
-    `ml-1 text-[10px] px-1.5 py-0 ${
+    `ml-1 text-[10px] px-1.5 py-0 font-mono ${
       isActive
         ? "bg-primary-foreground/20 hover:bg-primary-foreground/25 border-primary-foreground/35 text-primary-foreground"
-        : ""
+        : "bg-muted text-foreground border-border"
     }`;
 
   return (
@@ -395,10 +486,14 @@ export default function AttendanceModule() {
         badgeText="Institutional Attendance Portal"
         badgeSubtext={activeTenantName}
         title="Attendance & Daily Roll Call Management"
-        description={`Manage classroom roll calls, faculty morning clock-ins, biometric synchronization, and monthly absentee analytics.`}
+        description="Manage classroom roll calls, faculty morning clock-ins, biometric synchronization, and monthly absentee analytics."
         actions={
           <div className="flex items-center gap-2">
-            <Badge variant="outline" className="text-xs py-1">
+            <Badge
+              variant="outline"
+              className="text-xs py-1 px-2.5 font-mono bg-primary/10 text-primary border-primary/25"
+            >
+              <Calendar className="h-3 w-3 mr-1.5" />
               Date: {selectedDate}
             </Badge>
           </div>
@@ -411,7 +506,7 @@ export default function AttendanceModule() {
           variant={activeTab === "STUDENTS" ? "default" : "ghost"}
           size="sm"
           onClick={() => setActiveTab("STUDENTS")}
-          className="gap-2 text-xs font-semibold h-9 rounded-lg"
+          className="gap-2 text-xs font-semibold h-9 rounded-lg cursor-pointer"
         >
           <GraduationCap className="h-4 w-4" />
           Student Roll Call
@@ -428,10 +523,10 @@ export default function AttendanceModule() {
             variant={activeTab === "STAFF" ? "default" : "ghost"}
             size="sm"
             onClick={() => setActiveTab("STAFF")}
-            className="gap-2 text-xs font-semibold h-9 rounded-lg"
+            className="gap-2 text-xs font-semibold h-9 rounded-lg cursor-pointer"
           >
             <Briefcase className="h-4 w-4" />
-            Teacher & Staff Attendance
+            Teacher &amp; Staff Attendance
             <Badge
               variant={activeTab === "STAFF" ? "ghost" : "outline"}
               className={getTabBadgeClass(activeTab === "STAFF")}
@@ -446,7 +541,7 @@ export default function AttendanceModule() {
             variant={activeTab === "HISTORY" ? "default" : "ghost"}
             size="sm"
             onClick={() => setActiveTab("HISTORY")}
-            className="gap-2 text-xs font-semibold h-9 rounded-lg"
+            className="gap-2 text-xs font-semibold h-9 rounded-lg cursor-pointer"
           >
             <History className="h-4 w-4" />
             {canDelete ? "Attendance Logs (Edit / Delete)" : "Attendance Logs (Edit)"}
@@ -463,19 +558,43 @@ export default function AttendanceModule() {
           variant={activeTab === "ANALYTICS" ? "default" : "ghost"}
           size="sm"
           onClick={() => setActiveTab("ANALYTICS")}
-          className="gap-2 text-xs font-semibold h-9 rounded-lg"
+          className="gap-2 text-xs font-semibold h-9 rounded-lg cursor-pointer"
         >
           <BarChart3 className="h-4 w-4" />
-          Monthly Attendance Analytics & Alerts
+          Monthly Attendance Analytics &amp; Alerts
         </Button>
       </div>
+
+      {/* Future / Advanced Date Validation Alert */}
+      {dateError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl text-xs font-medium flex items-center justify-between gap-2 bg-destructive/10 text-destructive border border-destructive/30 animate-in fade-in-50"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{dateError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setDateError("")}
+            className="h-6 px-2 text-[11px] text-destructive hover:bg-destructive/15 cursor-pointer"
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
 
       {feedback && (
         <div
           className={`p-3.5 rounded-xl text-xs font-medium flex items-center gap-2 animate-in fade-in-50 ${
-            feedback.includes("success") || feedback.includes("saved") || feedback.includes("synchronized")
-              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-              : "bg-destructive/10 text-destructive border border-destructive/20"
+            feedback.includes("success") ||
+            feedback.includes("saved") ||
+            feedback.includes("synchronized")
+              ? "bg-chart-2/12 text-chart-2 border border-chart-2/30"
+              : "bg-destructive/10 text-destructive border border-destructive/25"
           }`}
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
@@ -486,57 +605,89 @@ export default function AttendanceModule() {
       {/* TAB 1: STUDENT ATTENDANCE */}
       {activeTab === "STUDENTS" && (
         <div className="space-y-6">
-          {/* Metrics Row */}
+          {/* Variable-Color Metrics Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCard
               title="Attendance Standing"
               value={`${studentRate}%`}
               description="Classroom presence ratio"
               icon={CalendarCheck}
+              iconColor="text-primary"
+              iconBg="bg-primary/15"
+              accentClass="border-t-2 border-t-primary bg-gradient-to-br from-primary/[0.06] to-card"
             />
             <MetricCard
               title="Present in Class"
               value={studentPresentCount.toString()}
               description="Students present today"
               icon={CheckCircle2}
+              iconColor="text-chart-2"
+              iconBg="bg-chart-2/15"
+              accentClass="border-t-2 border-t-chart-2 bg-gradient-to-br from-chart-2/[0.06] to-card"
             />
             <MetricCard
               title="Absent Today"
               value={studentAbsentCount.toString()}
               description="Requires guardian SMS alert"
               icon={XCircle}
+              iconColor="text-destructive"
+              iconBg="bg-destructive/15"
+              accentClass="border-t-2 border-t-destructive bg-gradient-to-br from-destructive/[0.06] to-card"
             />
             <MetricCard
               title="Late Arrivals"
               value={studentLateCount.toString()}
               description="Marked tardy at morning bell"
               icon={Clock}
+              iconColor="text-chart-4"
+              iconBg="bg-chart-4/15"
+              accentClass="border-t-2 border-t-chart-4 bg-gradient-to-br from-chart-4/[0.06] to-card"
             />
           </div>
 
           {/* Controls & Filter Bar */}
-          <Card className="rounded-xl border border-border bg-card p-4 shadow-xs">
-            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="space-y-1">
-                  <Label>Select Date</Label>
+          <Card className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.04] via-card to-chart-5/[0.04] p-4 shadow-xs">
+            <div className="flex flex-col md:flex-row items-stretch md:items-end justify-between gap-4">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="text-[11px] font-semibold text-foreground/85">
+                      Select Date
+                    </Label>
+                    <Badge
+                      variant="outline"
+                      className="text-[9px] py-0 px-1.5 font-mono bg-primary/10 text-primary border-primary/25"
+                    >
+                      Max: Today
+                    </Badge>
+                  </div>
                   <Input
                     type="date"
                     value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    className="h-9 rounded-lg text-xs"
+                    max={todayStr}
+                    onChange={(e) => handleDateChange(e.target.value)}
+                    className={`h-9 rounded-lg text-xs bg-card ${
+                      dateError ? "border-destructive ring-1 ring-destructive/30" : "border-border/80"
+                    }`}
                   />
                 </div>
 
-                <div className="space-y-1 min-w-[210px]">
-                  <Label>Class &amp; Section</Label>
+                <div className="space-y-1.5 min-w-[230px]">
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Class &amp; Section
+                  </Label>
                   <div className="flex items-center gap-2">
                     <div className="flex-1">
                       <ShadcnSelect
                         value={selectedSectionId}
                         onValueChange={setSelectedSectionId}
                         disabled={allSections.length === 0}
-                        placeholder={allSections.length === 0 ? "No Class / Section Available" : "Select class section"}
+                        className="bg-card border-border/80"
+                        placeholder={
+                          allSections.length === 0
+                            ? "No Class / Section Available"
+                            : "Select class section"
+                        }
                         options={allSections.map((sec: any) => {
                           const secDisplay = sec.name?.toLowerCase().startsWith("section")
                             ? sec.name
@@ -555,7 +706,7 @@ export default function AttendanceModule() {
                         size="sm"
                         onClick={() => setShowCreateClass(true)}
                         title="Create new class"
-                        className="h-9 px-2.5 rounded-lg text-xs font-medium shrink-0 cursor-pointer"
+                        className="h-9 px-2.5 rounded-lg text-xs font-medium shrink-0 cursor-pointer bg-card border-primary/25 text-primary hover:bg-primary/10"
                       >
                         <Plus className="h-3.5 w-3.5 mr-1" />
                         Class
@@ -570,24 +721,32 @@ export default function AttendanceModule() {
               )}
 
               {canActivityModify ? (
-                <div className="flex items-center gap-2 self-end md:self-center">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={markAllStudentsPresent}
                     disabled={!canMarkAttendance}
-                    title={!canMarkAttendance ? "Select a class with enrolled students to mark attendance" : "Mark all students present"}
-                    className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    title={
+                      !canMarkAttendance
+                        ? "Select a class with enrolled students to mark attendance"
+                        : "Mark all students present"
+                    }
+                    className="h-9 rounded-lg px-3.5 text-xs font-semibold cursor-pointer bg-card border-chart-2/30 text-chart-2 hover:bg-chart-2/10 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <CheckCheck className="h-3.5 w-3.5 mr-1.5 text-emerald-600 dark:text-emerald-400" />
+                    <CheckCheck className="h-3.5 w-3.5 mr-1.5" />
                     Mark All Present
                   </Button>
                   <Button
                     size="sm"
                     onClick={handleSaveStudentAttendance}
                     disabled={isSubmitting || !canMarkAttendance}
-                    title={!canMarkAttendance ? "Select a class with enrolled students to save roll call" : "Save attendance roll call"}
-                    className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+                    title={
+                      !canMarkAttendance
+                        ? "Select a class with enrolled students to save roll call"
+                        : "Save attendance roll call"
+                    }
+                    className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Save className="h-3.5 w-3.5 mr-1.5" />
                     {isSubmitting ? "Saving..." : "Save Roll Call"}
@@ -602,75 +761,111 @@ export default function AttendanceModule() {
           </Card>
 
           {/* Student Roster Table */}
-          <Card className="rounded-xl border border-border bg-card shadow-xs">
-            <CardHeader className="pb-3 border-b border-border flex flex-row items-center justify-between">
+          <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+            <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-2/[0.06] flex flex-row items-center justify-between">
               <div>
-                <CardTitle className="text-base font-semibold text-foreground">
-                  Section Roster & Roll Call Sheet
+                <CardTitle className="text-base font-bold text-foreground">
+                  Section Roster &amp; Roll Call Sheet
                 </CardTitle>
                 <CardDescription className="text-xs text-muted-foreground">
-                  Record daily attendance for {selectedDate}. Toggle buttons update student status instantly.
+                  Record daily attendance for {selectedDate}. Toggle buttons update student status
+                  instantly.
                 </CardDescription>
               </div>
-              <Badge variant="outline" className="rounded-md px-2 py-0.5 text-[11px] font-mono">
+              <Badge
+                variant="outline"
+                className="rounded-md px-2.5 py-0.5 text-[11px] font-mono bg-primary/12 text-primary border-primary/25"
+              >
                 {sectionStudents.length} Students
               </Badge>
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <Table>
-                  <TableHeader className="bg-muted/40">
+                  <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                     <TableRow className="border-b border-border hover:bg-transparent">
-                      <TableHead className="text-xs font-semibold text-muted-foreground w-16">Roll</TableHead>
-                      <TableHead className="text-xs font-semibold text-muted-foreground">Student Name</TableHead>
-                      <TableHead className="text-xs font-semibold text-muted-foreground">Admission ID</TableHead>
-                      <TableHead className="text-xs font-semibold text-muted-foreground">Current Status</TableHead>
-                      <TableHead className="text-xs font-semibold text-muted-foreground text-right">Toggle Status</TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-24">
+                        Roll
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Student Name
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Admission ID
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Current Status
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                        Toggle Status
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {sectionStudents.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center py-8 text-xs text-muted-foreground">
+                        <TableCell
+                          colSpan={5}
+                          className="text-center py-10 text-xs text-muted-foreground"
+                        >
                           No students enrolled in this section.
                         </TableCell>
                       </TableRow>
                     ) : (
-                      sectionStudents.map((st: any) => {
+                      sectionStudents.map((st: any, idx: number) => {
                         const status = studentSheet[st.id] || "PRESENT";
                         const existingLog = studentLogs.find((l: any) => l.studentId === st.id);
+                        const sName = st.user?.name || "Student";
+
                         return (
-                          <TableRow key={st.id} className="border-b border-border/50 hover:bg-muted/30">
-                            <TableCell className="font-mono text-xs font-bold text-foreground">
-                              #{st.rollNumber}
+                          <TableRow
+                            key={st.id}
+                            className={`border-b border-border/50 transition-colors hover:bg-primary/[0.04] ${
+                              idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                            }`}
+                          >
+                            <TableCell className="pl-5">
+                              <Badge
+                                variant="outline"
+                                className="font-mono text-[11px] font-bold bg-chart-5/12 text-chart-5 border-chart-5/25"
+                              >
+                                #{st.rollNumber}
+                              </Badge>
                             </TableCell>
                             <TableCell>
-                              <div className="font-medium text-xs text-foreground">
-                                {st.user?.name || "Student"}
+                              <div className="flex items-center gap-2.5">
+                                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0">
+                                  {getInitials(sName, "ST")}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-xs text-foreground truncate">
+                                    {sName}
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground truncate">
+                                    {st.user?.email}
+                                  </div>
+                                </div>
                               </div>
-                              <div className="text-[10px] text-muted-foreground">
-                                {st.user?.email}
-                              </div>
-                            </TableCell>
-                            <TableCell className="font-mono text-xs text-muted-foreground">
-                              {st.admissionNumber}
                             </TableCell>
                             <TableCell>
                               <Badge
-                                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                                  status === "PRESENT"
-                                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
-                                    : status === "ABSENT"
-                                    ? "bg-destructive/15 text-destructive border border-destructive/30"
-                                    : status === "LATE"
-                                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
-                                    : "bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30"
-                                }`}
+                                variant="outline"
+                                className="font-mono text-[11px] bg-chart-3/10 text-chart-3 border-chart-3/25"
+                              >
+                                {st.admissionNumber}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${getStatusBadgeTone(
+                                  status
+                                )}`}
                               >
                                 {status}
                               </Badge>
                             </TableCell>
-                            <TableCell className="text-right">
+                            <TableCell className="text-right pr-5">
                               {canActivityModify ? (
                                 <div className="flex items-center justify-end gap-1">
                                   <Button
@@ -678,8 +873,10 @@ export default function AttendanceModule() {
                                     size="sm"
                                     variant={status === "PRESENT" ? "default" : "outline"}
                                     onClick={() => handleStudentStatusChange(st.id, "PRESENT")}
-                                    className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
-                                      status === "PRESENT" ? "bg-emerald-600 text-white" : ""
+                                    className={`h-7 px-2.5 text-[11px] rounded-md font-semibold cursor-pointer ${
+                                      status === "PRESENT"
+                                        ? "bg-chart-2 text-primary-foreground border-chart-2 hover:bg-chart-2/90"
+                                        : "hover:border-chart-2/40 hover:text-chart-2"
                                     }`}
                                   >
                                     Present
@@ -689,8 +886,10 @@ export default function AttendanceModule() {
                                     size="sm"
                                     variant={status === "ABSENT" ? "default" : "outline"}
                                     onClick={() => handleStudentStatusChange(st.id, "ABSENT")}
-                                    className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
-                                      status === "ABSENT" ? "bg-destructive text-destructive-foreground" : ""
+                                    className={`h-7 px-2.5 text-[11px] rounded-md font-semibold cursor-pointer ${
+                                      status === "ABSENT"
+                                        ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                        : "hover:border-destructive/40 hover:text-destructive"
                                     }`}
                                   >
                                     Absent
@@ -700,8 +899,10 @@ export default function AttendanceModule() {
                                     size="sm"
                                     variant={status === "LATE" ? "default" : "outline"}
                                     onClick={() => handleStudentStatusChange(st.id, "LATE")}
-                                    className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
-                                      status === "LATE" ? "bg-amber-600 text-white" : ""
+                                    className={`h-7 px-2.5 text-[11px] rounded-md font-semibold cursor-pointer ${
+                                      status === "LATE"
+                                        ? "bg-chart-4 text-primary-foreground border-chart-4 hover:bg-chart-4/90"
+                                        : "hover:border-chart-4/40 hover:text-chart-4"
                                     }`}
                                   >
                                     Late
@@ -711,8 +912,10 @@ export default function AttendanceModule() {
                                     size="sm"
                                     variant={status === "EXCUSED" ? "default" : "outline"}
                                     onClick={() => handleStudentStatusChange(st.id, "EXCUSED")}
-                                    className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
-                                      status === "EXCUSED" ? "bg-blue-600 text-white" : ""
+                                    className={`h-7 px-2.5 text-[11px] rounded-md font-semibold cursor-pointer ${
+                                      status === "EXCUSED"
+                                        ? "bg-chart-3 text-primary-foreground border-chart-3 hover:bg-chart-3/90"
+                                        : "hover:border-chart-3/40 hover:text-chart-3"
                                     }`}
                                   >
                                     Excused
@@ -721,10 +924,10 @@ export default function AttendanceModule() {
                                     <>
                                       <Button
                                         type="button"
-                                        size="sm"
-                                        variant="ghost"
+                                        size="icon-sm"
+                                        variant="outline"
                                         onClick={() => handleOpenEdit(existingLog, "STUDENT")}
-                                        className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
+                                        className="ml-1 text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
                                         title="Edit Student Attendance"
                                       >
                                         <WithiconsEditDuo className="h-3.5 w-3.5" />
@@ -732,10 +935,16 @@ export default function AttendanceModule() {
                                       {canDelete && (
                                         <Button
                                           type="button"
-                                          size="sm"
-                                          variant="ghost"
-                                          onClick={() => setDeletingRecord({ ...existingLog, _type: "STUDENT", label: `${st.user?.name || "Student"} (${selectedDate})` })}
-                                          className="h-7 w-7 p-0 text-destructive/70 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                                          size="icon-sm"
+                                          variant="outline"
+                                          onClick={() =>
+                                            setDeletingRecord({
+                                              ...existingLog,
+                                              _type: "STUDENT",
+                                              label: `${sName} (${selectedDate})`,
+                                            })
+                                          }
+                                          className="text-destructive border-destructive/25 bg-destructive/8 hover:bg-destructive/15 cursor-pointer"
                                           title="Delete Attendance Record"
                                         >
                                           <IcTwotoneDelete className="h-3.5 w-3.5" />
@@ -745,7 +954,10 @@ export default function AttendanceModule() {
                                   )}
                                 </div>
                               ) : (
-                                <Badge variant="outline" className="text-[10px] font-mono text-muted-foreground">
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] font-mono text-muted-foreground"
+                                >
                                   View Only
                                 </Badge>
                               )}
@@ -765,79 +977,106 @@ export default function AttendanceModule() {
       {/* TAB 2: TEACHER & STAFF ATTENDANCE */}
       {activeTab === "STAFF" && (
         <div className="space-y-6">
-          {/* Metrics Row */}
+          {/* Variable-Color Metrics Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCard
               title="Faculty Attendance"
               value={`${staffRate}%`}
               description="Present faculty percentage"
               icon={UserCheck}
+              iconColor="text-primary"
+              iconBg="bg-primary/15"
+              accentClass="border-t-2 border-t-primary bg-gradient-to-br from-primary/[0.06] to-card"
             />
             <MetricCard
               title="Present Teachers"
               value={staffPresentCount.toString()}
               description="On-campus active duty"
               icon={CheckCircle2}
+              iconColor="text-chart-2"
+              iconBg="bg-chart-2/15"
+              accentClass="border-t-2 border-t-chart-2 bg-gradient-to-br from-chart-2/[0.06] to-card"
             />
             <MetricCard
               title="Staff Absent"
               value={staffAbsentCount.toString()}
               description="Unscheduled absence"
               icon={XCircle}
+              iconColor="text-destructive"
+              iconBg="bg-destructive/15"
+              accentClass="border-t-2 border-t-destructive bg-gradient-to-br from-destructive/[0.06] to-card"
             />
             <MetricCard
               title="Late Clock-ins"
               value={staffLateCount.toString()}
               description="Arrived past 08:30 AM"
               icon={Clock}
+              iconColor="text-chart-4"
+              iconBg="bg-chart-4/15"
+              accentClass="border-t-2 border-t-chart-4 bg-gradient-to-br from-chart-4/[0.06] to-card"
             />
           </div>
 
           {/* Controls & Search */}
-          <Card className="rounded-xl border border-border bg-card p-4 shadow-xs">
-            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="space-y-1">
-                  <Label>Select Date</Label>
+          <Card className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.04] via-card to-chart-5/[0.04] p-4 shadow-xs">
+            <div className="flex flex-col md:flex-row items-stretch md:items-end justify-between gap-4">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="text-[11px] font-semibold text-foreground/85">
+                      Select Date
+                    </Label>
+                    <Badge
+                      variant="outline"
+                      className="text-[9px] py-0 px-1.5 font-mono bg-primary/10 text-primary border-primary/25"
+                    >
+                      Max: Today
+                    </Badge>
+                  </div>
                   <Input
                     type="date"
                     value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    className="h-9 rounded-lg text-xs"
+                    max={todayStr}
+                    onChange={(e) => handleDateChange(e.target.value)}
+                    className={`h-9 rounded-lg text-xs bg-card ${
+                      dateError ? "border-destructive ring-1 ring-destructive/30" : "border-border/80"
+                    }`}
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <Label>Search Faculty</Label>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Search Faculty
+                  </Label>
                   <div className="relative">
-                    <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary" />
                     <Input
                       type="text"
-                      placeholder="Search by name or department..."
+                      placeholder="Search by name, Emp ID, or department..."
                       value={staffSearchQuery}
                       onChange={(e) => setStaffSearchQuery(e.target.value)}
-                      className="h-9 rounded-lg text-xs pl-8 w-60"
+                      className="h-9 rounded-lg text-xs pl-8 w-64 bg-card border-border/80"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 self-end md:self-center">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={markAllStaffPresent}
-                  disabled={filteredStaffList.length === 0}
-                  className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={filteredStaffList.length === 0 || selectedDate > todayStr}
+                  className="h-9 rounded-lg px-3.5 text-xs font-semibold cursor-pointer bg-card border-chart-2/30 text-chart-2 hover:bg-chart-2/10 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <CheckCheck className="h-3.5 w-3.5 mr-1.5 text-emerald-600 dark:text-emerald-400" />
+                  <CheckCheck className="h-3.5 w-3.5 mr-1.5" />
                   Quick All Staff Present
                 </Button>
                 <Button
                   size="sm"
                   onClick={handleSaveStaffAttendance}
-                  disabled={isSubmitting || staffList.length === 0}
-                  className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+                  disabled={isSubmitting || staffList.length === 0 || selectedDate > todayStr}
+                  className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5 mr-1.5" />
                   {isSubmitting ? "Saving..." : "Save Faculty Attendance"}
@@ -847,42 +1086,61 @@ export default function AttendanceModule() {
           </Card>
 
           {/* Staff Roster Table */}
-          <Card className="rounded-xl border border-border bg-card shadow-xs">
-            <CardHeader className="pb-3 border-b border-border flex flex-row items-center justify-between">
+          <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+            <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.06] flex flex-row items-center justify-between">
               <div>
-                <CardTitle className="text-base font-semibold text-foreground">
-                  Faculty & Staff Daily Attendance Roster
+                <CardTitle className="text-base font-bold text-foreground">
+                  Faculty &amp; Staff Daily Attendance Roster
                 </CardTitle>
                 <CardDescription className="text-xs text-muted-foreground">
-                  Daily clock-in times, departure stamps, and attendance status logs for {selectedDate}.
+                  Daily clock-in times, departure stamps, and attendance status logs for{" "}
+                  {selectedDate}.
                 </CardDescription>
               </div>
-              <Badge variant="outline" className="rounded-md px-2 py-0.5 text-[11px] font-mono">
+              <Badge
+                variant="outline"
+                className="rounded-md px-2.5 py-0.5 text-[11px] font-mono bg-primary/12 text-primary border-primary/25"
+              >
                 {filteredStaffList.length} Faculty Members
               </Badge>
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <Table>
-                  <TableHeader className="bg-muted/40">
+                  <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                     <TableRow className="border-b border-border hover:bg-transparent">
-                      <TableHead className="text-xs font-semibold text-muted-foreground w-28">Emp ID</TableHead>
-                      <TableHead className="text-xs font-semibold text-muted-foreground">Faculty Member</TableHead>
-                      <TableHead className="text-xs font-semibold text-muted-foreground">Department & Designation</TableHead>
-                      <TableHead className="text-xs font-semibold text-muted-foreground">Check-in / Check-out</TableHead>
-                      <TableHead className="text-xs font-semibold text-muted-foreground">Status</TableHead>
-                      <TableHead className="text-xs font-semibold text-muted-foreground text-right">Actions</TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-32">
+                        Emp ID
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Faculty Member
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Department &amp; Designation
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Check-in / Check-out
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Status
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                        Actions
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filteredStaffList.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={6} className="text-center py-8 text-xs text-muted-foreground">
+                        <TableCell
+                          colSpan={6}
+                          className="text-center py-10 text-xs text-muted-foreground"
+                        >
                           No faculty members found matching your search.
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredStaffList.map((m: any) => {
+                      filteredStaffList.map((m: any, idx: number) => {
                         const att = staffSheet[m.id] || {
                           status: "PRESENT",
                           checkIn: "08:30 AM",
@@ -890,62 +1148,83 @@ export default function AttendanceModule() {
                           remarks: "",
                         };
                         const existingStaffLog = staffLogs.find((l: any) => l.staffId === m.id);
+                        const fName = m.user?.name || "Teacher";
+
                         return (
-                          <TableRow key={m.id} className="border-b border-border/50 hover:bg-muted/30">
-                            <TableCell className="font-mono text-xs font-bold text-foreground">
-                              {m.employeeId}
+                          <TableRow
+                            key={m.id}
+                            className={`border-b border-border/50 transition-colors hover:bg-primary/[0.04] ${
+                              idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                            }`}
+                          >
+                            <TableCell className="pl-5">
+                              <Badge
+                                variant="outline"
+                                className="font-mono text-[11px] font-medium bg-chart-3/10 text-chart-3 border-chart-3/25"
+                              >
+                                {m.employeeId}
+                              </Badge>
                             </TableCell>
                             <TableCell>
-                              <div className="font-medium text-xs text-foreground">
-                                {m.user?.name || "Teacher"}
-                              </div>
-                              <div className="text-[10px] text-muted-foreground">
-                                {m.user?.email}
+                              <div className="flex items-center gap-2.5">
+                                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0">
+                                  {getInitials(fName, "FM")}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-xs text-foreground truncate">
+                                    {fName}
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground truncate">
+                                    {m.user?.email}
+                                  </div>
+                                </div>
                               </div>
                             </TableCell>
                             <TableCell>
-                              <div className="text-xs font-medium text-foreground">
-                                {m.department?.name || "Academics"}
-                              </div>
-                              <div className="text-[10px] text-muted-foreground">
-                                {m.designation || "Faculty Member"}
+                              <div className="space-y-1">
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] font-semibold px-2 py-0 bg-chart-5/10 text-chart-5 border-chart-5/25"
+                                >
+                                  {m.department?.name || "Academics"}
+                                </Badge>
+                                <div className="text-[11px] text-muted-foreground">
+                                  {m.designation || "Faculty Member"}
+                                </div>
                               </div>
                             </TableCell>
                             <TableCell>
-                              <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground">
-                                <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                              <div className="inline-flex items-center gap-1.5 text-[11px] font-mono">
+                                <span className="px-1.5 py-0.5 rounded bg-chart-2/12 text-chart-2 font-semibold">
                                   In: {att.checkIn || "08:30 AM"}
                                 </span>
-                                <span>&bull;</span>
-                                <span className="text-foreground">
+                                <span className="text-muted-foreground">&bull;</span>
+                                <span className="px-1.5 py-0.5 rounded bg-chart-3/12 text-chart-3 font-semibold">
                                   Out: {att.checkOut || "04:30 PM"}
                                 </span>
                               </div>
                             </TableCell>
                             <TableCell>
                               <Badge
-                                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                                  att.status === "PRESENT"
-                                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
-                                    : att.status === "ABSENT"
-                                    ? "bg-destructive/15 text-destructive border border-destructive/30"
-                                    : att.status === "LATE"
-                                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
-                                    : "bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30"
-                                }`}
+                                variant="outline"
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${getStatusBadgeTone(
+                                  att.status
+                                )}`}
                               >
                                 {att.status}
                               </Badge>
                             </TableCell>
-                            <TableCell className="text-right">
+                            <TableCell className="text-right pr-5">
                               <div className="flex items-center justify-end gap-1">
                                 <Button
                                   type="button"
                                   size="sm"
                                   variant={att.status === "PRESENT" ? "default" : "outline"}
                                   onClick={() => handleStaffStatusChange(m.id, "PRESENT")}
-                                  className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
-                                    att.status === "PRESENT" ? "bg-emerald-600 text-white" : ""
+                                  className={`h-7 px-2.5 text-[11px] rounded-md font-semibold cursor-pointer ${
+                                    att.status === "PRESENT"
+                                      ? "bg-chart-2 text-primary-foreground border-chart-2 hover:bg-chart-2/90"
+                                      : "hover:border-chart-2/40 hover:text-chart-2"
                                   }`}
                                 >
                                   Present
@@ -955,8 +1234,10 @@ export default function AttendanceModule() {
                                   size="sm"
                                   variant={att.status === "LATE" ? "default" : "outline"}
                                   onClick={() => handleStaffStatusChange(m.id, "LATE")}
-                                  className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
-                                    att.status === "LATE" ? "bg-amber-600 text-white" : ""
+                                  className={`h-7 px-2.5 text-[11px] rounded-md font-semibold cursor-pointer ${
+                                    att.status === "LATE"
+                                      ? "bg-chart-4 text-primary-foreground border-chart-4 hover:bg-chart-4/90"
+                                      : "hover:border-chart-4/40 hover:text-chart-4"
                                   }`}
                                 >
                                   Late
@@ -966,8 +1247,10 @@ export default function AttendanceModule() {
                                   size="sm"
                                   variant={att.status === "ABSENT" ? "default" : "outline"}
                                   onClick={() => handleStaffStatusChange(m.id, "ABSENT")}
-                                  className={`h-7 px-2 text-[11px] rounded-md font-medium cursor-pointer ${
-                                    att.status === "ABSENT" ? "bg-destructive text-destructive-foreground" : ""
+                                  className={`h-7 px-2.5 text-[11px] rounded-md font-semibold cursor-pointer ${
+                                    att.status === "ABSENT"
+                                      ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                      : "hover:border-destructive/40 hover:text-destructive"
                                   }`}
                                 >
                                   Absent
@@ -976,20 +1259,26 @@ export default function AttendanceModule() {
                                   <>
                                     <Button
                                       type="button"
-                                      size="sm"
-                                      variant="ghost"
+                                      size="icon-sm"
+                                      variant="outline"
                                       onClick={() => handleOpenEdit(existingStaffLog, "STAFF")}
-                                      className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
+                                      className="ml-1 text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
                                       title="Edit Faculty Attendance"
                                     >
                                       <WithiconsEditDuo className="h-3.5 w-3.5" />
                                     </Button>
                                     <Button
                                       type="button"
-                                      size="sm"
-                                      variant="ghost"
-                                      onClick={() => setDeletingRecord({ ...existingStaffLog, _type: "STAFF", label: `${m.user?.name || "Faculty"} (${selectedDate})` })}
-                                      className="h-7 w-7 p-0 text-destructive/70 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                                      size="icon-sm"
+                                      variant="outline"
+                                      onClick={() =>
+                                        setDeletingRecord({
+                                          ...existingStaffLog,
+                                          _type: "STAFF",
+                                          label: `${fName} (${selectedDate})`,
+                                        })
+                                      }
+                                      className="text-destructive border-destructive/25 bg-destructive/8 hover:bg-destructive/15 cursor-pointer"
                                       title="Delete Attendance Record"
                                     >
                                       <IcTwotoneDelete className="h-3.5 w-3.5" />
@@ -1013,14 +1302,17 @@ export default function AttendanceModule() {
       {/* TAB 3: ATTENDANCE HISTORY & ADMIN EDIT / DELETE */}
       {activeTab === "HISTORY" && (
         <div className="space-y-6">
-          <Card className="rounded-xl border border-border bg-card p-4 shadow-xs">
-            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="space-y-1 min-w-[210px]">
-                  <Label>Roster Target</Label>
+          <Card className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.04] via-card to-chart-5/[0.04] p-4 shadow-xs">
+            <div className="flex flex-col md:flex-row items-stretch md:items-end justify-between gap-4">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1.5 min-w-[210px]">
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Roster Target
+                  </Label>
                   <ShadcnSelect
                     value={historyTarget}
                     onValueChange={(val) => setHistoryTarget(val as "STUDENT" | "STAFF")}
+                    className="bg-card border-border/80"
                     options={[
                       { value: "STUDENT", label: "Students Attendance" },
                       { value: "STAFF", label: "Teachers & Staff Attendance" },
@@ -1028,26 +1320,38 @@ export default function AttendanceModule() {
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <Label>Filter By Date (Optional)</Label>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="text-[11px] font-semibold text-foreground/85">
+                      Filter By Date (Optional)
+                    </Label>
+                    <Badge
+                      variant="outline"
+                      className="text-[9px] py-0 px-1.5 font-mono bg-primary/10 text-primary border-primary/25"
+                    >
+                      Max: Today
+                    </Badge>
+                  </div>
                   <Input
                     type="date"
                     value={historyDate}
-                    onChange={(e) => setHistoryDate(e.target.value)}
-                    className="h-9 rounded-lg text-xs"
+                    max={todayStr}
+                    onChange={(e) => handleDateChange(e.target.value, true, setHistoryDate)}
+                    className="h-9 rounded-lg text-xs bg-card border-border/80"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 self-end md:self-center">
+              <div className="flex items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => {
                     setHistoryDate("");
+                    setDateError("");
                     refetchHistoryAtt();
                   }}
-                  className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+                  className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30"
                 >
                   <Filter className="h-3.5 w-3.5 mr-1.5" />
                   Reset Filter
@@ -1056,114 +1360,163 @@ export default function AttendanceModule() {
             </div>
           </Card>
 
-          <Card className="rounded-xl border border-border bg-card shadow-xs">
-            <CardHeader className="pb-3 border-b border-border flex flex-row items-center justify-between">
+          <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+            <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.06] flex flex-row items-center justify-between">
               <div>
-                <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
+                <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
                   <History className="h-4 w-4 text-primary" />
                   Recorded Attendance History Logs
                 </CardTitle>
                 <CardDescription className="text-xs text-muted-foreground">
-                  As an administrator, you can modify attendance status, clock timestamps, or delete incorrect logs.
+                  As an administrator, you can modify attendance status, clock timestamps, or delete
+                  incorrect logs.
                 </CardDescription>
               </div>
-              <Badge variant="outline" className="rounded-md px-2 py-0.5 text-[11px] font-mono">
+              <Badge
+                variant="outline"
+                className="rounded-md px-2.5 py-0.5 text-[11px] font-mono bg-primary/12 text-primary border-primary/25"
+              >
                 {(historyAttendanceResponse?.data || []).length} Records Found
               </Badge>
             </CardHeader>
             <CardContent className="p-0">
-              <Table>
-                <TableHeader className="bg-muted/40">
-                  <TableRow className="border-b border-border hover:bg-transparent">
-                    <TableHead className="text-xs font-semibold text-muted-foreground">Date</TableHead>
-                    <TableHead className="text-xs font-semibold text-muted-foreground">
-                      {historyTarget === "STUDENT" ? "Student" : "Staff Member"}
-                    </TableHead>
-                    <TableHead className="text-xs font-semibold text-muted-foreground">
-                      {historyTarget === "STUDENT" ? "Class & Roll" : "Department"}
-                    </TableHead>
-                    <TableHead className="text-xs font-semibold text-muted-foreground">Status</TableHead>
-                    <TableHead className="text-xs font-semibold text-muted-foreground">Remarks / Timing</TableHead>
-                    <TableHead className="text-xs font-semibold text-muted-foreground text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(historyAttendanceResponse?.data || []).length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-xs text-muted-foreground">
-                        No recorded attendance logs found for this filter.
-                      </TableCell>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
+                    <TableRow className="border-b border-border hover:bg-transparent">
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                        Date
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        {historyTarget === "STUDENT" ? "Student" : "Staff Member"}
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        {historyTarget === "STUDENT" ? "Class & Roll" : "Department"}
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Status
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Remarks / Timing
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                        Actions
+                      </TableHead>
                     </TableRow>
-                  ) : (
-                    (historyAttendanceResponse?.data || []).map((row: any) => {
-                      const dateDisplay = row.date ? new Date(row.date).toLocaleDateString() : "-";
-                      const name = historyTarget === "STUDENT" ? row.student?.user?.name || "Student" : row.staff?.user?.name || "Teacher";
-                      const email = historyTarget === "STUDENT" ? row.student?.user?.email : row.staff?.user?.email;
-                      const subtext = historyTarget === "STUDENT" ? `Roll #${row.student?.rollNumber || "-"} · Adm: ${row.student?.admissionNumber || "-"}` : `${row.staff?.department?.name || "Academics"} · ${row.staff?.employeeId || "-"}`;
-                      
-                      return (
-                        <TableRow key={row.id} className="border-b border-border/50 hover:bg-muted/30">
-                          <TableCell className="font-mono text-xs text-foreground font-medium">
-                            {dateDisplay}
-                          </TableCell>
-                          <TableCell>
-                            <div className="font-medium text-xs text-foreground">{name}</div>
-                            <div className="text-[10px] text-muted-foreground">{email}</div>
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground">
-                            {subtext}
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                                row.status === "PRESENT"
-                                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
-                                  : row.status === "ABSENT"
-                                  ? "bg-destructive/15 text-destructive border border-destructive/30"
-                                  : row.status === "LATE"
-                                  ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
-                                  : "bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30"
-                              }`}
-                            >
-                              {row.status}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground font-mono">
-                            {historyTarget === "STAFF" && row.checkIn ? (
-                              <span>In: {new Date(row.checkIn).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-                            ) : (
-                              row.remarks || "—"
-                            )}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              <Button
-                                size="sm"
+                  </TableHeader>
+                  <TableBody>
+                    {(historyAttendanceResponse?.data || []).length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={6}
+                          className="text-center py-10 text-xs text-muted-foreground"
+                        >
+                          No recorded attendance logs found for this filter.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      (historyAttendanceResponse?.data || []).map((row: any, idx: number) => {
+                        const dateDisplay = row.date
+                          ? new Date(row.date).toLocaleDateString()
+                          : "-";
+                        const name =
+                          historyTarget === "STUDENT"
+                            ? row.student?.user?.name || "Student"
+                            : row.staff?.user?.name || "Teacher";
+                        const email =
+                          historyTarget === "STUDENT"
+                            ? row.student?.user?.email
+                            : row.staff?.user?.email;
+                        const subtext =
+                          historyTarget === "STUDENT"
+                            ? `Roll #${row.student?.rollNumber || "-"} · Adm: ${
+                                row.student?.admissionNumber || "-"
+                              }`
+                            : `${row.staff?.department?.name || "Academics"} · ${
+                                row.staff?.employeeId || "-"
+                              }`;
+
+                        return (
+                          <TableRow
+                            key={row.id}
+                            className={`border-b border-border/50 transition-colors hover:bg-primary/[0.04] ${
+                              idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                            }`}
+                          >
+                            <TableCell className="pl-5">
+                              <Badge
                                 variant="outline"
-                                onClick={() => handleOpenEdit(row, historyTarget)}
-                                className="h-7 px-2.5 text-[11px] rounded-md flex items-center gap-1 cursor-pointer"
+                                className="font-mono text-[11px] bg-chart-3/10 text-chart-3 border-chart-3/25"
                               >
-                                <WithiconsEditDuo className="h-3 w-3" />
-                                Edit
-                              </Button>
-                              {canDelete && (
+                                {dateDisplay}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div className="font-semibold text-xs text-foreground">{name}</div>
+                              <div className="text-[11px] text-muted-foreground">{email}</div>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground font-mono">
+                              {subtext}
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${getStatusBadgeTone(
+                                  row.status
+                                )}`}
+                              >
+                                {row.status}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground font-mono">
+                              {historyTarget === "STAFF" && row.checkIn ? (
+                                <span className="px-1.5 py-0.5 rounded bg-chart-2/12 text-chart-2 font-semibold">
+                                  In:{" "}
+                                  {new Date(row.checkIn).toLocaleTimeString([], {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </span>
+                              ) : (
+                                row.remarks || "—"
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right pr-5">
+                              <div className="flex items-center justify-end gap-1.5">
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  onClick={() => setDeletingRecord({ ...row, _type: historyTarget, label: `${name} (${dateDisplay})` })}
-                                  className="h-7 px-2 text-[11px] rounded-md border-destructive/30 text-destructive hover:bg-destructive/10 cursor-pointer"
+                                  onClick={() => handleOpenEdit(row, historyTarget)}
+                                  className="h-7 px-2.5 text-[11px] rounded-md flex items-center gap-1 text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
                                 >
-                                  <IcTwotoneDelete className="h-3 w-3" />
+                                  <WithiconsEditDuo className="h-3 w-3" />
+                                  Edit
                                 </Button>
-                              )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
+                                {canDelete && (
+                                  <Button
+                                    size="icon-sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                      setDeletingRecord({
+                                        ...row,
+                                        _type: historyTarget,
+                                        label: `${name} (${dateDisplay})`,
+                                      })
+                                    }
+                                    className="border-destructive/25 bg-destructive/8 text-destructive hover:bg-destructive/15 cursor-pointer"
+                                  >
+                                    <IcTwotoneDelete className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -1174,13 +1527,16 @@ export default function AttendanceModule() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* Student Attendance Rate Summary */}
-            <Card className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
+            <Card className="rounded-xl border border-border border-t-2 border-t-chart-2 bg-gradient-to-br from-chart-2/[0.05] to-card p-5 shadow-xs space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h4 className="text-sm font-semibold text-foreground">Student Overall Rate</h4>
+                  <h4 className="text-sm font-bold text-foreground">Student Overall Rate</h4>
                   <p className="text-xs text-muted-foreground">Aggregate term compliance</p>
                 </div>
-                <Badge variant="outline" className="text-xs font-mono">
+                <Badge
+                  variant="outline"
+                  className="text-xs font-mono bg-chart-2/12 text-chart-2 border-chart-2/30"
+                >
                   {studentRate}%
                 </Badge>
               </div>
@@ -1188,42 +1544,45 @@ export default function AttendanceModule() {
               <div className="space-y-2">
                 <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-emerald-500 rounded-full transition-all"
+                    className="h-full bg-chart-2 rounded-full transition-all"
                     style={{ width: `${studentRate}%` }}
                   />
                 </div>
                 <div className="flex justify-between text-[11px] text-muted-foreground">
                   <span>Target: 85% Minimum</span>
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  <span className="font-semibold text-chart-2">
                     {studentRate >= 85 ? "Compliant" : "Needs Review"}
                   </span>
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border text-center">
-                <div className="p-2 rounded-lg bg-emerald-500/10">
+                <div className="p-2 rounded-lg bg-chart-2/12">
                   <span className="text-[10px] text-muted-foreground block">Present</span>
-                  <span className="font-bold text-xs text-emerald-600 dark:text-emerald-400">{studentPresentCount}</span>
+                  <span className="font-bold text-xs text-chart-2">{studentPresentCount}</span>
                 </div>
-                <div className="p-2 rounded-lg bg-destructive/10">
+                <div className="p-2 rounded-lg bg-destructive/12">
                   <span className="text-[10px] text-muted-foreground block">Absent</span>
                   <span className="font-bold text-xs text-destructive">{studentAbsentCount}</span>
                 </div>
-                <div className="p-2 rounded-lg bg-amber-500/10">
+                <div className="p-2 rounded-lg bg-chart-4/12">
                   <span className="text-[10px] text-muted-foreground block">Late</span>
-                  <span className="font-bold text-xs text-amber-600 dark:text-amber-400">{studentLateCount}</span>
+                  <span className="font-bold text-xs text-chart-4">{studentLateCount}</span>
                 </div>
               </div>
             </Card>
 
             {/* Staff Attendance Summary */}
-            <Card className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
+            <Card className="rounded-xl border border-border border-t-2 border-t-primary bg-gradient-to-br from-primary/[0.05] to-card p-5 shadow-xs space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h4 className="text-sm font-semibold text-foreground">Faculty Punctuality</h4>
+                  <h4 className="text-sm font-bold text-foreground">Faculty Punctuality</h4>
                   <p className="text-xs text-muted-foreground">Daily duty adherence</p>
                 </div>
-                <Badge variant="outline" className="text-xs font-mono">
+                <Badge
+                  variant="outline"
+                  className="text-xs font-mono bg-primary/12 text-primary border-primary/30"
+                >
                   {staffRate}%
                 </Badge>
               </div>
@@ -1231,46 +1590,50 @@ export default function AttendanceModule() {
               <div className="space-y-2">
                 <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-blue-500 rounded-full transition-all"
+                    className="h-full bg-primary rounded-full transition-all"
                     style={{ width: `${staffRate}%` }}
                   />
                 </div>
                 <div className="flex justify-between text-[11px] text-muted-foreground">
                   <span>Official Hours: 08:30 - 16:30</span>
-                  <span className="font-semibold text-blue-600 dark:text-blue-400">Punctual</span>
+                  <span className="font-semibold text-primary">Punctual</span>
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border text-center">
-                <div className="p-2 rounded-lg bg-emerald-500/10">
+                <div className="p-2 rounded-lg bg-chart-2/12">
                   <span className="text-[10px] text-muted-foreground block">On Duty</span>
-                  <span className="font-bold text-xs text-emerald-600 dark:text-emerald-400">{staffPresentCount}</span>
+                  <span className="font-bold text-xs text-chart-2">{staffPresentCount}</span>
                 </div>
-                <div className="p-2 rounded-lg bg-destructive/10">
+                <div className="p-2 rounded-lg bg-destructive/12">
                   <span className="text-[10px] text-muted-foreground block">Leave/Off</span>
                   <span className="font-bold text-xs text-destructive">{staffAbsentCount}</span>
                 </div>
-                <div className="p-2 rounded-lg bg-amber-500/10">
+                <div className="p-2 rounded-lg bg-chart-4/12">
                   <span className="text-[10px] text-muted-foreground block">Delayed</span>
-                  <span className="font-bold text-xs text-amber-600 dark:text-amber-400">{staffLateCount}</span>
+                  <span className="font-bold text-xs text-chart-4">{staffLateCount}</span>
                 </div>
               </div>
             </Card>
 
             {/* Attendance Automation Status */}
-            <Card className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-3">
+            <Card className="rounded-xl border border-border border-t-2 border-t-chart-5 bg-gradient-to-br from-chart-5/[0.05] to-card p-5 shadow-xs space-y-3">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-primary" />
-                <h4 className="text-sm font-semibold text-foreground">Smart SMS Automation</h4>
+                <Sparkles className="h-4 w-4 text-chart-5" />
+                <h4 className="text-sm font-bold text-foreground">Smart SMS Automation</h4>
               </div>
               <p className="text-xs text-muted-foreground">
-                Guardian alerts are dispatched automatically via SMS gateway when student is marked unexcused absent.
+                Guardian alerts are dispatched automatically via SMS gateway when student is marked
+                unexcused absent.
               </p>
               <div className="space-y-2 pt-1 text-xs">
                 <div className="flex justify-between items-center py-1 border-b border-border">
                   <span className="text-muted-foreground">SMS Gateway Status</span>
-                  <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/20">
-                    Active & Connected
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] bg-chart-2/12 text-chart-2 border-chart-2/30"
+                  >
+                    Active &amp; Connected
                   </Badge>
                 </div>
                 <div className="flex justify-between items-center py-1">
@@ -1282,15 +1645,16 @@ export default function AttendanceModule() {
           </div>
 
           {/* At-Risk Absentee Watchlist */}
-          <Card className="rounded-xl border border-border bg-card shadow-xs">
-            <CardHeader className="pb-3 border-b border-border flex flex-row items-center justify-between">
+          <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+            <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-destructive/[0.06] via-card to-chart-4/[0.06] flex flex-row items-center justify-between">
               <div>
-                <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
+                <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
                   <Bell className="h-4 w-4 text-destructive" />
                   At-Risk Student Attendance Watchlist (&lt; 85% Standing)
                 </CardTitle>
                 <CardDescription className="text-xs text-muted-foreground">
-                  Students below required institutional attendance threshold facing potential exam disqualification.
+                  Students below required institutional attendance threshold facing potential exam
+                  disqualification.
                 </CardDescription>
               </div>
               <Badge variant="destructive" className="rounded-md px-2 py-0.5 text-[11px]">
@@ -1298,79 +1662,101 @@ export default function AttendanceModule() {
               </Badge>
             </CardHeader>
             <CardContent className="p-0">
-              <Table>
-                <TableHeader className="bg-muted/40">
-                  <TableRow className="border-b border-border hover:bg-transparent">
-                    <TableHead className="text-xs font-semibold text-muted-foreground">Student Name</TableHead>
-                    <TableHead className="text-xs font-semibold text-muted-foreground">Class & Roll</TableHead>
-                    <TableHead className="text-xs font-semibold text-muted-foreground">Attendance %</TableHead>
-                    <TableHead className="text-xs font-semibold text-muted-foreground">Total Absences</TableHead>
-                    <TableHead className="text-xs font-semibold text-muted-foreground text-right">Intervention</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <TableRow className="border-b border-border/50 hover:bg-muted/30">
-                    <TableCell>
-                      <div className="font-medium text-xs text-foreground">Tamim Iqbal</div>
-                      <div className="text-[10px] text-muted-foreground">Guardian: Farhad Iqbal (01711223344)</div>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground font-mono">
-                      Class 10 &bull; Sec A &bull; Roll #07
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-destructive font-mono">72.4%</span>
-                        <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
-                          <div className="h-full bg-destructive rounded-full w-[72%]" />
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader className="bg-muted/40">
+                    <TableRow className="border-b border-border hover:bg-transparent">
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                        Student Name
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Class &amp; Roll
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Attendance %
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Total Absences
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                        Intervention
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow className="border-b border-border/50 hover:bg-muted/30">
+                      <TableCell className="pl-5">
+                        <div className="font-semibold text-xs text-foreground">Tamim Iqbal</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          Guardian: Farhad Iqbal (01711223344)
                         </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-destructive font-semibold">
-                      8 Days
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => alert("Notification sent to Guardian: Farhad Iqbal (01711223344)")}
-                        className="h-7 px-2.5 text-[11px] rounded-md border-destructive/30 text-destructive hover:bg-destructive/10 cursor-pointer"
-                      >
-                        Notify Guardian
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                  <TableRow className="border-b border-border/50 hover:bg-muted/30">
-                    <TableCell>
-                      <div className="font-medium text-xs text-foreground">Sadia Sultana</div>
-                      <div className="text-[10px] text-muted-foreground">Guardian: Sultana Razia (01822334455)</div>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground font-mono">
-                      Class 9 &bull; Sec B &bull; Roll #14
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-amber-600 dark:text-amber-400 font-mono">79.1%</span>
-                        <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
-                          <div className="h-full bg-amber-500 rounded-full w-[79%]" />
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground font-mono">
+                        Class 10 &bull; Sec A &bull; Roll #07
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-xs text-destructive font-mono">
+                            72.4%
+                          </span>
+                          <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
+                            <div className="h-full bg-destructive rounded-full w-[72%]" />
+                          </div>
                         </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-amber-600 dark:text-amber-400 font-semibold">
-                      6 Days
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => alert("Notification sent to Guardian: Sultana Razia (01822334455)")}
-                        className="h-7 px-2.5 text-[11px] rounded-md border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 cursor-pointer"
-                      >
-                        Notify Guardian
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-destructive font-semibold">
+                        8 Days
+                      </TableCell>
+                      <TableCell className="text-right pr-5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            alert("Notification sent to Guardian: Farhad Iqbal (01711223344)")
+                          }
+                          className="h-7 px-2.5 text-[11px] rounded-md border-destructive/30 text-destructive hover:bg-destructive/10 cursor-pointer"
+                        >
+                          Notify Guardian
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                    <TableRow className="border-b border-border/50 hover:bg-muted/30">
+                      <TableCell className="pl-5">
+                        <div className="font-semibold text-xs text-foreground">Sadia Sultana</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          Guardian: Sultana Razia (01822334455)
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground font-mono">
+                        Class 9 &bull; Sec B &bull; Roll #14
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-xs text-chart-4 font-mono">79.1%</span>
+                          <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
+                            <div className="h-full bg-chart-4 rounded-full w-[79%]" />
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-chart-4 font-semibold">
+                        6 Days
+                      </TableCell>
+                      <TableCell className="text-right pr-5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            alert("Notification sent to Guardian: Sultana Razia (01822334455)")
+                          }
+                          className="h-7 px-2.5 text-[11px] rounded-md border-chart-4/30 text-chart-4 hover:bg-chart-4/10 cursor-pointer"
+                        >
+                          Notify Guardian
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -1469,7 +1855,8 @@ export default function AttendanceModule() {
           <p className="text-xs text-muted-foreground">
             This will remove the entry for{" "}
             <span className="font-semibold text-foreground">{deletingRecord?.label}</span> from the
-            institutional database. Roll counts and monthly percentages will recalculate automatically.
+            institutional database. Roll counts and monthly percentages will recalculate
+            automatically.
           </p>
 
           <div className="pt-3 border-t border-border flex items-center justify-end gap-2">

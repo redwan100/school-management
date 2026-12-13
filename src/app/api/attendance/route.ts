@@ -73,6 +73,29 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { type, date, sectionId, tenantId: rawTenantId, records, staffId, checkIn, checkOut, status, remarks } = body;
 
+    if (date) {
+      const datePart = String(date).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+        return NextResponse.json(
+          { success: false, message: "Invalid attendance date format. Use YYYY-MM-DD." },
+          { status: 400 }
+        );
+      }
+      const now = new Date();
+      const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const utcToday = now.toISOString().slice(0, 10);
+      const maxAllowedToday = localToday > utcToday ? localToday : utcToday;
+      if (datePart > maxAllowedToday) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Future / advanced dates (${datePart}) cannot be set for attendance. Maximum allowed date is ${localToday}.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const tenantId = await resolveTenantId(rawTenantId);
     const attendanceDate = date ? new Date(date) : new Date();
 
