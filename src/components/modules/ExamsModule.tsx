@@ -7,6 +7,9 @@ import {
   useGetExamsQuery,
   useGetStudentsQuery,
   useGetClassesQuery,
+  useCreateExamScheduleMutation,
+  useUpdateExamScheduleMutation,
+  useDeleteExamEntityMutation,
 } from "@/redux/api/baseApi";
 import {
   CalendarCheck,
@@ -23,11 +26,16 @@ import {
   SlidersHorizontal,
   Eye,
   BookOpen,
+  AlertCircle,
 } from "lucide-react";
+import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
+import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/ui/date-picker";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import {
   Table,
@@ -106,6 +114,10 @@ export default function ExamsModule() {
     tenantId: activeTenantId,
   });
 
+  const [createExamSchedule, { isLoading: isCreatingSchedule }] = useCreateExamScheduleMutation();
+  const [updateExamSchedule, { isLoading: isUpdatingSchedule }] = useUpdateExamScheduleMutation();
+  const [deleteExamEntity, { isLoading: isDeletingExamEntity }] = useDeleteExamEntityMutation();
+
   // Directory Filter States (Class, Subject, Student Name, Roll)
   const [classFilter, setClassFilter] = useState("ALL");
   const [subjectSearch, setSubjectSearch] = useState("");
@@ -115,6 +127,26 @@ export default function ExamsModule() {
   // Create Exam Modal & Student Marks Details Modal
   const [showCreateExamModal, setShowCreateExamModal] = useState(false);
   const [viewingStudentId, setViewingStudentId] = useState<string | null>(null);
+
+  // Create / Edit Subject Exam Schedule Modal State
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [editingSchedule, setEditingSchedule] = useState<any | null>(null);
+  const [schedExamGroupId, setSchedExamGroupId] = useState("");
+  const [schedGradeLevelId, setSchedGradeLevelId] = useState("");
+  const [schedSubjectId, setSchedSubjectId] = useState("");
+  const [schedExamDate, setSchedExamDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [schedStartTime, setSchedStartTime] = useState("10:00 AM");
+  const [schedDuration, setSchedDuration] = useState("120");
+  const [schedTotalMarks, setSchedTotalMarks] = useState("100");
+  const [schedPassMarks, setSchedPassMarks] = useState("33");
+  const [schedError, setSchedError] = useState("");
+
+  // Delete Session / Schedule Confirmation State
+  const [deletingTarget, setDeletingTarget] = useState<{
+    type: "schedule" | "group";
+    id: string;
+    label: string;
+  } | null>(null);
 
   // Online Exam Quiz States
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
@@ -370,6 +402,107 @@ export default function ExamsModule() {
   };
 
   const canManageExams = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
+  const canCreateOrEditExams = canManageExams || activeRole === "TEACHER";
+
+  const subjectsForScheduleClass = useMemo(() => {
+    const cls = classes.find((c: any) => c.id === schedGradeLevelId);
+    return cls?.subjects || [];
+  }, [classes, schedGradeLevelId]);
+
+  const openCreateScheduleModal = (presetGroupId?: string) => {
+    const defaultGroupId = presetGroupId || examGroups[0]?.id || "";
+    const defaultClass =
+      (classFilter !== "ALL" && classes.find((c: any) => c.id === classFilter)) || classes[0];
+    const defaultSubjects = defaultClass?.subjects || [];
+
+    setEditingSchedule(null);
+    setSchedExamGroupId(defaultGroupId);
+    setSchedGradeLevelId(defaultClass?.id || "");
+    setSchedSubjectId(defaultSubjects[0]?.id || "");
+    setSchedExamDate(new Date().toISOString().split("T")[0]);
+    setSchedStartTime("10:00 AM");
+    setSchedDuration("120");
+    setSchedTotalMarks("100");
+    setSchedPassMarks("33");
+    setSchedError("");
+    setShowScheduleModal(true);
+  };
+
+  const openEditScheduleModal = (schedule: any, groupId: string) => {
+    setEditingSchedule(schedule);
+    setSchedExamGroupId(groupId);
+    setSchedGradeLevelId(schedule.gradeLevelId || schedule.gradeLevel?.id || "");
+    setSchedSubjectId(schedule.subjectId || schedule.subject?.id || "");
+    setSchedExamDate(
+      schedule.examDate
+        ? new Date(schedule.examDate).toISOString().split("T")[0]
+        : new Date().toISOString().split("T")[0]
+    );
+    setSchedStartTime(schedule.startTime || "10:00 AM");
+    setSchedDuration(String(schedule.durationMinutes || 120));
+    setSchedTotalMarks(String(schedule.totalMarks || 100));
+    setSchedPassMarks(String(schedule.passMarks || 33));
+    setSchedError("");
+    setShowScheduleModal(true);
+  };
+
+  const handleSaveSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSchedError("");
+
+    if (!editingSchedule && (!schedExamGroupId || !schedGradeLevelId || !schedSubjectId)) {
+      setSchedError("Please select an exam session, class, and subject.");
+      return;
+    }
+    if (!schedExamDate) {
+      setSchedError("Please select an exam date.");
+      return;
+    }
+
+    try {
+      if (editingSchedule) {
+        await updateExamSchedule({
+          id: editingSchedule.id,
+          examDate: schedExamDate,
+          startTime: schedStartTime,
+          durationMinutes: Number(schedDuration) || 120,
+          totalMarks: Number(schedTotalMarks) || 100,
+          passMarks: Number(schedPassMarks) || 33,
+        }).unwrap();
+      } else {
+        await createExamSchedule({
+          examGroupId: schedExamGroupId,
+          gradeLevelId: schedGradeLevelId,
+          subjectId: schedSubjectId,
+          examDate: schedExamDate,
+          startTime: schedStartTime,
+          durationMinutes: Number(schedDuration) || 120,
+          totalMarks: Number(schedTotalMarks) || 100,
+          passMarks: Number(schedPassMarks) || 33,
+          tenantId: activeTenantId || "ideal-school",
+        }).unwrap();
+      }
+      setShowScheduleModal(false);
+      refetch();
+    } catch (err: any) {
+      const msg = err?.data?.message || "Failed to save exam schedule.";
+      setSchedError(msg);
+    }
+  };
+
+  const handleConfirmDeleteExamEntity = async () => {
+    if (!deletingTarget) return;
+    try {
+      await deleteExamEntity({
+        id: deletingTarget.id,
+        type: deletingTarget.type,
+      }).unwrap();
+      setDeletingTarget(null);
+      refetch();
+    } catch {
+      // Error toast is handled globally by rtkQueryToastMiddleware
+    }
+  };
 
   const totalVisibleSchedules = filteredExamGroups.reduce(
     (sum, g) => sum + (g.filteredSchedules?.length || 0),
@@ -391,16 +524,28 @@ export default function ExamsModule() {
         description={`Examination term creation, subject exam timetables, student marks directory, and online mock testing for ${activeTenantName}.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {canManageExams && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowCreateExamModal(true)}
-                className="h-9 rounded-lg px-3 text-xs font-medium gap-1.5 cursor-pointer border-indigo-500/30 hover:bg-indigo-500/10"
-              >
-                <Plus className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-                Create Exam
-              </Button>
+            {canCreateOrEditExams && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowCreateExamModal(true)}
+                  className="h-9 rounded-lg px-3 text-xs font-medium gap-1.5 cursor-pointer border-primary/30 hover:bg-primary/10"
+                >
+                  <Plus className="h-3.5 w-3.5 text-primary" />
+                  Create Exam Session
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => openCreateScheduleModal()}
+                  disabled={examGroups.length === 0}
+                  className="h-9 rounded-lg px-3 text-xs font-medium gap-1.5 cursor-pointer border-chart-5/30 text-chart-5 hover:bg-chart-5/10"
+                >
+                  <CalendarCheck className="h-3.5 w-3.5" />
+                  Add Schedule
+                </Button>
+              </>
             )}
             <Link href="/dashboard/results">
               <Button
@@ -814,8 +959,44 @@ export default function ExamsModule() {
           </CardContent>
         </Card>
       ) : activeTab === "schedules" ? (
-        /* Tab 2: Clean Examination Sessions & Schedules (No Mark Entry Columns/Buttons) */
+        /* Tab 2: Examination Sessions & Schedules Management */
         <div className="space-y-6">
+          {canCreateOrEditExams && (
+            <Card className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.05] via-card to-chart-5/[0.05] p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <CalendarCheck className="h-4 w-4 text-primary" />
+                  Manage Examination Sessions &amp; Subject Schedules
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Create examination sessions (e.g. Half-Yearly, Annual) and add class-wise subject exam timetables.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setShowCreateExamModal(true)}
+                  className="h-9 rounded-lg px-3 text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 text-primary hover:bg-primary/10 bg-card"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Create Session
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => openCreateScheduleModal()}
+                  disabled={examGroups.length === 0}
+                  className="h-9 rounded-lg px-3.5 text-xs font-semibold gap-1.5 cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Subject Schedule
+                </Button>
+              </div>
+            </Card>
+          )}
+
           {isLoading ? (
             <Card className="rounded-xl border border-border bg-card p-12 text-center text-sm text-muted-foreground">
               Loading examination schedules...
@@ -828,6 +1009,19 @@ export default function ExamsModule() {
               <p className="text-xs text-muted-foreground">
                 Schedule mid-term or annual exams to manage examination routines and terms.
               </p>
+              {canCreateOrEditExams && (
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setShowCreateExamModal(true)}
+                    className="h-9 rounded-lg px-4 text-xs font-semibold gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Create First Exam Session
+                  </Button>
+                </div>
+              )}
             </Card>
           ) : (
             filteredExamGroups.map((group: any, groupIdx: number) => (
@@ -850,7 +1044,7 @@ export default function ExamsModule() {
                         variant="outline"
                         className="rounded-md px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
                       >
-                        Active Term
+                        {group.isPublished ? "Active Term" : "Draft Term"}
                       </Badge>
                       <Badge
                         variant="outline"
@@ -867,6 +1061,39 @@ export default function ExamsModule() {
                       </span>
                     </CardDescription>
                   </div>
+
+                  {canCreateOrEditExams && (
+                    <div className="flex items-center gap-2 self-start sm:self-center">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openCreateScheduleModal(group.id)}
+                        className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 text-primary hover:bg-primary hover:text-primary-foreground bg-card"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add Schedule
+                      </Button>
+                      {canManageExams && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          title="Delete Exam Session"
+                          onClick={() =>
+                            setDeletingTarget({
+                              type: "group",
+                              id: group.id,
+                              label: group.name,
+                            })
+                          }
+                          className="h-8 w-8 p-0 rounded-lg text-destructive/80 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                        >
+                          <IcTwotoneDelete className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </CardHeader>
                 <CardContent className="p-0">
                   <div className="overflow-x-auto">
@@ -885,13 +1112,18 @@ export default function ExamsModule() {
                           <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right">
                             Max / Pass
                           </TableHead>
+                          {canCreateOrEditExams && (
+                            <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                              Actions
+                            </TableHead>
+                          )}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {group.filteredSchedules.length === 0 ? (
                           <TableRow>
                             <TableCell
-                              colSpan={4}
+                              colSpan={canCreateOrEditExams ? 5 : 4}
                               className="text-center py-7 text-xs text-muted-foreground"
                             >
                               {hasActiveFilters
@@ -951,6 +1183,40 @@ export default function ExamsModule() {
                                     </span>
                                   </div>
                                 </TableCell>
+                                {canCreateOrEditExams && (
+                                  <TableCell className="text-right pr-5">
+                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        title="Edit Schedule"
+                                        onClick={() => openEditScheduleModal(schedule, group.id)}
+                                        className="h-8 w-8 p-0 rounded-lg text-primary hover:bg-primary/10 cursor-pointer"
+                                      >
+                                        <WithiconsEditDuo className="h-4 w-4" />
+                                      </Button>
+                                      {canManageExams && (
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="ghost"
+                                          title="Delete Schedule"
+                                          onClick={() =>
+                                            setDeletingTarget({
+                                              type: "schedule",
+                                              id: schedule.id,
+                                              label: `${schedule.subject?.name || "Subject"} (${schedule.gradeLevel?.name || "Class"})`,
+                                            })
+                                          }
+                                          className="h-8 w-8 p-0 rounded-lg text-destructive/80 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                                        >
+                                          <IcTwotoneDelete className="h-4 w-4" />
+                                        </Button>
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                )}
                               </TableRow>
                             );
                           })
@@ -1252,12 +1518,228 @@ export default function ExamsModule() {
         )}
       </FormDialog>
 
-      {canManageExams && (
+      {canCreateOrEditExams && (
         <CreateExamModal
           open={showCreateExamModal}
           onOpenChange={setShowCreateExamModal}
           onSuccess={() => refetch()}
         />
+      )}
+
+      {/* Create / Edit Exam Schedule Modal */}
+      {canCreateOrEditExams && (
+        <FormDialog
+          open={showScheduleModal}
+          onOpenChange={(val) => {
+            setShowScheduleModal(val);
+            if (!val) setSchedError("");
+          }}
+          title={editingSchedule ? "Edit Exam Schedule" : "Add Subject Exam Schedule"}
+          description={
+            editingSchedule
+              ? "Update exam date, slot timing, duration, or pass/max marks."
+              : "Schedule a subject paper under an exam session with date, timing, and marking criteria."
+          }
+          icon={CalendarCheck}
+          badgeText={editingSchedule ? "Update Schedule" : "New Schedule"}
+          maxWidth="lg"
+          footer={
+            <div className="flex items-center justify-end gap-2 w-full">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowScheduleModal(false)}
+                className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="exam-schedule-form"
+                disabled={isCreatingSchedule || isUpdatingSchedule}
+                className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                {isCreatingSchedule || isUpdatingSchedule
+                  ? "Saving..."
+                  : editingSchedule
+                  ? "Update Schedule"
+                  : "Save Schedule"}
+              </Button>
+            </div>
+          }
+        >
+          <form id="exam-schedule-form" onSubmit={handleSaveSchedule} className="space-y-4">
+            {schedError && (
+              <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{schedError}</span>
+              </div>
+            )}
+
+            <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/[0.04] space-y-3">
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold">Examination Session *</Label>
+                <ShadcnSelect
+                  value={schedExamGroupId}
+                  onValueChange={setSchedExamGroupId}
+                  disabled={Boolean(editingSchedule)}
+                  className="bg-card border-border/80"
+                  options={[
+                    { value: "", label: "-- Select Examination Session --" },
+                    ...examGroups.map((g: any) => ({ value: g.id, label: g.name })),
+                  ]}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold">Class *</Label>
+                  <ShadcnSelect
+                    value={schedGradeLevelId}
+                    onValueChange={(val) => {
+                      setSchedGradeLevelId(val);
+                      const cls = classes.find((c: any) => c.id === val);
+                      const subs = cls?.subjects || [];
+                      setSchedSubjectId(subs[0]?.id || "");
+                    }}
+                    disabled={Boolean(editingSchedule)}
+                    className="bg-card border-border/80"
+                    options={[
+                      { value: "", label: "-- Select Class --" },
+                      ...classes.map((c: any) => ({ value: c.id, label: c.name })),
+                    ]}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold">Subject *</Label>
+                  <ShadcnSelect
+                    value={schedSubjectId}
+                    onValueChange={setSchedSubjectId}
+                    disabled={Boolean(editingSchedule)}
+                    className="bg-card border-border/80"
+                    options={
+                      subjectsForScheduleClass.length === 0
+                        ? [{ value: "", label: "No subjects found for this class" }]
+                        : subjectsForScheduleClass.map((s: any) => ({
+                            value: s.id,
+                            label: `${s.name} (${s.code || "SUB"})`,
+                          }))
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl border border-chart-5/20 bg-chart-5/[0.04] space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold">Exam Date *</Label>
+                  <DatePicker
+                    value={schedExamDate}
+                    onChange={setSchedExamDate}
+                    placeholder="Select exam date"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold">Start Time *</Label>
+                  <Input
+                    placeholder="e.g. 10:00 AM"
+                    value={schedStartTime}
+                    onChange={(e) => setSchedStartTime(e.target.value)}
+                    className="h-9 text-xs bg-card border-border/80"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold">Duration (Min)</Label>
+                  <Input
+                    type="number"
+                    min="15"
+                    value={schedDuration}
+                    onChange={(e) => setSchedDuration(e.target.value)}
+                    className="h-9 text-xs font-mono bg-card border-border/80"
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold">Max Marks</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    value={schedTotalMarks}
+                    onChange={(e) => setSchedTotalMarks(e.target.value)}
+                    className="h-9 text-xs font-mono bg-card border-border/80"
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold">Pass Marks</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={schedPassMarks}
+                    onChange={(e) => setSchedPassMarks(e.target.value)}
+                    className="h-9 text-xs font-mono bg-card border-border/80"
+                    required
+                  />
+                </div>
+              </div>
+            </div>
+          </form>
+        </FormDialog>
+      )}
+
+      {/* Delete Confirmation Modal for Exam Session / Schedule */}
+      {canManageExams && (
+        <FormDialog
+          open={Boolean(deletingTarget)}
+          onOpenChange={(open) => !open && setDeletingTarget(null)}
+          title={
+            deletingTarget?.type === "group" ? "Delete Exam Session" : "Delete Subject Schedule"
+          }
+          description="This action cannot be undone."
+          icon={IcTwotoneDelete}
+          badgeText="Destructive Action"
+          maxWidth="sm"
+          footer={
+            <div className="flex items-center justify-end gap-2 w-full">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDeletingTarget(null)}
+                className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={isDeletingExamEntity}
+                onClick={handleConfirmDeleteExamEntity}
+                className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer"
+              >
+                {isDeletingExamEntity ? "Deleting..." : "Confirm Delete"}
+              </Button>
+            </div>
+          }
+        >
+          {deletingTarget && (
+            <div className="p-3 rounded-xl border border-destructive/25 bg-destructive/5 text-xs space-y-1">
+              <p className="font-semibold text-foreground">{deletingTarget.label}</p>
+              <p className="text-muted-foreground">
+                {deletingTarget.type === "group"
+                  ? "Removing this examination session will also delete all attached schedules and marks."
+                  : "Removing this subject schedule will delete any marks linked to this paper."}
+              </p>
+            </div>
+          )}
+        </FormDialog>
       )}
     </div>
   );

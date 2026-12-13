@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetClassesQuery,
@@ -224,7 +223,6 @@ export default function AcademicsModule() {
       }).unwrap();
 
       if (res?.success) {
-        toast.success("Class period routine scheduled successfully!");
         setRoutineFeedback("Class period routine successfully scheduled!");
         refetchRoutines();
         setTimeout(() => {
@@ -235,7 +233,6 @@ export default function AcademicsModule() {
     } catch (err: any) {
       const msg = err?.data?.message || "Failed to schedule routine period.";
       setRoutineFeedback(msg);
-      toast.error(msg);
     }
   };
 
@@ -244,9 +241,8 @@ export default function AcademicsModule() {
       await deleteRoutineSlot({ id }).unwrap();
       setDeletingRoutine(null);
       refetchRoutines();
-      toast.success("Period routine deleted successfully!");
-    } catch (err: any) {
-      toast.error(err?.data?.message || "Failed to delete routine period.");
+    } catch {
+      // Error toast is handled globally by rtkQueryToastMiddleware
     }
   };
 

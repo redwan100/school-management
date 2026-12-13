@@ -261,6 +261,29 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["Exam", "Result", "Stats"],
     }),
+    createExamSchedule: builder.mutation<any, any>({
+      query: (scheduleData) => ({
+        url: "/exams",
+        method: "POST",
+        body: { type: "CREATE_SCHEDULE", ...scheduleData },
+      }),
+      invalidatesTags: ["Exam", "Result", "Stats"],
+    }),
+    updateExamSchedule: builder.mutation<any, any>({
+      query: (scheduleData) => ({
+        url: "/exams",
+        method: "PATCH",
+        body: { type: "UPDATE_SCHEDULE", ...scheduleData },
+      }),
+      invalidatesTags: ["Exam", "Result", "Stats"],
+    }),
+    deleteExamEntity: builder.mutation<any, { id: string; type: "schedule" | "group" }>({
+      query: ({ id, type }) => ({
+        url: `/exams?type=${type}&id=${encodeURIComponent(id)}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Exam", "Result", "Stats"],
+    }),
 
     // Result Sheets (Report Cards CRUD)
     getResults: builder.query<any, { tenantId?: string | null; examGroupId?: string; studentId?: string; email?: string }>({
@@ -728,6 +751,9 @@ export const {
   useGetExamsQuery,
   useGenerateReportCardMutation,
   useCreateExamGroupMutation,
+  useCreateExamScheduleMutation,
+  useUpdateExamScheduleMutation,
+  useDeleteExamEntityMutation,
   useGetResultsQuery,
   useCreateResultSheetMutation,
   useUpdateResultSheetMutation,

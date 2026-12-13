@@ -112,6 +112,76 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, data: report, message: "Report Card generated!" });
     }
 
+    // 2. Create Exam Schedule (Subject paper for an Exam Session + Class)
+    if (type === "CREATE_SCHEDULE") {
+      const {
+        gradeLevelId,
+        subjectId,
+        examDate,
+        startTime,
+        durationMinutes,
+        totalMarks,
+        passMarks,
+      } = body;
+
+      if (!examGroupId || !gradeLevelId || !subjectId || !examDate) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Exam session, class, subject, and exam date are required.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const existingSchedule = await prisma.examSchedule.findUnique({
+        where: {
+          examGroupId_gradeLevelId_subjectId: {
+            examGroupId,
+            gradeLevelId,
+            subjectId,
+          },
+        },
+      });
+
+      if (existingSchedule) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "A schedule for this class and subject already exists in the selected exam session.",
+          },
+          { status: 409 }
+        );
+      }
+
+      const schedule = await prisma.examSchedule.create({
+        data: {
+          examGroupId,
+          gradeLevelId,
+          subjectId,
+          examDate: new Date(examDate),
+          startTime: String(startTime || "10:00 AM").trim(),
+          durationMinutes: Number(durationMinutes) || 120,
+          totalMarks: Number(totalMarks) || 100,
+          passMarks: Number(passMarks) || 33,
+          tenantId,
+        },
+        include: {
+          subject: true,
+          gradeLevel: true,
+        },
+      });
+
+      return NextResponse.json(
+        {
+          success: true,
+          data: schedule,
+          message: `Scheduled ${schedule.subject?.name || "subject"} for ${schedule.gradeLevel?.name || "class"}!`,
+        },
+        { status: 201 }
+      );
+    }
+
     // 3. Default: Create Exam Group
     const { isPublished } = body;
     if (!name || !String(name).trim()) {
@@ -173,6 +243,92 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { success: false, message: "Failed to process exam operation", error: String(error) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const body = await request.json();
+    const { type, id } = body;
+
+    if (!id) {
+      return NextResponse.json({ success: false, message: "Record id is required" }, { status: 400 });
+    }
+
+    if (type === "UPDATE_SCHEDULE") {
+      const { examDate, startTime, durationMinutes, totalMarks, passMarks } = body;
+      const updated = await prisma.examSchedule.update({
+        where: { id },
+        data: {
+          ...(examDate ? { examDate: new Date(examDate) } : {}),
+          ...(startTime !== undefined ? { startTime: String(startTime).trim() } : {}),
+          ...(durationMinutes !== undefined ? { durationMinutes: Number(durationMinutes) || 120 } : {}),
+          ...(totalMarks !== undefined ? { totalMarks: Number(totalMarks) || 100 } : {}),
+          ...(passMarks !== undefined ? { passMarks: Number(passMarks) || 33 } : {}),
+        },
+        include: { subject: true, gradeLevel: true },
+      });
+
+      return NextResponse.json({
+        success: true,
+        data: updated,
+        message: `Updated exam schedule for ${updated.subject?.name || "subject"}!`,
+      });
+    }
+
+    // Default: Update Exam Group
+    const { name, startDate, endDate, isPublished } = body;
+    const updatedGroup = await prisma.examGroup.update({
+      where: { id },
+      data: {
+        ...(name?.trim() ? { name: name.trim() } : {}),
+        ...(startDate ? { startDate: new Date(startDate) } : {}),
+        ...(endDate ? { endDate: new Date(endDate) } : {}),
+        ...(isPublished !== undefined ? { isPublished: Boolean(isPublished) } : {}),
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: updatedGroup,
+      message: `Updated exam session "${updatedGroup.name}"!`,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: "Failed to update examination record", error: String(error) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    const type = searchParams.get("type") || "schedule";
+
+    if (!id) {
+      return NextResponse.json({ success: false, message: "Record id is required" }, { status: 400 });
+    }
+
+    if (type === "group") {
+      await prisma.examGroup.delete({ where: { id } });
+      return NextResponse.json({
+        success: true,
+        message: "Exam session and its schedules deleted successfully!",
+      });
+    }
+
+    await prisma.examSchedule.delete({ where: { id } });
+    return NextResponse.json({
+      success: true,
+      message: "Exam schedule deleted successfully!",
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: "Failed to delete examination record", error: String(error) },
       { status: 500 }
     );
   }
