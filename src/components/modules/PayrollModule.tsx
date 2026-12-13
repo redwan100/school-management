@@ -1,30 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetPayrollQuery,
   useGeneratePayrollMutation,
   useDisbursePayrollMutation,
+  useUpdatePayrollMutation,
 } from "@/redux/api/baseApi";
 import {
-  Receipt,
   Plus,
   Coins,
   CheckCircle2,
   Calendar,
-  Building2,
   CreditCard,
   FileText,
   AlertCircle,
   Download,
+  Search,
+  SlidersHorizontal,
+  X,
+  Wallet,
 } from "lucide-react";
+import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ShadcnSelect } from "@/components/ui/form-field";
+import { ShadcnSelect, FormSwitch } from "@/components/ui/form-field";
 import {
   Table,
   TableBody,
@@ -37,16 +41,39 @@ import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 
+function getInitials(name?: string | null): string {
+  const clean = (name || "").trim();
+  if (!clean) return "FM";
+  return clean
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
 export default function PayrollModule() {
   const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
+  const canManagePayroll =
+    activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN" || activeRole === "ACCOUNTANT";
 
   const currentMonth = new Date().getMonth() + 1;
   const currentYear = new Date().getFullYear();
 
   const [selectedMonth, setSelectedMonth] = useState(currentMonth.toString());
   const [selectedYear, setSelectedYear] = useState(currentYear.toString());
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [feedback, setFeedback] = useState("");
   const [selectedPayslip, setSelectedPayslip] = useState<any>(null);
+
+  // Edit Salary Modal State
+  const [editingPayroll, setEditingPayroll] = useState<any | null>(null);
+  const [editBaseSalary, setEditBaseSalary] = useState("");
+  const [editAllowances, setEditAllowances] = useState("");
+  const [editDeductions, setEditDeductions] = useState("");
+  const [syncStaffBaseSalary, setSyncStaffBaseSalary] = useState(true);
+  const [editFeedback, setEditFeedback] = useState("");
 
   const { data: payrollResponse, isLoading, refetch } = useGetPayrollQuery({
     tenantId: activeTenantId,
@@ -56,12 +83,37 @@ export default function PayrollModule() {
 
   const [generatePayroll, { isLoading: isGenerating }] = useGeneratePayrollMutation();
   const [disbursePayroll, { isLoading: isDisbursing }] = useDisbursePayrollMutation();
+  const [updatePayroll, { isLoading: isUpdating }] = useUpdatePayrollMutation();
 
-  const payrolls = payrollResponse?.data || [];
+  const payrolls: any[] = payrollResponse?.data || [];
 
-  const totalPayrollAmount = payrolls.reduce((acc: number, curr: any) => acc + Number(curr.netSalary), 0);
+  const filteredPayrolls = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return payrolls.filter((p) => {
+      if (statusFilter !== "ALL" && p.status !== statusFilter) return false;
+      if (q) {
+        const sName = (p.staff?.user?.name || "").toLowerCase();
+        const sEmpId = (p.staff?.employeeId || "").toLowerCase();
+        const sDept = (p.staff?.department?.name || "").toLowerCase();
+        if (!sName.includes(q) && !sEmpId.includes(q) && !sDept.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [payrolls, searchQuery, statusFilter]);
+
+  const hasActiveFilters = Boolean(searchQuery.trim()) || statusFilter !== "ALL";
+
+  const totalPayrollAmount = payrolls.reduce(
+    (acc: number, curr: any) => acc + Number(curr.netSalary || 0),
+    0
+  );
   const paidCount = payrolls.filter((p: any) => p.status === "PAID").length;
   const pendingCount = payrolls.filter((p: any) => p.status !== "PAID").length;
+
+  const computedNetPreview = Math.max(
+    0,
+    (Number(editBaseSalary) || 0) + (Number(editAllowances) || 0) - (Number(editDeductions) || 0)
+  );
 
   const handleGenerate = async () => {
     try {
@@ -99,53 +151,120 @@ export default function PayrollModule() {
     }
   };
 
+  const handleOpenEditSalary = (p: any) => {
+    setEditingPayroll(p);
+    setEditBaseSalary(String(Number(p.baseSalary || 0)));
+    setEditAllowances(String(Number(p.allowances || 0)));
+    setEditDeductions(String(Number(p.deductions || 0)));
+    setSyncStaffBaseSalary(true);
+    setEditFeedback("");
+  };
+
+  const handleSaveSalaryEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPayroll) return;
+
+    const base = Number(editBaseSalary);
+    const allow = Number(editAllowances);
+    const ded = Number(editDeductions);
+
+    if (
+      !Number.isFinite(base) ||
+      !Number.isFinite(allow) ||
+      !Number.isFinite(ded) ||
+      base < 0 ||
+      allow < 0 ||
+      ded < 0
+    ) {
+      setEditFeedback("Please enter valid non-negative numeric amounts.");
+      return;
+    }
+
+    try {
+      const res = await updatePayroll({
+        payrollId: editingPayroll.id,
+        baseSalary: base,
+        allowances: allow,
+        deductions: ded,
+        syncStaffBaseSalary,
+      }).unwrap();
+
+      if (res?.success) {
+        setEditFeedback(res.message || "Salary updated successfully!");
+        setFeedback(res.message || "Salary updated successfully!");
+        refetch();
+        setTimeout(() => {
+          setEditingPayroll(null);
+          setEditFeedback("");
+        }, 900);
+        setTimeout(() => setFeedback(""), 3500);
+      }
+    } catch (err: any) {
+      setEditFeedback(err?.data?.message || "Failed to update salary.");
+    }
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-in fade-in-50 duration-200">
       <DashboardBanner
         badgeText="HR & Compensation"
+        badgeSubtext={activeTenantName}
         title="Faculty & Staff Payroll Management"
-        description={`Calculate monthly institutional salaries, disburse compensation, and export digital payslips for ${activeTenantName}.`}
-        buttonText={activeRole === "TEACHER" ? undefined : "Generate Monthly Payroll"}
-        onButtonClick={activeRole === "TEACHER" ? undefined : handleGenerate}
+        description={`Calculate monthly institutional salaries, edit salary structures, disburse compensation, and export digital payslips for ${activeTenantName}.`}
+        buttonText={canManagePayroll ? "Generate Monthly Payroll" : undefined}
+        onButtonClick={canManagePayroll ? handleGenerate : undefined}
       />
 
-      {/* Metrics Row */}
+      {/* Variable-Color Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Total Monthly Payroll"
           value={`৳${totalPayrollAmount.toLocaleString()}`}
           description="Net staff compensation"
           icon={Coins}
+          iconColor="text-primary"
+          iconBg="bg-primary/15"
+          accentClass="border-t-2 border-t-primary bg-gradient-to-br from-primary/[0.06] to-card"
         />
         <MetricCard
           title="Disbursed Payslips"
           value={paidCount.toString()}
           description="Transferred via EFT/Bank"
           icon={CheckCircle2}
+          iconColor="text-chart-2"
+          iconBg="bg-chart-2/15"
+          accentClass="border-t-2 border-t-chart-2 bg-gradient-to-br from-chart-2/[0.06] to-card"
         />
         <MetricCard
           title="Pending Dues"
           value={pendingCount.toString()}
           description="Awaiting disbursement"
           icon={CreditCard}
+          iconColor="text-chart-4"
+          iconBg="bg-chart-4/15"
+          accentClass="border-t-2 border-t-chart-4 bg-gradient-to-br from-chart-4/[0.06] to-card"
         />
         <MetricCard
           title="Payroll Period"
           value={`Month ${selectedMonth}/${selectedYear}`}
           description="Active processing cycle"
           icon={Calendar}
+          iconColor="text-chart-5"
+          iconBg="bg-chart-5/15"
+          accentClass="border-t-2 border-t-chart-5 bg-gradient-to-br from-chart-5/[0.06] to-card"
         />
       </div>
 
       {/* Filter and Action Bar */}
-      <Card className="rounded-xl border border-border bg-card p-4 shadow-xs">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="space-y-1 min-w-[140px]">
-              <Label>Select Month</Label>
+      <Card className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.04] via-card to-chart-5/[0.04] p-4 shadow-xs space-y-3">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 flex-1 items-end">
+            <div className="sm:col-span-3 space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Select Month</Label>
               <ShadcnSelect
                 value={selectedMonth}
                 onValueChange={setSelectedMonth}
+                className="bg-card border-border/80"
                 options={[...Array(12)].map((_, i) => ({
                   value: String(i + 1),
                   label: new Date(2026, i, 1).toLocaleString("default", { month: "long" }),
@@ -153,155 +272,434 @@ export default function PayrollModule() {
               />
             </div>
 
-            <div className="space-y-1 min-w-[100px]">
-              <Label>Select Year</Label>
+            <div className="sm:col-span-2 space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Select Year</Label>
               <ShadcnSelect
                 value={selectedYear}
                 onValueChange={setSelectedYear}
+                className="bg-card border-border/80"
                 options={[
                   { value: "2026", label: "2026" },
                   { value: "2027", label: "2027" },
                 ]}
               />
             </div>
+
+            <div className="sm:col-span-4 space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">
+                Search Employee
+              </Label>
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary" />
+                <Input
+                  placeholder="Search name, Emp ID, or department..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-9 pl-8 text-xs bg-card border-border/80"
+                />
+              </div>
+            </div>
+
+            <div className="sm:col-span-3 space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Status Filter</Label>
+              <div className="flex items-center gap-2">
+                <div className="h-7 w-7 rounded-md bg-chart-5/15 text-chart-5 flex items-center justify-center shrink-0">
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <ShadcnSelect
+                    value={statusFilter}
+                    onValueChange={setStatusFilter}
+                    className="bg-card border-border/80"
+                    options={[
+                      { value: "ALL", label: "All Status" },
+                      { value: "DRAFT", label: "DRAFT (Pending)" },
+                      { value: "PAID", label: "PAID (Disbursed)" },
+                    ]}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
 
-          {activeRole !== "TEACHER" && (
-            <Button
-              size="sm"
-              onClick={handleGenerate}
-              disabled={isGenerating}
-              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 self-end sm:self-center"
-            >
-              <Plus className="h-3.5 w-3.5 mr-1.5" />
-              {isGenerating ? "Processing..." : "Generate Roster Payroll"}
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {hasActiveFilters && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearchQuery("");
+                  setStatusFilter("ALL");
+                }}
+                className="h-9 px-3 text-xs font-medium gap-1 bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                Reset
+              </Button>
+            )}
+            {canManagePayroll && (
+              <Button
+                size="sm"
+                onClick={handleGenerate}
+                disabled={isGenerating}
+                className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                <Plus className="h-3.5 w-3.5 mr-1.5" />
+                {isGenerating ? "Processing..." : "Generate Roster Payroll"}
+              </Button>
+            )}
+          </div>
         </div>
 
         {feedback && (
-          <div className={`mt-3 p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
-            feedback.includes("success") || feedback.includes("disbursed") || feedback.includes("Generated")
-              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-              : "bg-destructive/10 text-destructive border border-destructive/20"
-          }`}>
+          <div
+            className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
+              feedback.includes("success") ||
+              feedback.includes("disbursed") ||
+              feedback.includes("Generated") ||
+              feedback.includes("Updated")
+                ? "bg-chart-2/12 text-chart-2 border border-chart-2/30"
+                : "bg-destructive/10 text-destructive border border-destructive/25"
+            }`}
+          >
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{feedback}</span>
           </div>
         )}
       </Card>
 
-      {/* Payroll Records Table */}
-      <Card className="rounded-xl border border-border bg-card shadow-xs">
-        <CardHeader className="pb-3 border-b border-border flex flex-row items-center justify-between">
+      {/* Colorful Payroll Records Table */}
+      <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+        <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-2/[0.06] flex flex-row items-center justify-between">
           <div>
-            <CardTitle className="text-base font-semibold text-foreground">
+            <CardTitle className="text-base font-bold text-foreground">
               Institutional Salary Ledger
             </CardTitle>
             <CardDescription className="text-xs text-muted-foreground">
-              Salary breakdowns, allowances, tax deductions, and payment clearance for {selectedMonth}/{selectedYear}.
+              Salary breakdowns, allowances, tax deductions, salary edits, and payment clearance for{" "}
+              {selectedMonth}/{selectedYear}.
             </CardDescription>
           </div>
-          <Badge variant="outline" className="rounded-md px-2 py-0.5 text-[11px] font-mono">
-            {payrolls.length} Payslips
+          <Badge
+            variant="outline"
+            className="rounded-md px-2.5 py-0.5 text-[11px] font-mono bg-primary/12 text-primary border-primary/25"
+          >
+            {filteredPayrolls.length} / {payrolls.length} Payslips
           </Badge>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <Table>
-              <TableHeader className="bg-muted/40">
+              <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-5/[0.08]">
                 <TableRow className="border-b border-border hover:bg-transparent">
-                  <TableHead className="text-xs font-semibold text-muted-foreground">Employee Name</TableHead>
-                  <TableHead className="text-xs font-semibold text-muted-foreground">Department</TableHead>
-                  <TableHead className="text-xs font-semibold text-muted-foreground">Base Salary</TableHead>
-                  <TableHead className="text-xs font-semibold text-muted-foreground">Allowances</TableHead>
-                  <TableHead className="text-xs font-semibold text-muted-foreground">Deductions</TableHead>
-                  <TableHead className="text-xs font-semibold text-muted-foreground">Net Payable</TableHead>
-                  <TableHead className="text-xs font-semibold text-muted-foreground">Status</TableHead>
-                  <TableHead className="text-xs font-semibold text-muted-foreground text-right">Actions</TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                    Employee Name
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                    Department
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                    Base Salary
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                    Allowances
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                    Deductions
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                    Net Payable
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                    Status
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                    Actions
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8 text-xs text-muted-foreground">
+                    <TableCell
+                      colSpan={8}
+                      className="text-center py-10 text-xs text-muted-foreground"
+                    >
                       Loading staff payroll records...
                     </TableCell>
                   </TableRow>
-                ) : payrolls.length === 0 ? (
+                ) : filteredPayrolls.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8 text-xs text-muted-foreground">
-                      No payroll records generated for this period yet. Click &quot;Generate Roster Payroll&quot; above.
+                    <TableCell
+                      colSpan={8}
+                      className="text-center py-10 text-xs text-muted-foreground"
+                    >
+                      {payrolls.length === 0
+                        ? 'No payroll records generated for this period yet. Click "Generate Roster Payroll" above.'
+                        : "No payroll records match the current search or status filter."}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  payrolls.map((p: any) => (
-                    <TableRow key={p.id} className="border-b border-border/50 hover:bg-muted/30">
-                      <TableCell>
-                        <div className="font-semibold text-xs text-foreground">
-                          {p.staff?.user?.name || "Faculty Member"}
-                        </div>
-                        <div className="text-[10px] text-muted-foreground font-mono">
-                          ID: {p.staff?.employeeId || "EMP-001"}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {p.staff?.department?.name || "Academic Department"}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-foreground">
-                        ৳{Number(p.baseSalary).toLocaleString()}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-emerald-600 dark:text-emerald-400">
-                        +৳{Number(p.allowances).toLocaleString()}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-destructive">
-                        -৳{Number(p.deductions).toLocaleString()}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs font-bold text-foreground">
-                        ৳{Number(p.netSalary).toLocaleString()}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                            p.status === "PAID"
-                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
-                              : "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
-                          }`}
-                        >
-                          {p.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            size="sm"
+                  filteredPayrolls.map((p: any, idx: number) => {
+                    const empName = p.staff?.user?.name || "Faculty Member";
+                    return (
+                      <TableRow
+                        key={p.id}
+                        className={`border-b border-border/50 transition-colors hover:bg-primary/[0.04] ${
+                          idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                        }`}
+                      >
+                        <TableCell className="py-3 pl-5">
+                          <div className="flex items-center gap-2.5">
+                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0">
+                              {getInitials(empName)}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-semibold text-xs text-foreground truncate">
+                                {empName}
+                              </div>
+                              <Badge
+                                variant="outline"
+                                className="mt-0.5 text-[10px] font-mono px-1.5 py-0 bg-chart-3/10 text-chart-3 border-chart-3/25"
+                              >
+                                {p.staff?.employeeId || "EMP-001"}
+                              </Badge>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-3">
+                          <Badge
                             variant="outline"
-                            onClick={() => setSelectedPayslip(p)}
-                            className="h-8 rounded-lg px-2.5 text-xs font-medium cursor-pointer"
+                            className="text-[11px] font-medium bg-chart-5/10 text-chart-5 border-chart-5/25"
                           >
-                            <FileText className="h-3 w-3 mr-1" />
-                            Payslip
-                          </Button>
-                          {activeRole !== "TEACHER" && p.status !== "PAID" && (
+                            {p.staff?.department?.name || "Academic Department"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs font-medium text-foreground py-3">
+                          ৳{Number(p.baseSalary).toLocaleString()}
+                        </TableCell>
+                        <TableCell className="py-3">
+                          <Badge
+                            variant="outline"
+                            className="font-mono text-[11px] font-semibold bg-chart-2/12 text-chart-2 border-chart-2/25"
+                          >
+                            +৳{Number(p.allowances).toLocaleString()}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="py-3">
+                          <Badge
+                            variant="outline"
+                            className="font-mono text-[11px] font-semibold bg-destructive/10 text-destructive border-destructive/25"
+                          >
+                            -৳{Number(p.deductions).toLocaleString()}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="py-3">
+                          <Badge
+                            variant="outline"
+                            className="font-mono text-xs font-bold bg-primary/12 text-primary border-primary/25"
+                          >
+                            ৳{Number(p.netSalary).toLocaleString()}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="py-3">
+                          <Badge
+                            variant="outline"
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                              p.status === "PAID"
+                                ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
+                                : "bg-chart-4/15 text-chart-4 border-chart-4/30"
+                            }`}
+                          >
+                            {p.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right py-3 pr-5">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {canManagePayroll && (
+                              <Button
+                                type="button"
+                                size="icon-sm"
+                                variant="outline"
+                                onClick={() => handleOpenEditSalary(p)}
+                                className="text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
+                                title="Edit salary breakdown"
+                                aria-label={`Edit salary for ${empName}`}
+                              >
+                                <WithiconsEditDuo className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
                             <Button
                               size="sm"
-                              onClick={() => handleDisburse(p.id)}
-                              disabled={isDisbursing}
-                              className="h-8 rounded-lg px-2.5 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+                              variant="outline"
+                              onClick={() => setSelectedPayslip(p)}
+                              className="h-7 rounded-md px-2.5 text-[11px] font-medium cursor-pointer"
                             >
-                              Disburse
+                              <FileText className="h-3 w-3 mr-1" />
+                              Payslip
                             </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))
+                            {canManagePayroll && p.status !== "PAID" && (
+                              <Button
+                                size="sm"
+                                onClick={() => handleDisburse(p.id)}
+                                disabled={isDisbursing}
+                                className="h-7 rounded-md px-2.5 text-[11px] font-semibold cursor-pointer bg-chart-2 text-primary-foreground hover:bg-chart-2/90"
+                              >
+                                Disburse
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>
           </div>
         </CardContent>
       </Card>
+
+      {/* Edit Salary Breakdown Modal */}
+      <FormDialog
+        open={Boolean(editingPayroll)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditingPayroll(null);
+            setEditFeedback("");
+          }
+        }}
+        title="Edit Employee Salary & Payslip"
+        description="Adjust base salary, allowances, and tax/PF deductions for this payroll period."
+        icon={Wallet}
+        badgeText={editingPayroll?.status || "DRAFT"}
+        maxWidth="md"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditingPayroll(null)}
+              className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="edit-salary-form"
+              size="sm"
+              disabled={isUpdating}
+              className="h-9 rounded-lg px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              {isUpdating ? "Saving..." : "Save Salary Changes"}
+            </Button>
+          </div>
+        }
+      >
+        {editingPayroll && (
+          <form id="edit-salary-form" onSubmit={handleSaveSalaryEdit} className="space-y-4">
+            {editFeedback && (
+              <div
+                className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
+                  editFeedback.includes("Updated") || editFeedback.includes("success")
+                    ? "bg-chart-2/12 text-chart-2 border border-chart-2/30"
+                    : "bg-destructive/10 text-destructive border border-destructive/25"
+                }`}
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{editFeedback}</span>
+              </div>
+            )}
+
+            <div className="p-3.5 rounded-xl border border-primary/25 bg-primary/[0.04] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-9 w-9 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-xs flex items-center justify-center shrink-0">
+                  {getInitials(editingPayroll.staff?.user?.name)}
+                </div>
+                <div className="min-w-0">
+                  <p className="font-semibold text-xs text-foreground truncate">
+                    {editingPayroll.staff?.user?.name || "Faculty Member"}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground font-mono">
+                    {editingPayroll.staff?.employeeId} &bull; Month {editingPayroll.payrollMonth}/
+                    {editingPayroll.payrollYear}
+                  </p>
+                </div>
+              </div>
+              <Badge
+                variant="outline"
+                className="text-[10px] font-medium bg-chart-5/10 text-chart-5 border-chart-5/25 shrink-0"
+              >
+                {editingPayroll.staff?.department?.name || "Faculty"}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3 rounded-xl border border-primary/25 bg-primary/[0.04] space-y-1.5">
+                <Label className="text-[11px] font-bold text-primary">Base Salary (৳)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={editBaseSalary}
+                  onChange={(e) => setEditBaseSalary(e.target.value)}
+                  className="h-9 text-xs font-mono bg-card border-border/80"
+                  required
+                />
+              </div>
+
+              <div className="p-3 rounded-xl border border-chart-2/25 bg-chart-2/[0.05] space-y-1.5">
+                <Label className="text-[11px] font-bold text-chart-2">Allowances (+৳)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={editAllowances}
+                  onChange={(e) => setEditAllowances(e.target.value)}
+                  className="h-9 text-xs font-mono bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
+                  required
+                />
+              </div>
+
+              <div className="p-3 rounded-xl border border-destructive/25 bg-destructive/[0.04] space-y-1.5">
+                <Label className="text-[11px] font-bold text-destructive">Deductions (-৳)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={editDeductions}
+                  onChange={(e) => setEditDeductions(e.target.value)}
+                  className="h-9 text-xs font-mono bg-card border-border/80 focus-visible:border-destructive focus-visible:ring-destructive/25"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl border border-chart-5/25 bg-gradient-to-r from-primary/[0.05] to-chart-5/[0.06] flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Calculated Net Payable
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Base Salary + Allowances &minus; Deductions
+                </p>
+              </div>
+              <span className="font-mono text-lg font-bold text-primary">
+                ৳{computedNetPreview.toLocaleString()}
+              </span>
+            </div>
+
+            <FormSwitch
+              label="Update employee's default base salary"
+              description="Also save this revised base salary to their Staff & Faculty profile for future months"
+              checked={syncStaffBaseSalary}
+              onCheckedChange={setSyncStaffBaseSalary}
+            />
+          </form>
+        )}
+      </FormDialog>
 
       {/* Official Payslip Modal */}
       <FormDialog
@@ -312,69 +710,92 @@ export default function PayrollModule() {
         icon={FileText}
         badgeText={selectedPayslip?.status}
         maxWidth="md"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSelectedPayslip(null)}
+              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+            >
+              Close
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => window.print()}
+              className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              <Download className="h-3.5 w-3.5 mr-1.5" />
+              Print / Save PDF
+            </Button>
+          </div>
+        }
       >
         {selectedPayslip && (
           <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 gap-2 p-3 rounded-lg bg-muted/40 border border-border">
+            <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-primary/[0.04] border border-primary/20">
               <div>
-                <span className="text-[10px] text-muted-foreground uppercase font-semibold">Employee</span>
+                <span className="text-[10px] text-muted-foreground uppercase font-semibold">
+                  Employee
+                </span>
                 <p className="font-semibold text-foreground">{selectedPayslip.staff?.user?.name}</p>
               </div>
               <div>
-                <span className="text-[10px] text-muted-foreground uppercase font-semibold">Employee ID</span>
-                <p className="font-mono text-foreground">{selectedPayslip.staff?.employeeId}</p>
+                <span className="text-[10px] text-muted-foreground uppercase font-semibold">
+                  Employee ID
+                </span>
+                <p className="font-mono text-primary font-semibold">
+                  {selectedPayslip.staff?.employeeId}
+                </p>
               </div>
-              <div className="pt-2">
-                <span className="text-[10px] text-muted-foreground uppercase font-semibold">Department</span>
-                <p className="text-foreground">{selectedPayslip.staff?.department?.name || "Faculty"}</p>
+              <div>
+                <span className="text-[10px] text-muted-foreground uppercase font-semibold">
+                  Department
+                </span>
+                <p className="text-foreground">
+                  {selectedPayslip.staff?.department?.name || "Faculty"}
+                </p>
               </div>
-              <div className="pt-2">
-                <span className="text-[10px] text-muted-foreground uppercase font-semibold">Pay Period</span>
-                <p className="text-foreground">Month {selectedPayslip.payrollMonth}/{selectedPayslip.payrollYear}</p>
+              <div>
+                <span className="text-[10px] text-muted-foreground uppercase font-semibold">
+                  Pay Period
+                </span>
+                <p className="text-foreground font-mono">
+                  Month {selectedPayslip.payrollMonth}/{selectedPayslip.payrollYear}
+                </p>
               </div>
             </div>
 
-            <div className="space-y-2 border border-border rounded-lg p-3">
+            <div className="space-y-2.5 border border-border rounded-xl p-3.5 bg-card">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Basic Pay:</span>
-                <span className="font-mono font-medium">৳{Number(selectedPayslip.baseSalary).toLocaleString()}</span>
+                <span className="font-mono font-semibold text-foreground">
+                  ৳{Number(selectedPayslip.baseSalary).toLocaleString()}
+                </span>
               </div>
-              <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+              <div className="flex justify-between text-chart-2">
                 <span>Allowances (Medical/House Rent):</span>
-                <span className="font-mono">+৳{Number(selectedPayslip.allowances).toLocaleString()}</span>
+                <span className="font-mono font-semibold">
+                  +৳{Number(selectedPayslip.allowances).toLocaleString()}
+                </span>
               </div>
               <div className="flex justify-between text-destructive">
                 <span>Deductions (Tax/Provident Fund):</span>
-                <span className="font-mono">-৳{Number(selectedPayslip.deductions).toLocaleString()}</span>
+                <span className="font-mono font-semibold">
+                  -৳{Number(selectedPayslip.deductions).toLocaleString()}
+                </span>
               </div>
-              <div className="border-t border-border pt-2 flex justify-between font-bold text-sm text-foreground">
+              <div className="border-t border-border pt-2.5 flex justify-between font-bold text-sm text-foreground">
                 <span>Net Salary Payable:</span>
-                <span className="font-mono text-primary">৳{Number(selectedPayslip.netSalary).toLocaleString()}</span>
+                <span className="font-mono text-primary">
+                  ৳{Number(selectedPayslip.netSalary).toLocaleString()}
+                </span>
               </div>
             </div>
 
             <p className="text-[10px] text-muted-foreground text-center">
-              Computer-generated electronic payroll record. Authenticated by SaaS Institutional Finance.
+              Computer-generated electronic payroll record. Authenticated by Institutional Finance.
             </p>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/80">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setSelectedPayslip(null)}
-                className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
-              >
-                Close
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => window.print()}
-                className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
-              >
-                <Download className="h-3.5 w-3.5 mr-1.5" />
-                Print / Save PDF
-              </Button>
-            </div>
           </div>
         )}
       </FormDialog>

@@ -82,10 +82,15 @@ export async function POST(request: Request) {
 
     const createdRecords = await Promise.all(
       staffProfiles.map(async (st) => {
-        const base = baseSalary ? Number(baseSalary) : Number(st.baseSalary || 45000);
-        const allow = allowances ? Number(allowances) : 5000;
-        const ded = deductions ? Number(deductions) : 2000;
-        const net = base + allow - ded;
+        const base =
+          baseSalary !== undefined && baseSalary !== null
+            ? Number(baseSalary)
+            : Number(st.baseSalary || 45000);
+        const allow =
+          allowances !== undefined && allowances !== null ? Number(allowances) : 5000;
+        const ded =
+          deductions !== undefined && deductions !== null ? Number(deductions) : 2000;
+        const net = Math.max(0, base + allow - ded);
 
         return prisma.payroll.upsert({
           where: {
@@ -100,7 +105,6 @@ export async function POST(request: Request) {
             allowances: allow,
             deductions: ded,
             netSalary: net,
-            status: "DRAFT",
           },
           create: {
             staffId: st.id,
@@ -125,6 +129,82 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { success: false, message: "Failed to process payroll operation", error: String(error) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PUT(request: Request) {
+  try {
+    const body = await request.json();
+    const {
+      payrollId,
+      baseSalary,
+      allowances,
+      deductions,
+      syncStaffBaseSalary,
+    } = body;
+
+    if (!payrollId) {
+      return NextResponse.json(
+        { success: false, message: "payrollId is required" },
+        { status: 400 }
+      );
+    }
+
+    const base = Number(baseSalary ?? 0);
+    const allow = Number(allowances ?? 0);
+    const ded = Number(deductions ?? 0);
+
+    if (
+      !Number.isFinite(base) ||
+      !Number.isFinite(allow) ||
+      !Number.isFinite(ded) ||
+      base < 0 ||
+      allow < 0 ||
+      ded < 0
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Salary, allowances, and deductions must be valid non-negative numbers." },
+        { status: 400 }
+      );
+    }
+
+    const net = Math.max(0, base + allow - ded);
+
+    const updated = await prisma.payroll.update({
+      where: { id: payrollId },
+      data: {
+        baseSalary: base,
+        allowances: allow,
+        deductions: ded,
+        netSalary: net,
+      },
+      include: {
+        staff: {
+          include: {
+            user: { select: { id: true, name: true, email: true, phone: true } },
+            department: { select: { name: true } },
+          },
+        },
+      },
+    });
+
+    if (syncStaffBaseSalary && updated.staffId) {
+      await prisma.staffProfile.update({
+        where: { id: updated.staffId },
+        data: { baseSalary: base },
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: updated,
+      message: `Updated salary for ${updated.staff?.user?.name || "employee"} (Net: ৳${net.toLocaleString()})!`,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: "Failed to update payroll salary", error: String(error) },
       { status: 500 }
     );
   }

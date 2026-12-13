@@ -362,6 +362,23 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["Payroll", "Stats"],
     }),
+    updatePayroll: builder.mutation<
+      any,
+      {
+        payrollId: string;
+        baseSalary: number;
+        allowances: number;
+        deductions: number;
+        syncStaffBaseSalary?: boolean;
+      }
+    >({
+      query: (body) => ({
+        url: "/payroll",
+        method: "PUT",
+        body,
+      }),
+      invalidatesTags: ["Payroll", "Staff", "Stats"],
+    }),
 
     // Leave Management
     getLeaves: builder.query<any, { tenantId?: string | null; staffId?: string; status?: string }>({
@@ -614,6 +631,7 @@ export const {
   useGetPayrollQuery,
   useGeneratePayrollMutation,
   useDisbursePayrollMutation,
+  useUpdatePayrollMutation,
   useGetLeavesQuery,
   useApplyLeaveMutation,
   useReviewLeaveMutation,
