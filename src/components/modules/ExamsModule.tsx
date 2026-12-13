@@ -21,6 +21,8 @@ import {
   Layers,
   Clock,
   SlidersHorizontal,
+  Eye,
+  BookOpen,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -37,7 +39,9 @@ import {
 } from "@/components/ui/table";
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
+import { FormDialog } from "@/components/common/FormDialog";
 import { CreateExamModal } from "@/components/modules/CreateExamModal";
+import { calculateOverallGradeFromSubjects } from "@/lib/grading";
 
 const CLASS_BADGE_TONES = [
   "bg-sky-500/12 text-sky-700 dark:text-sky-300 border-sky-500/25",
@@ -108,8 +112,9 @@ export default function ExamsModule() {
   const [studentNameFilter, setStudentNameFilter] = useState("");
   const [rollFilter, setRollFilter] = useState("");
 
-  // Create Exam Modal State
+  // Create Exam Modal & Student Marks Details Modal
   const [showCreateExamModal, setShowCreateExamModal] = useState(false);
+  const [viewingStudentId, setViewingStudentId] = useState<string | null>(null);
 
   // Online Exam Quiz States
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
@@ -275,6 +280,82 @@ export default function ExamsModule() {
     return rows;
   }, [examGroups, classFilter, subjectSearch, studentNameFilter, rollFilter]);
 
+  const groupedStudentMarks = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        studentId: string;
+        student: any;
+        marks: any[];
+        examNames: string[];
+        totalObtained: number;
+        totalMax: number;
+        percentage: number;
+        gpa: number;
+        letterGrade: string;
+      }
+    >();
+
+    for (const row of filteredMarksLedger) {
+      const sid = row.student?.id || row.studentId || row.id;
+      const existing = map.get(sid);
+      if (existing) {
+        existing.marks.push(row);
+        if (row.examGroupName && !existing.examNames.includes(row.examGroupName)) {
+          existing.examNames.push(row.examGroupName);
+        }
+      } else {
+        map.set(sid, {
+          studentId: sid,
+          student: row.student,
+          marks: [row],
+          examNames: row.examGroupName ? [row.examGroupName] : [],
+          totalObtained: 0,
+          totalMax: 0,
+          percentage: 0,
+          gpa: 0,
+          letterGrade: "F",
+        });
+      }
+    }
+
+    const entries = Array.from(map.values()).map((entry) => {
+      const subjectInputs = entry.marks.map((m: any) => ({
+        obtained: Number(m.marksObtained || 0),
+        max: Number(m.schedule?.totalMarks || 100),
+      }));
+      const totalMax = subjectInputs.reduce((sum, s) => sum + s.max, 0);
+      const summary = calculateOverallGradeFromSubjects(subjectInputs);
+      const percentage =
+        totalMax > 0 ? Math.min(100, Math.round((summary.totalMarks / totalMax) * 100)) : 0;
+
+      return {
+        ...entry,
+        totalObtained: summary.totalMarks,
+        totalMax,
+        percentage,
+        gpa: summary.gpa,
+        letterGrade: summary.letterGrade,
+      };
+    });
+
+    entries.sort((a, b) => {
+      const classA = a.student?.gradeLevel?.orderIndex ?? 99;
+      const classB = b.student?.gradeLevel?.orderIndex ?? 99;
+      if (classA !== classB) return classA - classB;
+      const rollA = parseInt(String(a.student?.rollNumber || "0"), 10) || 0;
+      const rollB = parseInt(String(b.student?.rollNumber || "0"), 10) || 0;
+      return rollA - rollB;
+    });
+
+    return entries;
+  }, [filteredMarksLedger]);
+
+  const viewingStudentMarks = useMemo(
+    () => groupedStudentMarks.find((item) => item.studentId === viewingStudentId) || null,
+    [groupedStudentMarks, viewingStudentId]
+  );
+
   const hasActiveFilters =
     classFilter !== "ALL" ||
     Boolean(subjectSearch.trim()) ||
@@ -389,7 +470,7 @@ export default function ExamsModule() {
             variant={activeTab === "marks_ledger" ? "ghost" : "outline"}
             className={getTabBadgeClass(activeTab === "marks_ledger")}
           >
-            {filteredMarksLedger.length}
+            {groupedStudentMarks.length}
           </Badge>
         </Button>
         <Button
@@ -555,7 +636,7 @@ export default function ExamsModule() {
             </Link>
           </CardHeader>
           <CardContent className="p-0">
-            {filteredMarksLedger.length === 0 ? (
+            {groupedStudentMarks.length === 0 ? (
               <div className="p-12 text-center space-y-2">
                 <p className="text-sm font-semibold text-foreground">No Matching Marks Found</p>
                 <p className="text-xs text-muted-foreground">
@@ -574,38 +655,42 @@ export default function ExamsModule() {
                         Class
                       </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                        Subject &amp; Exam
+                        Subjects &amp; Exam
                       </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                        Marks Score
+                        Total Score
                       </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right">
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                         Grade &amp; GPA
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                        Action
                       </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredMarksLedger.map((row, idx) => {
-                      const sName = row.student?.user?.name || "Student";
+                    {groupedStudentMarks.map((entry, idx) => {
+                      const sName = entry.student?.user?.name || "Student";
                       const initials = sName
                         .split(" ")
                         .map((p: string) => p[0])
                         .join("")
                         .slice(0, 2)
                         .toUpperCase();
-                      const maxMarks = Number(row.schedule?.totalMarks || 100);
-                      const obtained = Number(row.marksObtained || 0);
-                      const pct = maxMarks > 0 ? Math.min(100, Math.round((obtained / maxMarks) * 100)) : 0;
+                      const firstMark = entry.marks[0];
                       const className =
-                        row.student?.gradeLevel?.name || row.schedule?.gradeLevel?.name || "Class";
+                        entry.student?.gradeLevel?.name ||
+                        firstMark?.schedule?.gradeLevel?.name ||
+                        "Class";
                       const classTone = getClassBadgeTone(
-                        row.student?.gradeLevel?.orderIndex || row.schedule?.gradeLevel?.orderIndex,
+                        entry.student?.gradeLevel?.orderIndex ||
+                          firstMark?.schedule?.gradeLevel?.orderIndex,
                         className
                       );
 
                       return (
                         <TableRow
-                          key={row.id}
+                          key={entry.studentId}
                           className={`border-b border-border/50 transition-colors hover:bg-primary/[0.04] ${
                             idx % 2 === 1 ? "bg-muted/20" : "bg-card"
                           }`}
@@ -624,10 +709,10 @@ export default function ExamsModule() {
                                     variant="outline"
                                     className="text-[10px] font-mono px-1.5 py-0 bg-violet-500/12 text-violet-700 dark:text-violet-300 border-violet-500/25"
                                   >
-                                    Roll {row.student?.rollNumber || "-"}
+                                    Roll {entry.student?.rollNumber || "-"}
                                   </Badge>
                                   <span className="text-[10px] font-mono text-muted-foreground">
-                                    {row.student?.admissionNumber || ""}
+                                    {entry.student?.admissionNumber || ""}
                                   </span>
                                 </div>
                               </div>
@@ -637,54 +722,87 @@ export default function ExamsModule() {
                             <Badge variant="outline" className={`text-[11px] font-semibold ${classTone}`}>
                               {className}
                             </Badge>
-                            {row.student?.section?.name && (
+                            {entry.student?.section?.name && (
                               <span className="block text-[10px] text-muted-foreground mt-0.5">
-                                {row.student.section.name}
+                                {entry.student.section.name}
                               </span>
                             )}
                           </TableCell>
                           <TableCell>
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-semibold text-foreground">
-                                {row.schedule?.subject?.name || "Subject"}
-                              </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <Badge
                                 variant="outline"
-                                className="text-[10px] font-mono px-1.5 py-0 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20"
+                                className="text-[10px] font-semibold px-2 py-0.5 bg-primary/10 text-primary border-primary/25 gap-1"
                               >
-                                {row.schedule?.subject?.code || "SUB"}
+                                <BookOpen className="h-3 w-3" />
+                                {entry.marks.length}{" "}
+                                {entry.marks.length === 1 ? "Subject" : "Subjects"}
                               </Badge>
+                              {entry.marks.slice(0, 2).map((m: any) => (
+                                <Badge
+                                  key={m.id}
+                                  variant="outline"
+                                  className="text-[10px] font-mono px-1.5 py-0 bg-muted/60 text-muted-foreground border-border"
+                                >
+                                  {m.schedule?.subject?.code || m.schedule?.subject?.name || "SUB"}
+                                </Badge>
+                              ))}
+                              {entry.marks.length > 2 && (
+                                <span className="text-[10px] font-medium text-muted-foreground">
+                                  +{entry.marks.length - 2} more
+                                </span>
+                              )}
                             </div>
-                            <span className="block text-[11px] text-muted-foreground truncate max-w-[220px]">
-                              {row.examGroupName}
+                            <span className="block text-[11px] text-muted-foreground truncate max-w-[230px] mt-0.5">
+                              {entry.examNames.join(" • ") || "Examination"}
                             </span>
                           </TableCell>
-                          <TableCell className="min-w-[135px]">
+                          <TableCell className="min-w-[145px]">
                             <div className="flex items-center justify-between text-xs font-mono mb-1">
-                              <span className="font-bold text-foreground">{obtained}</span>
-                              <span className="text-muted-foreground text-[11px]">/ {maxMarks}</span>
+                              <span className="font-bold text-foreground">
+                                {entry.totalObtained}
+                                <span className="text-muted-foreground font-normal text-[11px]">
+                                  {" "}
+                                  / {entry.totalMax}
+                                </span>
+                              </span>
+                              <span className="text-[11px] font-semibold text-primary">
+                                {entry.percentage}%
+                              </span>
                             </div>
                             <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
                               <div
-                                className={`h-full rounded-full ${getProgressBarColor(pct)}`}
-                                style={{ width: `${pct}%` }}
+                                className={`h-full rounded-full ${getProgressBarColor(entry.percentage)}`}
+                                style={{ width: `${entry.percentage}%` }}
                               />
                             </div>
                           </TableCell>
-                          <TableCell className="text-right">
-                            <div className="inline-flex items-center justify-end gap-1.5">
+                          <TableCell>
+                            <div className="inline-flex items-center gap-1.5">
                               <Badge
                                 variant="outline"
                                 className={`text-[11px] font-bold px-2 ${getGradeBadgeTone(
-                                  row.gradeLetter
+                                  entry.letterGrade
                                 )}`}
                               >
-                                {row.gradeLetter || "-"}
+                                {entry.letterGrade}
                               </Badge>
                               <span className="text-xs font-mono font-bold text-foreground">
-                                {row.gradePoint ? Number(row.gradePoint).toFixed(2) : "-"}
+                                {entry.gpa.toFixed(2)}
                               </span>
                             </div>
+                          </TableCell>
+                          <TableCell className="text-right pr-5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setViewingStudentId(entry.studentId)}
+                              className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              View
+                            </Button>
                           </TableCell>
                         </TableRow>
                       );
@@ -950,6 +1068,189 @@ export default function ExamsModule() {
           </CardContent>
         </Card>
       )}
+
+      {/* Student Subject Marks Details Modal */}
+      <FormDialog
+        open={Boolean(viewingStudentMarks)}
+        onOpenChange={(open) => {
+          if (!open) setViewingStudentId(null);
+        }}
+        title={
+          viewingStudentMarks
+            ? `${viewingStudentMarks.student?.user?.name || "Student"} — Subject Marks`
+            : "Student Subject Marks"
+        }
+        description="Complete subject-wise examination marks, percentage scores, and GPA breakdown."
+        icon={Award}
+        badgeText="Marks Breakdown"
+        maxWidth="2xl"
+        footer={
+          <div className="flex items-center justify-between gap-2 w-full">
+            <Link href="/dashboard/results">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 rounded-lg px-3.5 text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 text-primary hover:bg-primary/10"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                Result Sheets Portal
+              </Button>
+            </Link>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setViewingStudentId(null)}
+              className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              Close
+            </Button>
+          </div>
+        }
+      >
+        {viewingStudentMarks && (
+          <div className="space-y-4">
+            {/* Student Summary Card */}
+            <div className="p-4 rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.06] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h4 className="text-sm font-bold text-foreground">
+                    {viewingStudentMarks.student?.user?.name || "Student"}
+                  </h4>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    {viewingStudentMarks.student?.gradeLevel?.name || "Class"} &bull;{" "}
+                    {viewingStudentMarks.student?.section?.name || "Section A"} &bull; Roll{" "}
+                    {viewingStudentMarks.student?.rollNumber || "-"}
+                    {viewingStudentMarks.student?.admissionNumber
+                      ? ` • ${viewingStudentMarks.student.admissionNumber}`
+                      : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant="outline"
+                    className={`text-xs font-bold px-2.5 py-1 ${getGradeBadgeTone(
+                      viewingStudentMarks.letterGrade
+                    )}`}
+                  >
+                    Grade {viewingStudentMarks.letterGrade}
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className="text-xs font-mono font-bold px-2.5 py-1 bg-primary/10 text-primary border-primary/25"
+                  >
+                    GPA {viewingStudentMarks.gpa.toFixed(2)}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-primary/15 text-xs">
+                <div className="p-2.5 rounded-lg bg-card border border-border/70">
+                  <span className="text-[10px] text-muted-foreground block">Subjects Recorded</span>
+                  <span className="font-mono text-sm font-bold text-foreground">
+                    {viewingStudentMarks.marks.length}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-card border border-border/70">
+                  <span className="text-[10px] text-muted-foreground block">Total Marks</span>
+                  <span className="font-mono text-sm font-bold text-primary">
+                    {viewingStudentMarks.totalObtained} / {viewingStudentMarks.totalMax}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-card border border-border/70">
+                  <span className="text-[10px] text-muted-foreground block">Overall Average</span>
+                  <span className="font-mono text-sm font-bold text-chart-2">
+                    {viewingStudentMarks.percentage}%
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Subject-wise Marks Table */}
+            <div className="rounded-xl border border-border overflow-hidden">
+              <Table>
+                <TableHeader className="bg-muted/50">
+                  <TableRow className="border-b border-border hover:bg-transparent">
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Subject &amp; Code
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Exam Session
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      Marks Score
+                    </TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right">
+                      Grade &amp; GPA
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {viewingStudentMarks.marks.map((row: any, idx: number) => {
+                    const maxMarks = Number(row.schedule?.totalMarks || 100);
+                    const obtained = Number(row.marksObtained || 0);
+                    const pct =
+                      maxMarks > 0 ? Math.min(100, Math.round((obtained / maxMarks) * 100)) : 0;
+
+                    return (
+                      <TableRow
+                        key={row.id}
+                        className={`border-b border-border/50 ${
+                          idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                        }`}
+                      >
+                        <TableCell className="py-2.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-semibold text-foreground">
+                              {row.schedule?.subject?.name || "Subject"}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] font-mono px-1.5 py-0 bg-primary/10 text-primary border-primary/25"
+                            >
+                              {row.schedule?.subject?.code || "SUB"}
+                            </Badge>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {row.examGroupName || "Examination"}
+                        </TableCell>
+                        <TableCell className="min-w-[130px]">
+                          <div className="flex items-center justify-between text-xs font-mono mb-1">
+                            <span className="font-bold text-foreground">{obtained}</span>
+                            <span className="text-muted-foreground text-[11px]">/ {maxMarks}</span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${getProgressBarColor(pct)}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <Badge
+                              variant="outline"
+                              className={`text-[11px] font-bold px-2 ${getGradeBadgeTone(
+                                row.gradeLetter
+                              )}`}
+                            >
+                              {row.gradeLetter || "-"}
+                            </Badge>
+                            <span className="text-xs font-mono font-bold text-foreground">
+                              {row.gradePoint ? Number(row.gradePoint).toFixed(2) : "-"}
+                            </span>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        )}
+      </FormDialog>
 
       {canManageExams && (
         <CreateExamModal
