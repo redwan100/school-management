@@ -14,6 +14,40 @@ interface AddressFieldsCardProps {
   onPostalCodeChange: (val: string) => void;
 }
 
+export function parseAddressString(raw?: string | null) {
+  let village = "";
+  let city = "";
+  let district = "";
+  let postalCode = "";
+
+  if (!raw) return { village, city, district, postalCode };
+
+  const parts = raw
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const postPart = parts.find((p) => p.startsWith("Post:"));
+  const nonPost = parts.filter((p) => !p.startsWith("Post:"));
+
+  if (postPart) {
+    postalCode = postPart.replace("Post:", "").trim();
+  }
+
+  if (nonPost.length >= 3) {
+    district = nonPost[nonPost.length - 1];
+    city = nonPost[nonPost.length - 2];
+    village = nonPost.slice(0, nonPost.length - 2).join(", ");
+  } else if (nonPost.length === 2) {
+    village = nonPost[0];
+    city = nonPost[1];
+  } else if (nonPost.length === 1) {
+    village = nonPost[0];
+  }
+
+  return { village, city, district, postalCode };
+}
+
 export function AddressFieldsCard({
   village,
   city,

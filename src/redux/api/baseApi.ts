@@ -116,6 +116,14 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["Student", "Stats"],
     }),
+    updateStudent: builder.mutation<any, { id: string; [key: string]: any }>({
+      query: ({ id, ...body }) => ({
+        url: `/students/${id}`,
+        method: "PUT",
+        body,
+      }),
+      invalidatesTags: ["Student", "Stats"],
+    }),
     deleteStudent: builder.mutation<any, string>({
       query: (id) => ({
         url: `/students/${id}`,
@@ -587,6 +595,7 @@ export const {
   useGetStudentsQuery,
   useGetStudentByIdQuery,
   useCreateStudentMutation,
+  useUpdateStudentMutation,
   useDeleteStudentMutation,
   useGetStaffQuery,
   useCreateStaffMutation,

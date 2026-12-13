@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +36,7 @@ export default function StudentsModule() {
 
   const [search, setSearch] = useState("");
   const [showEnrollModal, setShowEnrollModal] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<any | null>(null);
 
   const { data: studentsResponse } = useGetStudentsQuery({
     tenantId: activeTenantId,
@@ -43,6 +45,16 @@ export default function StudentsModule() {
 
   const [deleteStudent] = useDeleteStudentMutation();
   const students = studentsResponse?.data || [];
+
+  const handleOpenCreate = () => {
+    setEditingStudent(null);
+    setShowEnrollModal(true);
+  };
+
+  const handleOpenEdit = (st: any) => {
+    setEditingStudent(st);
+    setShowEnrollModal(true);
+  };
 
   const handleDelete = async (id: string, stName: string) => {
     if (!canModify) return;
@@ -60,7 +72,7 @@ export default function StudentsModule() {
         description="Comprehensive directory of enrolled learners, parent credentials, blood groups, admission numbering, and section allocations."
         actions={
           canModify ? (
-            <Button onClick={() => setShowEnrollModal(true)}>
+            <Button onClick={handleOpenCreate}>
               <Plus className="h-4 w-4" />
               Admit New Student
             </Button>
@@ -68,10 +80,14 @@ export default function StudentsModule() {
         }
       />
 
-      {/* Reusable Full Student Admission Modal */}
+      {/* Reusable Full Student Admission / Update Modal */}
       <StudentAdmissionModal
         open={showEnrollModal}
-        onOpenChange={setShowEnrollModal}
+        onOpenChange={(isOpen) => {
+          setShowEnrollModal(isOpen);
+          if (!isOpen) setEditingStudent(null);
+        }}
+        student={editingStudent}
       />
 
       {/* Metric Cards */}
@@ -169,14 +185,28 @@ export default function StudentsModule() {
                       </TableCell>
                       {canModify && (
                         <TableCell className="text-right py-3">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            onClick={() => handleDelete(st.id, st.user?.name)}
-                            className="text-destructive hover:bg-destructive/10 cursor-pointer"
-                          >
-                            <IcTwotoneDelete className="h-3.5 w-3.5" />
-                          </Button>
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => handleOpenEdit(st)}
+                              className="text-primary hover:bg-primary/10 cursor-pointer"
+                              title="Update student information"
+                              aria-label={`Edit ${st.user?.name || "student"}`}
+                            >
+                              <WithiconsEditDuo className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => handleDelete(st.id, st.user?.name)}
+                              className="text-destructive hover:bg-destructive/10 cursor-pointer"
+                              title="Delete student"
+                              aria-label={`Delete ${st.user?.name || "student"}`}
+                            >
+                              <IcTwotoneDelete className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
                         </TableCell>
                       )}
                     </TableRow>

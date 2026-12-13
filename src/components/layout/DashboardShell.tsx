@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAppSelector } from "@/redux/hooks";
 import AppSidebar from "@/components/layout/AppSidebar";
@@ -18,25 +18,30 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const router = useRouter();
   const pathname = usePathname();
   const { activeRole, isAuthenticated, hydrated } = useAppSelector((state) => state.auth);
+  const [clientMounted, setClientMounted] = useState(false);
+
+  useEffect(() => {
+    setClientMounted(true);
+  }, []);
 
   const currentTab = getTabFromPathname(pathname);
   const isAuthorized = isRoleAuthorizedForTab(activeRole, currentTab);
 
   // Private Route Authentication Guard
   useEffect(() => {
-    if (hydrated && !isAuthenticated) {
+    if (clientMounted && hydrated && !isAuthenticated) {
       router.replace("/login");
     }
-  }, [hydrated, isAuthenticated, router]);
+  }, [clientMounted, hydrated, isAuthenticated, router]);
 
-  if (!hydrated || !isAuthenticated) {
+  if (!clientMounted || !hydrated || !isAuthenticated) {
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center bg-background text-foreground gap-3">
         <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center animate-pulse">
           <Lock className="h-5 w-5" />
         </div>
         <p className="text-xs font-medium text-muted-foreground">
-          {!hydrated ? "Verifying session..." : "Redirecting to login portal..."}
+          {!clientMounted || !hydrated ? "Verifying session..." : "Redirecting to login portal..."}
         </p>
       </div>
     );

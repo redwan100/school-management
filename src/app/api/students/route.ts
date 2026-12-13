@@ -33,10 +33,12 @@ export async function GET(request: Request) {
         section: { select: { id: true, name: true } },
         parent: {
           select: {
+            id: true,
             fatherName: true,
             motherName: true,
             fatherPhone: true,
             guardianPhone: true,
+            residentialAddress: true,
           },
         },
       },

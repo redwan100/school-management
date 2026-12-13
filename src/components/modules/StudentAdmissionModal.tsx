@@ -6,6 +6,7 @@ import {
   useGetStudentsQuery,
   useGetClassesQuery,
   useCreateStudentMutation,
+  useUpdateStudentMutation,
 } from "@/redux/api/baseApi";
 import {
   GraduationCap,
@@ -20,7 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { FormDialog } from "@/components/common/FormDialog";
-import { AddressFieldsCard } from "@/components/common/AddressFieldsCard";
+import { AddressFieldsCard, parseAddressString } from "@/components/common/AddressFieldsCard";
 
 const GENDER_OPTIONS = [
   { value: "MALE", label: "Male" },
@@ -51,14 +52,17 @@ interface StudentAdmissionModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
+  student?: any | null;
 }
 
 export function StudentAdmissionModal({
   open,
   onOpenChange,
   onSuccess,
+  student = null,
 }: StudentAdmissionModalProps) {
   const { activeTenantId } = useAppSelector((state) => state.auth);
+  const isEditMode = Boolean(student?.id);
 
   const { data: studentsResponse } = useGetStudentsQuery({
     tenantId: activeTenantId,
@@ -67,6 +71,8 @@ export function StudentAdmissionModal({
     tenantId: activeTenantId,
   });
   const [createStudent, { isLoading: isCreating }] = useCreateStudentMutation();
+  const [updateStudent, { isLoading: isUpdating }] = useUpdateStudentMutation();
+  const isSubmitting = isCreating || isUpdating;
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -104,22 +110,6 @@ export function StudentAdmissionModal({
   const nextAdmissionNo = `ADM-${currentYear}-${String(1001 + students.length).padStart(4, "0")}`;
   const nextRollNo = String(students.length + 1).padStart(2, "0");
 
-  useEffect(() => {
-    if (open) {
-      if (!admissionNo) setAdmissionNo(nextAdmissionNo);
-      if (!rollNo) setRollNo(nextRollNo);
-      if (!sectionId && allSections.length > 0) {
-        setSectionId(allSections[0].id);
-        setGradeLevelId(allSections[0].gradeLevelId);
-      }
-    }
-  }, [open, nextAdmissionNo, nextRollNo, admissionNo, rollNo, sectionId, allSections]);
-
-  const generateAutoIds = () => {
-    setAdmissionNo(nextAdmissionNo);
-    setRollNo(nextRollNo);
-  };
-
   const resetForm = () => {
     setFirstName("");
     setLastName("");
@@ -140,9 +130,58 @@ export function StudentAdmissionModal({
     setRollNo("");
   };
 
-  const handleEnroll = async (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!open) return;
+    setFeedback("");
+
+    if (student?.id) {
+      const nameParts = (student.user?.name || "").trim().split(/\s+/).filter(Boolean);
+      setFirstName(nameParts[0] || "");
+      setLastName(nameParts.slice(1).join(" "));
+      setEmail(student.user?.email || "");
+      setPhone(student.user?.phone || "");
+      setFatherName(student.parent?.fatherName || "");
+      setMotherName(student.parent?.motherName || "");
+      setFatherPhone(student.parent?.fatherPhone || student.parent?.guardianPhone || "");
+      setGender(student.gender || "MALE");
+      setBloodGroup(student.bloodGroup || "O_POSITIVE");
+      setDateOfBirth(
+        student.dateOfBirth
+          ? new Date(student.dateOfBirth).toISOString().split("T")[0]
+          : "2012-01-01"
+      );
+      setReligion(student.religion || "Islam");
+      const parsedAddr = parseAddressString(
+        student.address || student.parent?.residentialAddress || ""
+      );
+      setVillage(parsedAddr.village);
+      setCity(parsedAddr.city);
+      setDistrict(parsedAddr.district);
+      setPostalCode(parsedAddr.postalCode);
+      setAdmissionNo(student.admissionNumber || "");
+      setRollNo(student.rollNumber || "");
+      setGradeLevelId(student.gradeLevelId || student.gradeLevel?.id || "");
+      setSectionId(student.sectionId || student.section?.id || "");
+    } else {
+      resetForm();
+      setAdmissionNo(nextAdmissionNo);
+      setRollNo(nextRollNo);
+      if (allSections.length > 0) {
+        setSectionId(allSections[0].id);
+        setGradeLevelId(allSections[0].gradeLevelId);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, student?.id]);
+
+  const generateAutoIds = () => {
+    setAdmissionNo(nextAdmissionNo);
+    setRollNo(nextRollNo);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firstName.trim() || !lastName.trim() || !email.trim()) return;
+    if (!firstName.trim() || (!isEditMode && !lastName.trim()) || !email.trim()) return;
 
     let chosenSection = sectionId;
     let chosenGrade = gradeLevelId;
@@ -153,40 +192,54 @@ export function StudentAdmissionModal({
     }
 
     try {
-      const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
-      await createStudent({
+      const fullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ").trim();
+      const payload = {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         name: fullName,
         email: email.trim(),
-        phone: phone.trim() || undefined,
-        fatherName: fatherName.trim() || undefined,
-        motherName: motherName.trim() || undefined,
-        fatherPhone: fatherPhone.trim() || undefined,
+        phone: phone.trim(),
+        fatherName: fatherName.trim(),
+        motherName: motherName.trim(),
+        fatherPhone: fatherPhone.trim(),
         gender,
         bloodGroup,
         dateOfBirth,
         religion,
-        village: village.trim() || undefined,
-        city: city.trim() || undefined,
-        district: district.trim() || undefined,
-        postalCode: postalCode.trim() || undefined,
+        village: village.trim(),
+        city: city.trim(),
+        district: district.trim(),
+        postalCode: postalCode.trim(),
         admissionNumber: admissionNo || nextAdmissionNo,
         rollNumber: rollNo || nextRollNo,
         gradeLevelId: chosenGrade || undefined,
         sectionId: chosenSection || undefined,
-        tenantId: activeTenantId || "ideal-school",
-      }).unwrap();
+      };
 
-      setFeedback(`Successfully enrolled student ${fullName}!`);
-      resetForm();
+      if (isEditMode && student?.id) {
+        await updateStudent({
+          id: student.id,
+          ...payload,
+        }).unwrap();
+        setFeedback(`Successfully updated student ${fullName}!`);
+      } else {
+        await createStudent({
+          ...payload,
+          tenantId: activeTenantId || "ideal-school",
+        }).unwrap();
+        setFeedback(`Successfully enrolled student ${fullName}!`);
+        resetForm();
+      }
+
       onSuccess?.();
       setTimeout(() => {
         onOpenChange(false);
         setFeedback("");
-      }, 1400);
+      }, 1100);
     } catch (err: any) {
-      setFeedback(err?.data?.message || "Failed to enroll student");
+      setFeedback(
+        err?.data?.message || (isEditMode ? "Failed to update student" : "Failed to enroll student")
+      );
     }
   };
 
@@ -194,13 +247,17 @@ export function StudentAdmissionModal({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="New Student Admission"
-      description="Complete admission form provisioning student, parent, and academic records in PostgreSQL."
+      title={isEditMode ? "Update Student Information" : "New Student Admission"}
+      description={
+        isEditMode
+          ? "Edit student profile, parent/guardian details, address, and class placement in PostgreSQL."
+          : "Complete admission form provisioning student, parent, and academic records in PostgreSQL."
+      }
       icon={GraduationCap}
-      badgeText="Enrollment Form"
+      badgeText={isEditMode ? "Edit Record" : "Enrollment Form"}
       maxWidth="2xl"
     >
-      <form onSubmit={handleEnroll} className="space-y-4 max-h-[78vh] overflow-y-auto pr-1">
+      <form onSubmit={handleSubmit} className="space-y-4 max-h-[78vh] overflow-y-auto pr-1">
         {feedback && (
           <div
             className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
@@ -230,12 +287,12 @@ export function StudentAdmissionModal({
             />
           </div>
           <div className="space-y-1.5">
-            <Label>Last Name *</Label>
+            <Label>{isEditMode ? "Last Name" : "Last Name *"}</Label>
             <Input
               placeholder="e.g. Al Hasan"
               value={lastName}
               onChange={(e) => setLastName(e.target.value)}
-              required
+              required={!isEditMode}
             />
           </div>
         </div>
@@ -268,21 +325,21 @@ export function StudentAdmissionModal({
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1.5">
-              <Label>Father&apos;s Name *</Label>
+              <Label>{isEditMode ? "Father's Name" : "Father's Name *"}</Label>
               <Input
                 placeholder="e.g. Md. Karim Uddin"
                 value={fatherName}
                 onChange={(e) => setFatherName(e.target.value)}
-                required
+                required={!isEditMode}
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Mother&apos;s Name *</Label>
+              <Label>{isEditMode ? "Mother's Name" : "Mother's Name *"}</Label>
               <Input
                 placeholder="e.g. Mrs. Fatema Begum"
                 value={motherName}
                 onChange={(e) => setMotherName(e.target.value)}
-                required
+                required={!isEditMode}
               />
             </div>
             <div className="space-y-1.5">
@@ -448,10 +505,10 @@ export function StudentAdmissionModal({
           <Button
             type="submit"
             size="sm"
-            disabled={isCreating}
+            disabled={isSubmitting}
             className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
           >
-            {isCreating ? "Saving..." : "Enroll Student"}
+            {isSubmitting ? "Saving..." : isEditMode ? "Update Student" : "Enroll Student"}
           </Button>
         </div>
       </form>

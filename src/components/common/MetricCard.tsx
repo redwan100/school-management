@@ -13,6 +13,7 @@ interface MetricCardProps {
   trendPositive?: boolean;
   iconColor?: string;
   iconBg?: string;
+  accentClass?: string;
 }
 
 export function MetricCard({
@@ -25,11 +26,12 @@ export function MetricCard({
   trendPositive = true,
   iconColor = "text-primary",
   iconBg = "bg-primary/10",
+  accentClass = "",
 }: MetricCardProps) {
   const displaySubtitle = subtitle || description;
 
   return (
-    <Card className="rounded-xl border border-border bg-card text-card-foreground shadow-xs hover:border-ring/30 transition-all duration-150">
+    <Card className={`rounded-xl border border-border bg-card text-card-foreground shadow-xs hover:border-ring/30 transition-all duration-150 ${accentClass}`}>
       <CardContent className="p-5 flex flex-col justify-between h-full">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-muted-foreground truncate">{title}</span>
