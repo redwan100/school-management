@@ -142,6 +142,7 @@ const BLOG_INCLUDE = {
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id")?.trim();
     const tenantParam = searchParams.get("tenantId");
     const statusFilter = searchParams.get("status");
     const categoryFilter = searchParams.get("category");
@@ -159,6 +160,71 @@ export async function GET(request: Request) {
       ? null
       : await resolveActorUser(tenantId, userId, email, role);
     const effectiveRole = (actorUser?.role || role || "").toUpperCase();
+
+    // Single Blog Details + Top 10 Same-Category Related Published Blogs
+    if (id) {
+      const blog = await prisma.blogPost.findUnique({
+        where: { id },
+        include: BLOG_INCLUDE,
+      });
+
+      if (!blog) {
+        return NextResponse.json(
+          { success: false, message: "Blog post not found" },
+          { status: 404 }
+        );
+      }
+
+      const canView =
+        blog.status === "PUBLISHED" ||
+        (!publicOnly &&
+          (isBlogAdmin(effectiveRole) ||
+            Boolean(actorUser?.id && blog.authorId === actorUser.id)));
+
+      if (!canView) {
+        return NextResponse.json(
+          { success: false, message: "You do not have access to view this unpublished post." },
+          { status: 403 }
+        );
+      }
+
+      const sameCategoryBlogs = await prisma.blogPost.findMany({
+        where: {
+          tenantId: blog.tenantId,
+          category: blog.category,
+          status: "PUBLISHED",
+          id: { not: blog.id },
+        },
+        include: BLOG_INCLUDE,
+        orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+        take: 10,
+      });
+
+      let relatedBlogs = sameCategoryBlogs;
+      let isFallbackRelated = false;
+
+      if (relatedBlogs.length === 0) {
+        relatedBlogs = await prisma.blogPost.findMany({
+          where: {
+            tenantId: blog.tenantId,
+            status: "PUBLISHED",
+            id: { not: blog.id },
+          },
+          include: BLOG_INCLUDE,
+          orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+          take: 10,
+        });
+        isFallbackRelated = true;
+      }
+
+      return NextResponse.json({
+        success: true,
+        data: blog,
+        relatedBlogs,
+        isFallbackRelated,
+        viewerId: actorUser?.id || null,
+      });
+    }
 
     const baseWhere: any = { tenantId };
 

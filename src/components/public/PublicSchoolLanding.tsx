@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAppSelector } from "@/redux/hooks";
 import { useGetPublicOverviewQuery } from "@/redux/api/baseApi";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
-import { BlogArticleReader, estimateReadingTime, stripBlogPreviewText } from "@/components/blogs/BlogContentRenderer";
+import { estimateReadingTime, stripBlogPreviewText } from "@/components/blogs/BlogContentRenderer";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -91,7 +91,6 @@ export default function PublicSchoolLanding() {
     url: string;
     isPdf: boolean;
   } | null>(null);
-  const [readingPublicBlog, setReadingPublicBlog] = useState<any | null>(null);
 
   const overview = overviewRes?.data;
   const institution = overview?.institution;
@@ -138,9 +137,11 @@ export default function PublicSchoolLanding() {
             <a href="#notices" className="hover:text-foreground transition-colors">
               Notices
             </a>
-            <a href="#blogs" className="hover:text-foreground transition-colors">
-              Blogs
-            </a>
+            {publicBlogs.length > 0 && (
+              <a href="#blogs" className="hover:text-foreground transition-colors">
+                Blogs
+              </a>
+            )}
             <a href="#contact" className="hover:text-foreground transition-colors">
               Contact
             </a>
@@ -603,10 +604,10 @@ export default function PublicSchoolLanding() {
           )}
         </section>
 
-        {/* 7.5 Public Campus Blogs & Stories */}
-        <section id="blogs" className="py-12 px-4 sm:px-6 border-t border-border bg-muted/15">
-          <div className="max-w-6xl mx-auto space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        {/* 7.5 Public Campus Blogs & Stories (only shown when published blogs exist) */}
+        {publicBlogs.length > 0 && (
+          <section id="blogs" className="py-12 px-4 sm:px-6 border-t border-border bg-muted/15">
+            <div className="max-w-6xl mx-auto space-y-6">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-xs font-semibold text-primary">
                   <Newspaper className="h-4 w-4" />
@@ -619,35 +620,16 @@ export default function PublicSchoolLanding() {
                   Featured articles written by faculty, administrators, and admin-approved student contributors.
                 </p>
               </div>
-              <Link href="/login">
-                <Button variant="outline" size="sm" className="h-9 text-xs gap-1.5 cursor-pointer">
-                  Write in Portal Studio
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Button>
-              </Link>
-            </div>
 
-            {isLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {[1, 2, 3].map((i) => (
-                  <Card key={i} className="rounded-xl border border-border bg-card p-6 animate-pulse h-56" />
-                ))}
-              </div>
-            ) : publicBlogs.length === 0 ? (
-              <Card className="rounded-xl border border-border bg-card p-8 text-center text-xs text-muted-foreground">
-                No published campus blogs yet. Sign in as Admin, Teacher, or Student to compose &amp; publish stories!
-              </Card>
-            ) : (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                 {publicBlogs.map((blog: any) => {
                   const preview = blog.excerpt || stripBlogPreviewText(blog.content, 120);
                   const readMins = estimateReadingTime(blog.content);
                   return (
-                    <Card
-                      key={blog.id}
-                      onClick={() => setReadingPublicBlog(blog)}
-                      className="rounded-2xl border border-border/80 bg-card shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-primary/40 transition-all duration-200 overflow-hidden cursor-pointer flex flex-col justify-between p-0 gap-0 group"
-                    >
+                    <Link key={blog.id} href={`/blogs/${blog.id}`} className="block h-full">
+                      <Card
+                        className="h-full rounded-2xl border border-border/80 bg-card shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-primary/40 transition-all duration-200 overflow-hidden cursor-pointer flex flex-col justify-between p-0 gap-0 group"
+                      >
                       <div className="flex flex-col flex-1">
                         <div className="relative h-44 w-full bg-gradient-to-br from-primary/14 via-accent/40 to-chart-5/12 overflow-hidden border-b border-border/60 shrink-0">
                           {blog.coverImageUrl ? (
@@ -696,13 +678,14 @@ export default function PublicSchoolLanding() {
                           Read <ArrowRight className="h-3 w-3" />
                         </span>
                       </div>
-                    </Card>
+                      </Card>
+                    </Link>
                   );
                 })}
               </div>
-            )}
-          </div>
-        </section>
+            </div>
+          </section>
+        )}
 
         {/* 8. Role Portals Showcase */}
         <section id="portals" className="py-12 px-4 sm:px-6 border-t border-border bg-muted/20">
@@ -887,33 +870,6 @@ export default function PublicSchoolLanding() {
             </Button>
           </div>
         </div>
-      </FormDialog>
-
-      {/* Public Blog Reader Modal */}
-      <FormDialog
-        open={Boolean(readingPublicBlog)}
-        onOpenChange={(open) => !open && setReadingPublicBlog(null)}
-        title="Campus Story Reader"
-        icon={Newspaper}
-        badgeText={readingPublicBlog?.category || "Published"}
-        maxWidth="4xl"
-      >
-        {readingPublicBlog && (
-          <BlogArticleReader
-            blog={readingPublicBlog}
-            extraActions={
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setReadingPublicBlog(null)}
-                className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer ml-auto"
-              >
-                Close Article
-              </Button>
-            }
-          />
-        )}
       </FormDialog>
     </div>
   );

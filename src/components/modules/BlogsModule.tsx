@@ -5,6 +5,8 @@ import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetBlogsQuery,
+  useGetBlogCategoriesQuery,
+  useCreateBlogCategoryMutation,
   useCreateBlogMutation,
   useUpdateBlogMutation,
   useDeleteBlogMutation,
@@ -105,6 +107,7 @@ export default function BlogsModule() {
   const isTeacher = activeRole === "TEACHER";
   const isStudent = activeRole === "STUDENT";
   const canWrite = isAdmin || isTeacher || isStudent;
+  const canCreateCategory = isAdmin || isTeacher;
 
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
@@ -117,9 +120,24 @@ export default function BlogsModule() {
     search: searchQuery,
   });
 
+  const { data: categoriesResponse } = useGetBlogCategoriesQuery({
+    tenantId: activeTenantId,
+  });
+
   const [createBlog, { isLoading: isCreating }] = useCreateBlogMutation();
   const [updateBlog, { isLoading: isUpdating }] = useUpdateBlogMutation();
   const [deleteBlog, { isLoading: isDeleting }] = useDeleteBlogMutation();
+  const [createBlogCategory, { isLoading: isCreatingCategory }] =
+    useCreateBlogCategoryMutation();
+
+  const categoryOptions = useMemo(() => {
+    const remote: string[] = (categoriesResponse?.data || [])
+      .map((c: any) => String(c?.name || "").trim())
+      .filter(Boolean);
+    const merged = Array.from(new Set([...BLOG_CATEGORIES, ...remote]));
+    merged.sort((a, b) => a.localeCompare(b));
+    return merged;
+  }, [categoriesResponse]);
 
   const blogs: any[] = blogsResponse?.data || [];
   const counts = blogsResponse?.counts || {
@@ -137,6 +155,8 @@ export default function BlogsModule() {
   const [editingBlog, setEditingBlog] = useState<any | null>(null);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("Campus Life");
+  const [showNewCategoryInput, setShowNewCategoryInput] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
   const [tagsInput, setTagsInput] = useState("");
   const [excerpt, setExcerpt] = useState("");
   const [coverImageUrl, setCoverImageUrl] = useState("");
@@ -144,7 +164,7 @@ export default function BlogsModule() {
   const [isUploadingCover, setIsUploadingCover] = useState(false);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Reader Modal State
+  // Dashboard Reader Modal State
   const [readingBlog, setReadingBlog] = useState<any | null>(null);
 
   // Admin Reject Modal State
@@ -158,6 +178,8 @@ export default function BlogsModule() {
     setEditingBlog(null);
     setTitle("");
     setCategory("Campus Life");
+    setShowNewCategoryInput(false);
+    setNewCategoryName("");
     setTagsInput("");
     setExcerpt("");
     setCoverImageUrl("");
@@ -253,12 +275,37 @@ export default function BlogsModule() {
         : await createBlog(payload).unwrap();
 
       if (res?.success) {
-        toast.success(res.message || "Blog saved!");
         setComposerOpen(false);
         resetComposer();
       }
-    } catch (err: any) {
-      toast.error(err?.data?.message || "Failed to save blog post.");
+    } catch {
+      // Handled globally by rtkQueryToastMiddleware (prevents double notifications)
+    }
+  };
+
+  const handleCreateCategory = async () => {
+    const clean = newCategoryName.trim();
+    if (clean.length < 2) {
+      toast.error("Category name must be at least 2 characters.");
+      return;
+    }
+
+    try {
+      const res = await createBlogCategory({
+        name: clean,
+        tenantId: activeTenantId || "ideal-school",
+        role: activeRole,
+        userId: user?.id,
+        email: user?.email,
+      }).unwrap();
+
+      if (res?.success && res?.data?.name) {
+        setCategory(res.data.name);
+        setNewCategoryName("");
+        setShowNewCategoryInput(false);
+      }
+    } catch {
+      // Handled globally by rtkQueryToastMiddleware
     }
   };
 
@@ -273,14 +320,11 @@ export default function BlogsModule() {
         role: activeRole,
       }).unwrap();
 
-      if (res?.success) {
-        toast.success(res.message || "Blog approved and published!");
-        if (readingBlog?.id === blog.id) {
-          setReadingBlog(res.data);
-        }
+      if (res?.success && readingBlog?.id === blog.id) {
+        setReadingBlog(res.data);
       }
-    } catch (err: any) {
-      toast.error(err?.data?.message || "Failed to approve blog.");
+    } catch {
+      // Handled globally by rtkQueryToastMiddleware
     }
   };
 
@@ -304,15 +348,14 @@ export default function BlogsModule() {
       }).unwrap();
 
       if (res?.success) {
-        toast.success(res.message || "Blog rejected with feedback.");
         if (readingBlog?.id === rejectTarget.id) {
           setReadingBlog(res.data);
         }
         setRejectTarget(null);
         setRejectRemark("");
       }
-    } catch (err: any) {
-      toast.error(err?.data?.message || "Failed to reject blog.");
+    } catch {
+      // Handled globally by rtkQueryToastMiddleware
     }
   };
 
@@ -325,14 +368,13 @@ export default function BlogsModule() {
       }).unwrap();
 
       if (res?.success) {
-        toast.success(res.message || "Blog deleted!");
         if (readingBlog?.id === deleteTarget.id) {
           setReadingBlog(null);
         }
         setDeleteTarget(null);
       }
-    } catch (err: any) {
-      toast.error(err?.data?.message || "Failed to delete blog.");
+    } catch {
+      // Handled globally by rtkQueryToastMiddleware
     }
   };
 
@@ -508,7 +550,7 @@ export default function BlogsModule() {
               onValueChange={setCategoryFilter}
               options={[
                 { value: "ALL", label: "All Categories" },
-                ...BLOG_CATEGORIES.map((c) => ({ value: c, label: c })),
+                ...categoryOptions.map((c) => ({ value: c, label: c })),
               ]}
               placeholder="Filter Category"
             />
@@ -873,12 +915,47 @@ export default function BlogsModule() {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Category</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs font-semibold">Category</Label>
+                {canCreateCategory && (
+                  <button
+                    type="button"
+                    onClick={() => setShowNewCategoryInput((v) => !v)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" />
+                    {showNewCategoryInput ? "Close" : "New Category"}
+                  </button>
+                )}
+              </div>
               <ShadcnSelect
                 value={category}
                 onValueChange={setCategory}
-                options={BLOG_CATEGORIES.map((c) => ({ value: c, label: c }))}
+                options={categoryOptions.map((c) => ({ value: c, label: c }))}
               />
+              {canCreateCategory && showNewCategoryInput && (
+                <div className="flex items-center gap-1.5 pt-1">
+                  <Input
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    placeholder="e.g. Robotics & AI"
+                    className="h-8 text-xs flex-1"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isCreatingCategory}
+                    onClick={handleCreateCategory}
+                    className="h-8 px-3 text-[11px] font-semibold cursor-pointer shrink-0"
+                  >
+                    {isCreatingCategory ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      "Add"
+                    )}
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -978,7 +1055,7 @@ export default function BlogsModule() {
         </div>
       </FormDialog>
 
-      {/* Full Article Reader Modal */}
+      {/* Dashboard Blog Reader Modal */}
       <FormDialog
         open={Boolean(readingBlog)}
         onOpenChange={(open) => !open && setReadingBlog(null)}

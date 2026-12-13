@@ -184,6 +184,7 @@ model Tenant {
   transportAllocations StudentTransportAllocation[]
   notices              Notice[]
   blogPosts            BlogPost[]
+  blogCategories       BlogCategory[]
   conversations        Conversation[]
   notifications        Notification[]
 
@@ -1234,4 +1235,15 @@ model BlogPost {
   @@index([tenantId])
   @@index([status])
   @@index([authorId])
+}
+
+model BlogCategory {
+  id        String   @id @default(cuid())
+  name      String
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([name, tenantId])
+  @@index([tenantId])
 }

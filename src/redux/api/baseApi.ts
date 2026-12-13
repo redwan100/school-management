@@ -37,6 +37,7 @@ export const baseApi = createApi({
     "Transport",
     "Notice",
     "Blog",
+    "BlogCategory",
     "Stats",
     "User",
     "Payroll",
@@ -747,6 +748,37 @@ export const baseApi = createApi({
       },
       invalidatesTags: ["Blog", "Stats"],
     }),
+    getBlogById: builder.query<
+      any,
+      { id: string; tenantId?: string | null; publicOnly?: boolean }
+    >({
+      query: ({ id, tenantId, publicOnly }) => {
+        const params = new URLSearchParams({ id });
+        if (tenantId) params.append("tenantId", tenantId);
+        if (publicOnly) params.append("publicOnly", "true");
+        return `/blogs?${params.toString()}`;
+      },
+      providesTags: ["Blog"],
+    }),
+    getBlogCategories: builder.query<any, { tenantId?: string | null }>({
+      query: ({ tenantId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        return `/blogs/categories?${params.toString()}`;
+      },
+      providesTags: ["BlogCategory"],
+    }),
+    createBlogCategory: builder.mutation<
+      any,
+      { name: string; tenantId?: string | null; role?: string; userId?: string; email?: string }
+    >({
+      query: (body) => ({
+        url: "/blogs/categories",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BlogCategory"],
+    }),
 
     // Communication / Messages
     getConversations: builder.query<any, { tenantId?: string | null }>({
@@ -839,6 +871,9 @@ export const {
   useGetNoticesQuery,
   useCreateNoticeMutation,
   useGetBlogsQuery,
+  useGetBlogByIdQuery,
+  useGetBlogCategoriesQuery,
+  useCreateBlogCategoryMutation,
   useCreateBlogMutation,
   useUpdateBlogMutation,
   useDeleteBlogMutation,
