@@ -26,12 +26,12 @@ import {
   Search,
   Bell,
   Sparkles,
-  Edit2,
-  Trash2,
   Filter,
   History,
   Plus,
 } from "lucide-react";
+import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
+import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -727,7 +727,7 @@ export default function AttendanceModule() {
                                         className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
                                         title="Edit Student Attendance"
                                       >
-                                        <Edit2 className="h-3.5 w-3.5" />
+                                        <WithiconsEditDuo className="h-3.5 w-3.5" />
                                       </Button>
                                       {canDelete && (
                                         <Button
@@ -738,7 +738,7 @@ export default function AttendanceModule() {
                                           className="h-7 w-7 p-0 text-destructive/70 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
                                           title="Delete Attendance Record"
                                         >
-                                          <Trash2 className="h-3.5 w-3.5" />
+                                          <IcTwotoneDelete className="h-3.5 w-3.5" />
                                         </Button>
                                       )}
                                     </>
@@ -982,7 +982,7 @@ export default function AttendanceModule() {
                                       className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
                                       title="Edit Faculty Attendance"
                                     >
-                                      <Edit2 className="h-3.5 w-3.5" />
+                                      <WithiconsEditDuo className="h-3.5 w-3.5" />
                                     </Button>
                                     <Button
                                       type="button"
@@ -992,7 +992,7 @@ export default function AttendanceModule() {
                                       className="h-7 w-7 p-0 text-destructive/70 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
                                       title="Delete Attendance Record"
                                     >
-                                      <Trash2 className="h-3.5 w-3.5" />
+                                      <IcTwotoneDelete className="h-3.5 w-3.5" />
                                     </Button>
                                   </>
                                 )}
@@ -1143,7 +1143,7 @@ export default function AttendanceModule() {
                                 onClick={() => handleOpenEdit(row, historyTarget)}
                                 className="h-7 px-2.5 text-[11px] rounded-md flex items-center gap-1 cursor-pointer"
                               >
-                                <Edit2 className="h-3 w-3" />
+                                <WithiconsEditDuo className="h-3 w-3" />
                                 Edit
                               </Button>
                               {canDelete && (
@@ -1153,7 +1153,7 @@ export default function AttendanceModule() {
                                   onClick={() => setDeletingRecord({ ...row, _type: historyTarget, label: `${name} (${dateDisplay})` })}
                                   className="h-7 px-2 text-[11px] rounded-md border-destructive/30 text-destructive hover:bg-destructive/10 cursor-pointer"
                                 >
-                                  <Trash2 className="h-3 w-3" />
+                                  <IcTwotoneDelete className="h-3 w-3" />
                                 </Button>
                               )}
                             </div>
@@ -1382,7 +1382,7 @@ export default function AttendanceModule() {
         onOpenChange={(open) => !open && setEditingRecord(null)}
         title={`Edit ${editingRecord?._type === "STAFF" ? "Faculty" : "Student"} Attendance`}
         description="Modify attendance status or time logs. System automatically preserves institutional audit trail."
-        icon={Edit2}
+        icon={WithiconsEditDuo}
         badgeText="Admin Override"
         maxWidth="md"
       >
@@ -1461,7 +1461,7 @@ export default function AttendanceModule() {
         onOpenChange={(open) => !open && setDeletingRecord(null)}
         title="Delete Attendance Entry"
         description="Are you sure you want to permanently remove this attendance record?"
-        icon={Trash2}
+        icon={IcTwotoneDelete}
         badgeText="Destructive Action"
         maxWidth="sm"
       >

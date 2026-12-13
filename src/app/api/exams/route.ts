@@ -42,10 +42,17 @@ export async function GET(request: Request) {
             gradeLevel: true,
             marks: {
               include: {
-                student: { include: { user: { select: { name: true } } } },
+                student: {
+                  include: {
+                    user: { select: { name: true } },
+                    gradeLevel: { select: { id: true, name: true } },
+                    section: { select: { id: true, name: true } },
+                  },
+                },
               },
             },
           },
+          orderBy: [{ gradeLevel: { orderIndex: "asc" } }, { examDate: "asc" }],
         },
         reportCards: {
           include: {
@@ -157,27 +164,63 @@ export async function POST(request: Request) {
     }
 
     // 3. Default: Create Exam Group
-    if (!name) {
+    const { isPublished } = body;
+    if (!name || !String(name).trim()) {
       return NextResponse.json({ success: false, message: "Exam name is required" }, { status: 400 });
+    }
+
+    const cleanName = String(name).trim();
+    const duplicate = await prisma.examGroup.findFirst({
+      where: {
+        tenantId,
+        name: { equals: cleanName, mode: "insensitive" },
+      },
+    });
+    if (duplicate) {
+      return NextResponse.json(
+        { success: false, message: `Exam "${cleanName}" already exists.` },
+        { status: 409 }
+      );
     }
 
     let resolvedYearId = academicYearId;
     if (!resolvedYearId) {
-      const firstYear = await prisma.academicYear.findFirst({ where: { tenantId } });
-      resolvedYearId = firstYear?.id;
+      const firstYear = await prisma.academicYear.findFirst({
+        where: { tenantId },
+        orderBy: { startDate: "desc" },
+      });
+      if (firstYear) {
+        resolvedYearId = firstYear.id;
+      } else {
+        const yearNow = new Date().getFullYear();
+        const createdYear = await prisma.academicYear.create({
+          data: {
+            name: `${yearNow}-${yearNow + 1}`,
+            startDate: new Date(`${yearNow}-01-01`),
+            endDate: new Date(`${yearNow}-12-31`),
+            isCurrent: true,
+            tenantId,
+          },
+        });
+        resolvedYearId = createdYear.id;
+      }
     }
 
     const examGroup = await prisma.examGroup.create({
       data: {
-        name,
+        name: cleanName,
         academicYearId: resolvedYearId,
         startDate: startDate ? new Date(startDate) : new Date(),
         endDate: endDate ? new Date(endDate) : new Date(Date.now() + 7 * 86400000),
+        isPublished: isPublished !== undefined ? Boolean(isPublished) : true,
         tenantId,
       },
     });
 
-    return NextResponse.json({ success: true, data: examGroup }, { status: 201 });
+    return NextResponse.json(
+      { success: true, data: examGroup, message: `Exam "${cleanName}" created successfully!` },
+      { status: 201 }
+    );
   } catch (error) {
     return NextResponse.json(
       { success: false, message: "Failed to process exam operation", error: String(error) },

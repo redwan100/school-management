@@ -15,11 +15,11 @@ import {
   Plus,
   Clock,
   Layers,
-  Trash2,
   CheckCircle2,
   AlertCircle,
   GraduationCap,
 } from "lucide-react";
+import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +30,7 @@ import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
+import ClassSubjectManager from "@/components/modules/ClassSubjectManager";
 
 export default function AcademicsModule() {
   const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
@@ -38,6 +39,11 @@ export default function AcademicsModule() {
   const { data: staffResponse } = useGetStaffQuery({ tenantId: activeTenantId });
   const [createRoutineSlot, { isLoading: isCreatingRoutine }] = useCreateRoutineSlotMutation();
   const [deleteRoutineSlot, { isLoading: isDeletingRoutine }] = useDeleteRoutineSlotMutation();
+
+  const isAdmin = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
+  const [activeTab, setActiveTab] = useState<"curriculum" | "routines">(
+    isAdmin ? "curriculum" : "routines"
+  );
 
   // Modal 1: Add Class (Grade Level)
   const [showAddClass, setShowAddClass] = useState(false);
@@ -177,44 +183,33 @@ export default function AcademicsModule() {
         />
       </div>
 
-      {/* Classes & Sections Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Card className="rounded-xl border border-border bg-card text-card-foreground shadow-xs">
-          <CardHeader className="p-5 pb-3">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <Layers className="h-4 w-4 text-primary" />
-              Classes & Assigned Sections
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Configured grade levels and class teacher supervision
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="p-5 pt-0 space-y-3">
-            {classes.map((cls: any) => (
-              <div key={cls.id} className="p-4 rounded-lg border border-border bg-muted/30 space-y-2">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-semibold text-sm text-foreground">{cls.name}</h4>
-                  <Badge variant="outline" className="text-[10px]">Order: {cls.orderIndex}</Badge>
-                </div>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {cls.sections?.map((sec: any) => (
-                    <div key={sec.id} className="px-2.5 py-1.5 rounded-md border border-border bg-card text-xs flex items-center gap-2">
-                      <span className="font-medium text-foreground">{sec.name}</span>
-                      <span className="text-[10px] text-muted-foreground font-mono">Max: {sec.capacity}</span>
-                      {sec.classTeacher && (
-                        <Badge variant="info" className="text-[9px] py-0">
-                          {sec.classTeacher.user?.name}
-                        </Badge>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+      {/* View Switcher Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        <Button
+          type="button"
+          variant={activeTab === "curriculum" ? "default" : "ghost"}
+          size="sm"
+          onClick={() => setActiveTab("curriculum")}
+          className="h-9 rounded-lg px-3.5 text-xs font-semibold gap-2 cursor-pointer"
+        >
+          <Layers className="h-4 w-4" />
+          Classes &amp; Subjects ({classes.length})
+        </Button>
+        <Button
+          type="button"
+          variant={activeTab === "routines" ? "default" : "ghost"}
+          size="sm"
+          onClick={() => setActiveTab("routines")}
+          className="h-9 rounded-lg px-3.5 text-xs font-semibold gap-2 cursor-pointer"
+        >
+          <Clock className="h-4 w-4" />
+          Class Timetable &amp; Routines ({routines.length})
+        </Button>
+      </div>
 
-        {/* Timetable / Routine View */}
+      {activeTab === "curriculum" ? (
+        <ClassSubjectManager />
+      ) : (
         <Card className="rounded-xl border border-border bg-card text-card-foreground shadow-xs">
           <CardHeader className="p-5 pb-3 flex flex-row items-center justify-between">
             <div>
@@ -226,15 +221,17 @@ export default function AcademicsModule() {
                 Live timetable allocations for periods, rooms & faculty
               </CardDescription>
             </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setShowAddRoutine(true)}
-              className="h-8 text-xs cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5 mr-1 text-primary" />
-              Add Period
-            </Button>
+            {isAdmin && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setShowAddRoutine(true)}
+                className="h-8 text-xs cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5 mr-1 text-primary" />
+                Add Period
+              </Button>
+            )}
           </CardHeader>
           <CardContent className="p-5 pt-0 space-y-2.5">
             {routines.length === 0 ? (
@@ -271,24 +268,26 @@ export default function AcademicsModule() {
                         {className} (Sec {secName}) &bull; <span className="font-medium text-foreground">{subjectName}</span> &bull; {teacherName} &bull; <span className="font-mono">{room}</span>
                       </p>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setDeletingRoutineId(rt.id)}
-                        className="h-7 w-7 p-0 text-destructive/70 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                        title="Delete Period Routine"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
+                    {isAdmin && (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setDeletingRoutineId(rt.id)}
+                          className="h-7 w-7 p-0 text-destructive/70 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                          title="Delete Period Routine"
+                        >
+                          <IcTwotoneDelete className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 );
               })
             )}
           </CardContent>
         </Card>
-      </div>
+      )}
 
       {/* Add Period Routine Form Dialog */}
       <FormDialog
@@ -457,7 +456,7 @@ export default function AcademicsModule() {
         onOpenChange={(open) => !open && setDeletingRoutineId(null)}
         title="Delete Period Routine"
         description="Are you sure you want to remove this timetable slot?"
-        icon={Trash2}
+        icon={IcTwotoneDelete}
         badgeText="Destructive Action"
         maxWidth="sm"
       >

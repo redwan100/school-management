@@ -37,7 +37,7 @@ export function DashboardBanner({
         <p className="text-xs text-muted-foreground leading-relaxed">{description}</p>
       </div>
 
-      <div className="flex items-center gap-2.5 shrink-0">
+      <div className="flex flex-wrap items-center gap-2.5 md:shrink-0">
         {actions}
         {buttonText && onButtonClick && (
           <Button

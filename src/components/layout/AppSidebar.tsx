@@ -20,6 +20,8 @@ import {
   ExternalLink,
   Award,
   Plus,
+  FileSpreadsheet,
+  Layers,
 } from "lucide-react";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 import { Button } from "@/components/ui/button";
@@ -50,8 +52,10 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
         { id: "payroll", label: "HR & Staff Payroll", icon: Coins },
         { id: "leaves", label: "Leave Approvals", icon: CalendarDays },
         { id: "academics", label: "Classes & Routine", icon: BookOpen },
+        { id: "subjects", label: "Classes & Subjects", icon: Layers },
         { id: "lessons", label: "Lesson Planning", icon: BookOpen },
         { id: "exams", label: "Exams & Marksheet", icon: Award },
+        { id: "results", label: "Result Sheets", icon: FileSpreadsheet },
         { id: "finance", label: "Fees & Invoices", icon: Receipt },
         { id: "library", label: "Library & Transport", icon: Library },
         { id: "notices", label: "Notice Board", icon: Bell },
@@ -70,6 +74,7 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
         { id: "homework", label: "Homework", icon: GraduationCap },
         { id: "lessons", label: "Lesson Planning", icon: BookOpen },
         { id: "exams", label: "Exams & Results", icon: Award },
+        { id: "results", label: "Result Sheets", icon: FileSpreadsheet },
         { id: "leaves", label: "Leave Status", icon: CalendarDays },
         { id: "payroll", label: "My Payslips", icon: Coins },
         { id: "messages", label: "Parent Consultation", icon: MessageSquare },
@@ -85,6 +90,7 @@ export default function AppSidebar({ currentTab, onTabChange }: AppSidebarProps)
         { id: "attendance", label: "My Attendance", icon: CalendarCheck },
         { id: "homework", label: "Homework", icon: GraduationCap },
         { id: "exams", label: "Exam Marksheet", icon: Award },
+        { id: "results", label: "My Result Sheets", icon: FileSpreadsheet },
         { id: "finance", label: "Fee Statements", icon: Receipt },
         { id: "messages", label: "Teacher Chat", icon: MessageSquare },
         { id: "notices", label: "Notice Board", icon: Bell },

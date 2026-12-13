@@ -22,9 +22,9 @@ import {
   Phone,
   CheckCircle2,
   AlertCircle,
-  Edit2,
-  Trash2,
 } from "lucide-react";
+import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
+import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -590,7 +590,7 @@ export default function StaffModule() {
                           className="h-7 w-7 p-0 rounded-md border-border hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
                           title="Edit staff details"
                         >
-                          <Edit2 className="h-3.5 w-3.5" />
+                          <WithiconsEditDuo className="h-3.5 w-3.5" />
                         </Button>
                         <Button
                           type="button"
@@ -603,7 +603,7 @@ export default function StaffModule() {
                           className="h-7 w-7 p-0 rounded-md border-destructive/20 text-destructive hover:bg-destructive/10 cursor-pointer"
                           title="Delete staff record"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <IcTwotoneDelete className="h-3.5 w-3.5" />
                         </Button>
                       </div>
                     </TableCell>
@@ -621,7 +621,7 @@ export default function StaffModule() {
         onOpenChange={(open) => !open && setEditingStaff(null)}
         title="Edit Faculty / Staff Member"
         description="Update profile credentials, address, institutional designation, salary and roles."
-        icon={Edit2}
+        icon={WithiconsEditDuo}
         badgeText="Update Record"
         maxWidth="2xl"
       >
@@ -780,7 +780,7 @@ export default function StaffModule() {
         onOpenChange={(open) => !open && setDeletingStaff(null)}
         title="Remove Staff / Faculty Member"
         description="Permanently delete this staff member's record and revoke associated system account."
-        icon={Trash2}
+        icon={IcTwotoneDelete}
         badgeText="Permanent Deletion"
         maxWidth="md"
       >

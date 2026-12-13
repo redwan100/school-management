@@ -12,7 +12,7 @@ import { FormDialog } from "@/components/common/FormDialog";
 interface CreateClassModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSuccess?: () => void;
+  onSuccess?: (createdClass?: any) => void;
 }
 
 export function CreateClassModal({
@@ -47,7 +47,7 @@ export function CreateClassModal({
     setIsError(false);
 
     try {
-      await createEntity({
+      const res = await createEntity({
         type: "CLASS",
         name: classNameInput.trim(),
         orderIndex: Number(orderIndex) || existingCount + 1,
@@ -60,7 +60,7 @@ export function CreateClassModal({
       setClassNameInput("");
       setSectionName("Section A");
       setCapacity("40");
-      onSuccess?.();
+      onSuccess?.(res?.data);
       setTimeout(() => {
         onOpenChange(false);
         setFeedback("");

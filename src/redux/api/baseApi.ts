@@ -19,6 +19,7 @@ export const baseApi = createApi({
     "Class",
     "Routine",
     "Exam",
+    "Result",
     "Finance",
     "Attendance",
     "Homework",
@@ -172,7 +173,22 @@ export const baseApi = createApi({
         method: "POST",
         body: entity,
       }),
-      invalidatesTags: ["Class", "Stats"],
+      invalidatesTags: ["Class", "Result", "Exam", "Routine", "Stats"],
+    }),
+    updateAcademicEntity: builder.mutation<any, any>({
+      query: (entity) => ({
+        url: "/academics/classes",
+        method: "PATCH",
+        body: entity,
+      }),
+      invalidatesTags: ["Class", "Result", "Exam", "Routine", "Stats"],
+    }),
+    deleteAcademicEntity: builder.mutation<any, { type: "SUBJECT" | "SECTION" | "GRADE_LEVEL"; id: string }>({
+      query: ({ type, id }) => ({
+        url: `/academics/classes?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Class", "Result", "Exam", "Routine", "Stats"],
     }),
 
     // Class Routines & Timetables
@@ -226,7 +242,51 @@ export const baseApi = createApi({
         method: "POST",
         body: { type: "GENERATE_REPORT_CARD", ...reportData },
       }),
-      invalidatesTags: ["Exam"],
+      invalidatesTags: ["Exam", "Result"],
+    }),
+    createExamGroup: builder.mutation<any, any>({
+      query: (examData) => ({
+        url: "/exams",
+        method: "POST",
+        body: examData,
+      }),
+      invalidatesTags: ["Exam", "Result", "Stats"],
+    }),
+
+    // Result Sheets (Report Cards CRUD)
+    getResults: builder.query<any, { tenantId?: string | null; examGroupId?: string; studentId?: string; email?: string }>({
+      query: ({ tenantId, examGroupId, studentId, email }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (examGroupId) params.append("examGroupId", examGroupId);
+        if (studentId) params.append("studentId", studentId);
+        if (email) params.append("email", email);
+        return `/results?${params.toString()}`;
+      },
+      providesTags: ["Result", "Exam"],
+    }),
+    createResultSheet: builder.mutation<any, any>({
+      query: (resultData) => ({
+        url: "/results",
+        method: "POST",
+        body: resultData,
+      }),
+      invalidatesTags: ["Result", "Exam", "Stats"],
+    }),
+    updateResultSheet: builder.mutation<any, any>({
+      query: (resultData) => ({
+        url: "/results",
+        method: "PATCH",
+        body: resultData,
+      }),
+      invalidatesTags: ["Result", "Exam", "Stats"],
+    }),
+    deleteResultSheet: builder.mutation<any, { id: string }>({
+      query: ({ id }) => ({
+        url: `/results?id=${encodeURIComponent(id)}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Result", "Exam", "Stats"],
     }),
 
     // Finance & Invoices
@@ -534,12 +594,19 @@ export const {
   useDeleteStaffMutation,
   useGetClassesQuery,
   useCreateAcademicEntityMutation,
+  useUpdateAcademicEntityMutation,
+  useDeleteAcademicEntityMutation,
   useGetRoutinesQuery,
   useCreateRoutineSlotMutation,
   useDeleteRoutineSlotMutation,
   useGetExamsQuery,
   useRecordMarksMutation,
   useGenerateReportCardMutation,
+  useCreateExamGroupMutation,
+  useGetResultsQuery,
+  useCreateResultSheetMutation,
+  useUpdateResultSheetMutation,
+  useDeleteResultSheetMutation,
   useGetInvoicesQuery,
   usePayInvoiceMutation,
   useCreateInvoiceMutation,

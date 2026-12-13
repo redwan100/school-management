@@ -10,9 +10,9 @@ import {
   GraduationCap,
   Plus,
   Search,
-  Trash2,
   Users,
 } from "lucide-react";
+import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -175,7 +175,7 @@ export default function StudentsModule() {
                             onClick={() => handleDelete(st.id, st.user?.name)}
                             className="text-destructive hover:bg-destructive/10 cursor-pointer"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <IcTwotoneDelete className="h-3.5 w-3.5" />
                           </Button>
                         </TableCell>
                       )}

@@ -47,8 +47,14 @@ export function FormDialog({
 }: FormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn(maxWidthMap[maxWidth], "overflow-hidden", className)}>
-        <DialogHeader className="min-w-0">
+      <DialogContent
+        className={cn(
+          maxWidthMap[maxWidth],
+          "flex flex-col max-h-[90dvh] overflow-hidden p-4 sm:p-6 gap-3",
+          className
+        )}
+      >
+        <DialogHeader className="min-w-0 shrink-0">
           <div className="flex items-center justify-between gap-2 pr-6 min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               {Icon && (
@@ -67,9 +73,9 @@ export function FormDialog({
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
 
-        <div className="py-2 min-w-0 w-full">{children}</div>
+        <div className="py-1 min-w-0 w-full flex-1 min-h-0 overflow-y-auto pr-1">{children}</div>
 
-        {footer && <DialogFooter>{footer}</DialogFooter>}
+        {footer && <DialogFooter className="shrink-0 pt-2 border-t border-border/80">{footer}</DialogFooter>}
       </DialogContent>
     </Dialog>
   );
