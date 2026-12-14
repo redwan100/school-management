@@ -25,6 +25,8 @@ import {
   Clock,
   TrendingUp,
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -60,9 +62,14 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
   });
 
   const [search, setSearch] = useState("");
-  const { data: studentsResponse } = useGetStudentsQuery({
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(8);
+
+  const { data: studentsResponse, isFetching: isFetchingStudents } = useGetStudentsQuery({
     tenantId: activeTenantId,
     search,
+    page,
+    limit: pageSize,
   });
 
   const [createStudent, { isLoading: isEnrolling }] = useCreateStudentMutation();
@@ -88,10 +95,25 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
   };
 
   const students = studentsResponse?.data || [];
+  const pagination = studentsResponse?.pagination || {
+    page,
+    limit: pageSize,
+    total: students.length,
+    totalPages: 1,
+    hasNextPage: false,
+    hasPrevPage: false,
+  };
+
+  useEffect(() => {
+    if (pagination.totalPages > 0 && page > pagination.totalPages) {
+      setPage(pagination.totalPages);
+    }
+  }, [pagination.totalPages, page]);
 
   const currentYear = new Date().getFullYear();
-  const nextAdmissionNo = `ADM-${currentYear}-${String(1001 + students.length).padStart(4, "0")}`;
-  const nextRollNo = String(students.length + 1).padStart(2, "0");
+  const totalStudentsCount = pagination.total ?? stats.totalStudents ?? students.length;
+  const nextAdmissionNo = `ADM-${currentYear}-${String(1001 + totalStudentsCount).padStart(4, "0")}`;
+  const nextRollNo = String(totalStudentsCount + 1).padStart(2, "0");
 
   useEffect(() => {
     if (showEnrollModal) {
@@ -293,7 +315,10 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
                 <Input
                   placeholder="Search students..."
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
                   className="h-8 pl-8 text-xs bg-muted/50"
                 />
               </div>
@@ -347,6 +372,110 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
                 </TableBody>
               </Table>
             </div>
+
+            {/* Server-Backed Pagination Controls */}
+            {(() => {
+              const total = pagination.total || 0;
+              const totalPages = Math.max(1, pagination.totalPages || 1);
+              const startIdx = total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
+              const endIdx = Math.min(total, pagination.page * pagination.limit);
+
+              const visiblePages: Array<number | "ellipsis"> = [];
+              for (let p = 1; p <= totalPages; p++) {
+                if (
+                  p === 1 ||
+                  p === totalPages ||
+                  Math.abs(p - pagination.page) <= 1
+                ) {
+                  visiblePages.push(p);
+                } else if (visiblePages[visiblePages.length - 1] !== "ellipsis") {
+                  visiblePages.push("ellipsis");
+                }
+              }
+
+              return (
+                <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-border/70">
+                  <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                    <span>
+                      Showing{" "}
+                      <span className="font-semibold text-foreground">
+                        {startIdx}&ndash;{endIdx}
+                      </span>{" "}
+                      of <span className="font-semibold text-foreground">{total}</span> students
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px]">Rows:</span>
+                      <select
+                        aria-label="Students per page"
+                        value={pageSize}
+                        onChange={(e) => {
+                          setPageSize(Number(e.target.value));
+                          setPage(1);
+                        }}
+                        className="h-7 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground cursor-pointer outline-none focus:ring-1 focus:ring-primary"
+                      >
+                        {[8, 10, 20, 50].map((size) => (
+                          <option key={size} value={size}>
+                            {size}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!pagination.hasPrevPage || isFetchingStudents}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="h-8 px-2.5 text-xs gap-1 cursor-pointer"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      Prev
+                    </Button>
+
+                    {visiblePages.map((item, idx) =>
+                      item === "ellipsis" ? (
+                        <span
+                          key={`ellipsis-${idx}`}
+                          className="px-1.5 text-xs text-muted-foreground select-none"
+                        >
+                          &hellip;
+                        </span>
+                      ) : (
+                        <button
+                          key={item}
+                          type="button"
+                          disabled={isFetchingStudents}
+                          onClick={() => setPage(item)}
+                          className={`h-8 min-w-8 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
+                            item === pagination.page
+                              ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                              : "bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/60"
+                          }`}
+                        >
+                          {item}
+                        </button>
+                      )
+                    )}
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!pagination.hasNextPage || isFetchingStudents}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      className="h-8 px-2.5 text-xs gap-1 cursor-pointer"
+                    >
+                      Next
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()}
           </CardContent>
         </Card>
 

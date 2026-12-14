@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { logout } from "@/redux/features/authSlice";
 import { baseApi } from "@/redux/api/baseApi";
@@ -57,6 +58,7 @@ export default function AppHeader({ onNavigate }: AppHeaderProps) {
   const handleLogout = () => {
     dispatch(logout());
     dispatch(baseApi.util.resetApiState());
+    toast.success("Logged out successfully!");
     router.push("/login");
   };
 

@@ -11,6 +11,14 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const tenantParam = searchParams.get("tenantId");
     const search = searchParams.get("search") || "";
+    const pageParam = searchParams.get("page");
+    const limitParam = searchParams.get("limit");
+
+    const isPaginated = pageParam !== null || limitParam !== null;
+    const rawPage = pageParam ? parseInt(pageParam, 10) : 1;
+    const rawLimit = limitParam ? parseInt(limitParam, 10) : 8;
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 8;
+    let page = Number.isFinite(rawPage) ? Math.max(1, rawPage) : 1;
 
     const tenantId = await resolveTenantId(tenantParam);
     const scope = await getCallerStudentScope(request, tenantId);
@@ -31,29 +39,69 @@ export async function GET(request: Request) {
       ];
     }
 
-    const students = await prisma.studentProfile.findMany({
-      where,
-      include: {
-        user: { select: { id: true, name: true, email: true, phone: true } },
-        gradeLevel: { select: { id: true, name: true, orderIndex: true } },
-        section: { select: { id: true, name: true } },
-        parent: {
-          select: {
-            id: true,
-            fatherName: true,
-            motherName: true,
-            fatherPhone: true,
-            guardianPhone: true,
-            residentialAddress: true,
-          },
+    const studentInclude = {
+      user: { select: { id: true, name: true, email: true, phone: true } },
+      gradeLevel: { select: { id: true, name: true, orderIndex: true } },
+      section: { select: { id: true, name: true } },
+      parent: {
+        select: {
+          id: true,
+          fatherName: true,
+          motherName: true,
+          fatherPhone: true,
+          guardianPhone: true,
+          residentialAddress: true,
         },
       },
+    };
+
+    if (!isPaginated) {
+      const students = await prisma.studentProfile.findMany({
+        where,
+        include: studentInclude,
+        orderBy: { createdAt: "desc" },
+      });
+
+      return NextResponse.json({
+        success: true,
+        data: students,
+        pagination: {
+          page: 1,
+          limit: students.length || 1,
+          total: students.length,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPrevPage: false,
+        },
+      });
+    }
+
+    const total = await prisma.studentProfile.count({ where });
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    if (page > totalPages) {
+      page = totalPages;
+    }
+    const skip = (page - 1) * limit;
+
+    const students = await prisma.studentProfile.findMany({
+      where,
+      include: studentInclude,
       orderBy: { createdAt: "desc" },
+      skip,
+      take: limit,
     });
 
     return NextResponse.json({
       success: true,
       data: students,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPrevPage: page > 1,
+      },
     });
   } catch (error) {
     return NextResponse.json(

@@ -107,11 +107,16 @@ export const baseApi = createApi({
     }),
 
     // Students
-    getStudents: builder.query<any, { tenantId?: string | null; search?: string }>({
-      query: ({ tenantId, search }) => {
+    getStudents: builder.query<
+      any,
+      { tenantId?: string | null; search?: string; page?: number; limit?: number }
+    >({
+      query: ({ tenantId, search, page, limit }) => {
         const params = new URLSearchParams();
         if (tenantId) params.append("tenantId", tenantId);
         if (search) params.append("search", search);
+        if (page !== undefined) params.append("page", String(page));
+        if (limit !== undefined) params.append("limit", String(limit));
         return `/students?${params.toString()}`;
       },
       providesTags: ["Student"],
@@ -779,6 +784,22 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["BlogCategory"],
     }),
+    deleteBlogCategory: builder.mutation<
+      any,
+      { id?: string; name?: string; tenantId?: string | null }
+    >({
+      query: ({ id, name, tenantId }) => {
+        const params = new URLSearchParams();
+        if (id) params.append("id", id);
+        if (name) params.append("name", name);
+        if (tenantId) params.append("tenantId", tenantId);
+        return {
+          url: `/blogs/categories?${params.toString()}`,
+          method: "DELETE",
+        };
+      },
+      invalidatesTags: ["BlogCategory", "Blog"],
+    }),
 
     // Communication / Messages
     getConversations: builder.query<any, { tenantId?: string | null }>({
@@ -874,6 +895,7 @@ export const {
   useGetBlogByIdQuery,
   useGetBlogCategoriesQuery,
   useCreateBlogCategoryMutation,
+  useDeleteBlogCategoryMutation,
   useCreateBlogMutation,
   useUpdateBlogMutation,
   useDeleteBlogMutation,

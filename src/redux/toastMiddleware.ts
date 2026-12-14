@@ -1,7 +1,7 @@
 import { isFulfilled, isRejectedWithValue, type Middleware } from "@reduxjs/toolkit";
 import toast from "react-hot-toast";
 
-const SKIPPED_MUTATIONS = new Set(["login"]);
+const SKIPPED_MUTATIONS = new Set<string>();
 
 function getFallbackSuccessMessage(endpointName?: string): string {
   if (!endpointName) return "Changes saved successfully!";

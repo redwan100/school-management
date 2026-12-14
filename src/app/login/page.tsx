@@ -10,22 +10,72 @@ import {
   GraduationCap,
   Briefcase,
   Building2,
-  Shield,
-  Key,
+  ShieldCheck,
   Mail,
   Lock,
   ArrowRight,
   AlertCircle,
   CheckCircle2,
   Sparkles,
+  Eye,
+  EyeOff,
+  BookOpen,
+  Award,
+  Newspaper,
+  Loader2,
+  Home,
 } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormCheckbox } from "@/components/ui/form-field";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
+import { cn } from "@/lib/utils";
+
+type RoleOption = "SUPER_ADMIN" | "SCHOOL_ADMIN" | "TEACHER" | "STUDENT";
+
+const ROLE_CARDS: Array<{
+  id: RoleOption;
+  label: string;
+  shortLabel: string;
+  desc: string;
+  icon: any;
+  tone: string;
+}> = [
+  {
+    id: "SUPER_ADMIN",
+    label: "Super Admin",
+    shortLabel: "Super Admin",
+    desc: "Full institutional system & user governance",
+    icon: ShieldCheck,
+    tone: "text-primary bg-primary/12 border-primary/25",
+  },
+  {
+    id: "SCHOOL_ADMIN",
+    label: "School Admin",
+    shortLabel: "Admin",
+    desc: "Admissions, classes, fees, exams & approvals",
+    icon: Building2,
+    tone: "text-sky-600 dark:text-sky-400 bg-sky-500/12 border-sky-500/25",
+  },
+  {
+    id: "TEACHER",
+    label: "Faculty / Teacher",
+    shortLabel: "Teacher",
+    desc: "Attendance, marksheets, lessons & campus blogs",
+    icon: Briefcase,
+    tone: "text-amber-600 dark:text-amber-400 bg-amber-500/12 border-amber-500/25",
+  },
+  {
+    id: "STUDENT",
+    label: "Student Portal",
+    shortLabel: "Student",
+    desc: "Class routine, marks, fee dues & blog drafts",
+    icon: GraduationCap,
+    tone: "text-emerald-600 dark:text-emerald-400 bg-emerald-500/12 border-emerald-500/25",
+  },
+];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,9 +83,10 @@ export default function LoginPage() {
   const { isAuthenticated, hydrated } = useAppSelector((state) => state.auth);
   const [login, { isLoading }] = useLoginMutation();
 
-  const [selectedRole, setSelectedRole] = useState<"STUDENT" | "TEACHER" | "SCHOOL_ADMIN" | "SUPER_ADMIN">("SUPER_ADMIN");
+  const [selectedRole, setSelectedRole] = useState<RoleOption>("SUPER_ADMIN");
   const [email, setEmail] = useState("superadmin@saas.com");
   const [password, setPassword] = useState("password123");
+  const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -45,7 +96,7 @@ export default function LoginPage() {
     }
   }, [hydrated, isAuthenticated, router]);
 
-  const handleRoleSelect = (role: "STUDENT" | "TEACHER" | "SCHOOL_ADMIN" | "SUPER_ADMIN") => {
+  const handleRoleSelect = (role: RoleOption) => {
     setSelectedRole(role);
     setErrorMessage("");
     if (role === "STUDENT") {
@@ -85,186 +136,313 @@ export default function LoginPage() {
         );
         setTimeout(() => {
           router.push("/dashboard");
-        }, 500);
+        }, 450);
       }
     } catch (err: any) {
-      setErrorMessage(err?.data?.message || "Invalid email or password. Please verify your credentials.");
+      setErrorMessage(
+        err?.data?.message || "Invalid email or password. Please verify your credentials."
+      );
     }
   };
 
+  const activeRoleMeta =
+    ROLE_CARDS.find((r) => r.id === selectedRole) || ROLE_CARDS[0];
+  const ActiveRoleIcon = activeRoleMeta.icon;
+
   return (
-    <div className="min-h-screen w-full bg-background flex flex-col justify-between p-4 sm:p-6 md:p-8 font-sans">
-      {/* Top Header */}
-      <div className="flex items-center justify-between max-w-5xl mx-auto w-full">
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="h-9 w-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm shadow-xs">
-            <GraduationCap className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="font-bold text-sm text-foreground tracking-tight group-hover:text-primary transition-colors">
-              Ideal International School
-            </h1>
-            <p className="text-[11px] text-muted-foreground">Official Institutional Portal</p>
-          </div>
-        </Link>
-        <div className="flex items-center gap-2.5">
-          <Link href="/">
-            <Button variant="outline" size="sm" className="h-9 text-xs cursor-pointer">
-              Public Home
-            </Button>
+    <div className="relative min-h-screen w-full overflow-hidden bg-gradient-to-br from-primary/[0.06] via-background to-chart-5/[0.07] flex flex-col justify-between font-sans">
+      {/* Subtle Decorative Ambient Glows */}
+      <div className="pointer-events-none absolute -top-32 -left-24 h-96 w-96 rounded-full bg-primary/12 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-32 -right-24 h-96 w-96 rounded-full bg-chart-5/12 blur-3xl" />
+
+      {/* Top Glassmorphic Navigation Bar */}
+      <header className="relative z-10 border-b border-border/70 bg-background/75 backdrop-blur-lg">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-3 group">
+            <div className="h-9 w-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-xs group-hover:scale-105 transition-transform">
+              <GraduationCap className="h-5 w-5" />
+            </div>
+            <div>
+              <span className="font-bold text-sm text-foreground tracking-tight block leading-tight group-hover:text-primary transition-colors">
+                Ideal International School
+              </span>
+              <span className="text-[11px] text-muted-foreground font-medium">
+                Institutional Management Portal
+              </span>
+            </div>
           </Link>
-          <ThemeSwitcher />
+
+          <div className="flex items-center gap-2.5">
+            <Link href="/">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 rounded-xl px-3.5 text-xs font-medium gap-1.5 cursor-pointer bg-card/80"
+              >
+                <Home className="h-3.5 w-3.5 text-primary" />
+                <span className="hidden sm:inline">Public Website</span>
+              </Button>
+            </Link>
+            <ThemeSwitcher />
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* Main Login Card */}
-      <div className="max-w-md mx-auto w-full my-8">
-        <Card className="rounded-2xl border border-border bg-card shadow-lg overflow-hidden animate-in fade-in-50 zoom-in-95">
-          <CardHeader className="text-center pb-4 pt-6">
-            <div className="mx-auto h-12 w-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-3">
-              <Sparkles className="h-6 w-6" />
+      {/* Main Split Showcase */}
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-8 lg:py-12">
+        <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-center">
+          {/* Left Editorial Visual Column */}
+          <div className="hidden lg:flex lg:col-span-6 flex-col gap-5">
+            <div className="rounded-3xl border border-border/80 bg-card/90 p-2.5 shadow-xl backdrop-blur-sm">
+              <div className="relative overflow-hidden rounded-2xl aspect-[16/10] bg-muted">
+                <img
+                  src="/images/campus-hero.jpg"
+                  alt="Ideal International School Campus"
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                <div className="absolute top-3.5 left-3.5">
+                  <Badge className="bg-card/90 text-foreground backdrop-blur-md border border-border/60 text-[10px] font-semibold gap-1.5 px-2.5 py-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Academic Session 2026
+                  </Badge>
+                </div>
+                <div className="absolute bottom-4 left-4 right-4 text-white space-y-1">
+                  <p className="text-[11px] uppercase tracking-wider font-semibold text-white/80">
+                    Unified Campus Ecosystem
+                  </p>
+                  <h2 className="text-xl font-bold leading-snug">
+                    One connected workspace for Administration, Faculty &amp; Students.
+                  </h2>
+                </div>
+              </div>
             </div>
-            <CardTitle className="text-xl font-bold text-foreground">Sign In to Campus Portal</CardTitle>
-            <CardDescription className="text-xs text-muted-foreground mt-1">
-              Select your institutional role for instantaneous 1-click access
-            </CardDescription>
-          </CardHeader>
 
-          {/* Quick Role Selector Tabs */}
-          <div className="px-6 pb-2">
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-muted/60 border border-border">
-              <button
-                type="button"
-                onClick={() => handleRoleSelect("SCHOOL_ADMIN")}
-                className={`py-2 px-1 text-center rounded-lg text-xs font-semibold flex flex-col items-center gap-1 transition-all cursor-pointer ${
-                  selectedRole === "SCHOOL_ADMIN"
-                    ? "bg-card text-foreground shadow-xs border border-border/80"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
+            {/* 3 Highlight Pills */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-2xl border border-border/80 bg-card/85 backdrop-blur-sm p-3.5 space-y-1.5 shadow-2xs">
+                <div className="h-8 w-8 rounded-xl bg-primary/12 text-primary flex items-center justify-center">
+                  <BookOpen className="h-4 w-4" />
+                </div>
+                <p className="text-xs font-bold text-foreground">Academics</p>
+                <p className="text-[11px] text-muted-foreground leading-snug">
+                  Routines, subjects &amp; attendance
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border/80 bg-card/85 backdrop-blur-sm p-3.5 space-y-1.5 shadow-2xs">
+                <div className="h-8 w-8 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <Award className="h-4 w-4" />
+                </div>
+                <p className="text-xs font-bold text-foreground">Evaluations</p>
+                <p className="text-[11px] text-muted-foreground leading-snug">
+                  Result sheets &amp; GPA ledgers
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border/80 bg-card/85 backdrop-blur-sm p-3.5 space-y-1.5 shadow-2xs">
+                <div className="h-8 w-8 rounded-xl bg-chart-5/15 text-chart-5 flex items-center justify-center">
+                  <Newspaper className="h-4 w-4" />
+                </div>
+                <p className="text-xs font-bold text-foreground">Blog Studio</p>
+                <p className="text-[11px] text-muted-foreground leading-snug">
+                  Rich editor &amp; campus stories
+                </p>
+              </div>
+            </div>
+
+            {/* Live Selected Role Clearance Card */}
+            <div className="rounded-2xl border border-primary/20 bg-primary/[0.06] px-4 py-3.5 flex items-center gap-3">
+              <div
+                className={cn(
+                  "h-10 w-10 rounded-xl border flex items-center justify-center shrink-0",
+                  activeRoleMeta.tone
+                )}
               >
-                <Building2 className="h-4 w-4" />
-                <span>Admin</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRoleSelect("TEACHER")}
-                className={`py-2 px-1 text-center rounded-lg text-xs font-semibold flex flex-col items-center gap-1 transition-all cursor-pointer ${
-                  selectedRole === "TEACHER"
-                    ? "bg-card text-foreground shadow-xs border border-border/80"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Briefcase className="h-4 w-4" />
-                <span>Teacher</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRoleSelect("STUDENT")}
-                className={`py-2 px-1 text-center rounded-lg text-xs font-semibold flex flex-col items-center gap-1 transition-all cursor-pointer ${
-                  selectedRole === "STUDENT"
-                    ? "bg-card text-foreground shadow-xs border border-border/80"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <GraduationCap className="h-4 w-4" />
-                <span>Student</span>
-              </button>
+                <ActiveRoleIcon className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-foreground">
+                  Active Selection: {activeRoleMeta.label}
+                </p>
+                <p className="text-[11px] text-muted-foreground truncate">
+                  {activeRoleMeta.desc}
+                </p>
+              </div>
             </div>
           </div>
 
-          <form onSubmit={handleLogin}>
-            <CardContent className="space-y-4 pt-3 px-6">
-              {errorMessage && (
-                <div className="p-3 rounded-lg text-xs font-medium bg-destructive/10 text-destructive border border-destructive/20 flex items-center gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                  <span>{errorMessage}</span>
+          {/* Right Modern Login Form Card */}
+          <div className="lg:col-span-6 w-full max-w-md mx-auto lg:max-w-none">
+            <div className="rounded-3xl border border-border/90 bg-card/95 backdrop-blur-xl shadow-2xl overflow-hidden">
+              {/* Top Gradient Accent Strip */}
+              <div className="h-1.5 w-full bg-gradient-to-r from-primary via-chart-3 to-chart-5" />
+
+              <div className="p-6 sm:p-8 space-y-6">
+                {/* Form Header */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-[10px] font-bold uppercase tracking-wider">
+                      <Sparkles className="h-3 w-3" />
+                      Secure Portal Access
+                    </div>
+                    <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+                      Welcome Back
+                    </h1>
+                    <p className="text-xs text-muted-foreground">
+                      Choose your role or enter your institutional credentials to continue.
+                    </p>
+                  </div>
+                  <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-primary to-chart-5 text-primary-foreground flex items-center justify-center shadow-md shrink-0">
+                    <GraduationCap className="h-5 w-5" />
+                  </div>
                 </div>
-              )}
 
-              {successMessage && (
-                <div className="p-3 rounded-lg text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span>{successMessage}</span>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <Label className="flex items-center gap-1.5 normal-case font-medium">
-                  <Mail className="h-3.5 w-3.5 text-muted-foreground" />
-                  Email Address
-                </Label>
-                <Input
-                  type="email"
-                  placeholder="name@school.edu"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="h-10 rounded-lg text-xs"
-                  required
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <Label className="flex items-center gap-1.5 normal-case font-medium">
-                    <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-                    Account Password
+                {/* 4-Role Modern Quick Switcher */}
+                <div className="space-y-2">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Quick Role Preset
                   </Label>
-                  <span className="text-[11px] text-primary cursor-pointer hover:underline">
-                    Forgot?
-                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {ROLE_CARDS.map((role) => {
+                      const Icon = role.icon;
+                      const active = selectedRole === role.id;
+                      return (
+                        <button
+                          key={role.id}
+                          type="button"
+                          onClick={() => handleRoleSelect(role.id)}
+                          className={cn(
+                            "p-2.5 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all duration-150 cursor-pointer",
+                            active
+                              ? "bg-primary/10 border-primary text-primary shadow-xs ring-1 ring-primary/30"
+                              : "bg-muted/35 border-border/80 text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                          )}
+                        >
+                          <div
+                            className={cn(
+                              "h-7 w-7 rounded-xl flex items-center justify-center transition-colors",
+                              active
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-card text-muted-foreground border border-border/80"
+                            )}
+                          >
+                            <Icon className="h-3.5 w-3.5" />
+                          </div>
+                          <span className="text-[11px] font-bold leading-tight">
+                            {role.shortLabel}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <Input
-                  type="password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="h-10 rounded-lg text-xs"
-                  required
-                />
+
+                {/* Credentials Form */}
+                <form onSubmit={handleLogin} className="space-y-4">
+                  {errorMessage && (
+                    <div className="p-3 rounded-xl text-xs font-medium bg-destructive/10 text-destructive border border-destructive/25 flex items-center gap-2">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span>{errorMessage}</span>
+                    </div>
+                  )}
+
+                  {successMessage && (
+                    <div className="p-3 rounded-xl text-xs font-medium bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span>{successMessage}</span>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="login-email" className="text-xs font-semibold text-foreground">
+                      Email Address
+                    </Label>
+                    <div className="relative">
+                      <Mail className="h-4 w-4 text-primary/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Input
+                        id="login-email"
+                        type="email"
+                        placeholder="name@ideal.edu"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="h-11 pl-10 rounded-xl text-xs bg-background/80 border-border/90 focus-visible:ring-primary"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="login-password" className="text-xs font-semibold text-foreground">
+                        Account Password
+                      </Label>
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        Protected by bcrypt
+                      </span>
+                    </div>
+                    <div className="relative">
+                      <Lock className="h-4 w-4 text-primary/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Input
+                        id="login-password"
+                        type={showPassword ? "text" : "password"}
+                        placeholder="••••••••"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="h-11 pl-10 pr-10 rounded-xl text-xs bg-background/80 border-border/90 focus-visible:ring-primary"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-0.5">
+                    <FormCheckbox label="Remember this device" defaultChecked={true} />
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] font-semibold bg-primary/8 text-primary border-primary/20"
+                    >
+                      {selectedRole.replace("_", " ")}
+                    </Badge>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full h-11 rounded-xl text-xs font-bold cursor-pointer bg-gradient-to-r from-primary to-primary/90 text-primary-foreground hover:opacity-95 shadow-lg shadow-primary/20 flex items-center justify-center gap-2 transition-all"
+                  >
+                    {isLoading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Authenticating Portal...
+                      </>
+                    ) : (
+                      <>
+                        Sign In as {activeRoleMeta.label}
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
+                  </Button>
+                </form>
               </div>
+            </div>
+          </div>
+        </div>
+      </main>
 
-              <div className="flex items-center justify-between pt-0.5">
-                <FormCheckbox
-                  label="Remember this device"
-                  defaultChecked={true}
-                />
-                <span className="text-[11px] text-muted-foreground">30-day session</span>
-              </div>
-
-              <div className="p-2.5 rounded-lg bg-muted/40 border border-border text-[11px] text-muted-foreground flex items-center justify-between">
-                <span>Selected Portal:</span>
-                <Badge variant="outline" className="text-[10px] bg-primary/5 text-primary border-primary/20">
-                  {selectedRole}
-                </Badge>
-              </div>
-            </CardContent>
-
-            <CardFooter className="px-6 pb-6 pt-2 flex flex-col gap-3">
-              <Button
-                type="submit"
-                disabled={isLoading}
-                className="w-full h-10 rounded-lg text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 flex items-center justify-center gap-2"
-              >
-                {isLoading ? "Authenticating..." : `Sign In as ${selectedRole.replace("_", " ")}`}
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
-
-              <button
-                type="button"
-                onClick={() => handleRoleSelect("SUPER_ADMIN")}
-                className="text-[11px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer text-center"
-              >
-                Institution Super Admin? Click for full-access credentials
-              </button>
-            </CardFooter>
-          </form>
-        </Card>
-      </div>
-
-      {/* Footer */}
-      <div className="max-w-md mx-auto text-center text-xs text-muted-foreground">
-        &copy; 2026 Ideal International School &bull; Role-Protected Institutional Portal
-      </div>
+      {/* Subtle Footer */}
+      <footer className="relative z-10 py-4 px-4 text-center text-[11px] text-muted-foreground">
+        &copy; 2026 Ideal International School &bull; Role-Protected Single-Institution Portal
+      </footer>
     </div>
   );
 }
