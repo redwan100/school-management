@@ -1,37 +1,36 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useAppDispatch, useAppSelector } from "@/redux/hooks";
-import { setCredentials } from "@/redux/features/authSlice";
-import { baseApi, useLoginMutation } from "@/redux/api/baseApi";
-import {
-  GraduationCap,
-  Briefcase,
-  Building2,
-  ShieldCheck,
-  Mail,
-  Lock,
-  ArrowRight,
-  AlertCircle,
-  CheckCircle2,
-  Sparkles,
-  Eye,
-  EyeOff,
-  BookOpen,
-  Award,
-  Newspaper,
-  Loader2,
-  Home,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { FormCheckbox } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FormCheckbox } from "@/components/ui/form-field";
-import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 import { cn } from "@/lib/utils";
+import { baseApi, useLoginMutation } from "@/redux/api/baseApi";
+import { setCredentials } from "@/redux/features/authSlice";
+import { useAppDispatch, useAppSelector } from "@/redux/hooks";
+import {
+  AlertCircle,
+  ArrowRight,
+  Award,
+  BookOpen,
+  Briefcase,
+  Building2,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  Home,
+  Loader2,
+  Lock,
+  Mail,
+  Newspaper,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 type RoleOption = "SUPER_ADMIN" | "SCHOOL_ADMIN" | "TEACHER" | "STUDENT";
 
@@ -107,7 +106,7 @@ export default function LoginPage() {
       setPassword("password123");
     } else if (role === "SCHOOL_ADMIN") {
       setEmail("admin@ideal.edu");
-      setPassword("password123");
+      setPassword("teacher123");
     } else if (role === "SUPER_ADMIN") {
       setEmail("superadmin@saas.com");
       setPassword("password123");
@@ -132,7 +131,7 @@ export default function LoginPage() {
         dispatch(
           setCredentials({
             user: res.user,
-          })
+          }),
         );
         setTimeout(() => {
           router.push("/dashboard");
@@ -140,7 +139,8 @@ export default function LoginPage() {
       }
     } catch (err: any) {
       setErrorMessage(
-        err?.data?.message || "Invalid email or password. Please verify your credentials."
+        err?.data?.message ||
+          "Invalid email or password. Please verify your credentials.",
       );
     }
   };
@@ -212,7 +212,8 @@ export default function LoginPage() {
                     Unified Campus Ecosystem
                   </p>
                   <h2 className="text-xl font-bold leading-snug">
-                    One connected workspace for Administration, Faculty &amp; Students.
+                    One connected workspace for Administration, Faculty &amp;
+                    Students.
                   </h2>
                 </div>
               </div>
@@ -254,7 +255,7 @@ export default function LoginPage() {
               <div
                 className={cn(
                   "h-10 w-10 rounded-xl border flex items-center justify-center shrink-0",
-                  activeRoleMeta.tone
+                  activeRoleMeta.tone,
                 )}
               >
                 <ActiveRoleIcon className="h-5 w-5" />
@@ -288,7 +289,8 @@ export default function LoginPage() {
                       Welcome Back
                     </h1>
                     <p className="text-xs text-muted-foreground">
-                      Choose your role or enter your institutional credentials to continue.
+                      Choose your role or enter your institutional credentials
+                      to continue.
                     </p>
                   </div>
                   <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-primary to-chart-5 text-primary-foreground flex items-center justify-center shadow-md shrink-0">
@@ -314,7 +316,7 @@ export default function LoginPage() {
                             "p-2.5 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all duration-150 cursor-pointer",
                             active
                               ? "bg-primary/10 border-primary text-primary shadow-xs ring-1 ring-primary/30"
-                              : "bg-muted/35 border-border/80 text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                              : "bg-muted/35 border-border/80 text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                           )}
                         >
                           <div
@@ -322,7 +324,7 @@ export default function LoginPage() {
                               "h-7 w-7 rounded-xl flex items-center justify-center transition-colors",
                               active
                                 ? "bg-primary text-primary-foreground"
-                                : "bg-card text-muted-foreground border border-border/80"
+                                : "bg-card text-muted-foreground border border-border/80",
                             )}
                           >
                             <Icon className="h-3.5 w-3.5" />
@@ -345,15 +347,18 @@ export default function LoginPage() {
                     </div>
                   )}
 
-                  {successMessage && (
+                  {/* {successMessage && (
                     <div className="p-3 rounded-xl text-xs font-medium bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
                       <span>{successMessage}</span>
                     </div>
-                  )}
+                  )} */}
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="login-email" className="text-xs font-semibold text-foreground">
+                    <Label
+                      htmlFor="login-email"
+                      className="text-xs font-semibold text-foreground"
+                    >
                       Email Address
                     </Label>
                     <div className="relative">
@@ -372,7 +377,10 @@ export default function LoginPage() {
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <Label htmlFor="login-password" className="text-xs font-semibold text-foreground">
+                      <Label
+                        htmlFor="login-password"
+                        className="text-xs font-semibold text-foreground"
+                      >
                         Account Password
                       </Label>
                       <span className="text-[11px] font-medium text-muted-foreground">
@@ -393,7 +401,9 @@ export default function LoginPage() {
                       <button
                         type="button"
                         onClick={() => setShowPassword((v) => !v)}
-                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        aria-label={
+                          showPassword ? "Hide password" : "Show password"
+                        }
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                       >
                         {showPassword ? (
@@ -406,7 +416,10 @@ export default function LoginPage() {
                   </div>
 
                   <div className="flex items-center justify-between pt-0.5">
-                    <FormCheckbox label="Remember this device" defaultChecked={true} />
+                    <FormCheckbox
+                      label="Remember this device"
+                      defaultChecked={true}
+                    />
                     <Badge
                       variant="outline"
                       className="text-[10px] font-semibold bg-primary/8 text-primary border-primary/20"
@@ -441,7 +454,8 @@ export default function LoginPage() {
 
       {/* Subtle Footer */}
       <footer className="relative z-10 py-4 px-4 text-center text-[11px] text-muted-foreground">
-        &copy; 2026 Ideal International School &bull; Role-Protected Single-Institution Portal
+        &copy; 2026 Ideal International School &bull; Role-Protected
+        Single-Institution Portal
       </footer>
     </div>
   );
