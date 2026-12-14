@@ -5,17 +5,17 @@ import { useAppSelector } from "@/redux/hooks";
 import {
   useGetConversationsQuery,
   useSendMessageMutation,
+  useDeleteConversationMutation,
 } from "@/redux/api/baseApi";
 import {
   MessageSquare,
   Send,
   Users,
-  Search,
-  CheckCircle2,
-  AlertCircle,
   Clock,
   Sparkles,
 } from "lucide-react";
+import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,11 +34,14 @@ export default function CommunicationModule() {
   });
 
   const [sendMessage, { isLoading: isSending }] = useSendMessageMutation();
+  const [deleteConversation, { isLoading: isDeletingThread }] =
+    useDeleteConversationMutation();
 
   const [messageText, setMessageText] = useState("");
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [newChatTitle, setNewChatTitle] = useState("");
   const [showNewChatModal, setShowNewChatModal] = useState(false);
+  const [deletingConv, setDeletingConv] = useState<any | null>(null);
   const [feedback, setFeedback] = useState("");
 
   const conversations = convResponse?.data || [];
@@ -92,6 +95,22 @@ export default function CommunicationModule() {
       }
     } catch (err: any) {
       setFeedback(err?.data?.message || "Failed to start conversation.");
+    }
+  };
+
+  const handleConfirmDeleteThread = async () => {
+    if (!deletingConv) return;
+    try {
+      const res = await deleteConversation({ id: deletingConv.id }).unwrap();
+      if (res?.success) {
+        if (selectedConvId === deletingConv.id) {
+          setSelectedConvId(null);
+        }
+        setDeletingConv(null);
+        refetch();
+      }
+    } catch {
+      setDeletingConv(null);
     }
   };
 
@@ -169,23 +188,47 @@ export default function CommunicationModule() {
                 const isSelected = activeConversation?.id === c.id;
                 const lastMsg = c.messages?.[c.messages.length - 1];
                 return (
-                  <button
+                  <div
                     key={c.id}
                     onClick={() => setSelectedConvId(c.id)}
-                    className={`w-full p-3 text-left transition-all cursor-pointer flex flex-col gap-1 ${
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedConvId(c.id);
+                      }
+                    }}
+                    className={`group w-full p-3 text-left transition-all cursor-pointer flex items-start justify-between gap-2 ${
                       isSelected ? "bg-primary/10 border-l-2 border-primary" : "hover:bg-muted/40"
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-foreground truncate">{c.title}</span>
-                      <span className="text-[10px] text-muted-foreground">
-                        {formatMessageTime(c.updatedAt || c.createdAt)}
-                      </span>
+                    <div className="min-w-0 flex-1 flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-foreground truncate">{c.title}</span>
+                        <span className="text-[10px] text-muted-foreground shrink-0">
+                          {formatMessageTime(c.updatedAt || c.createdAt)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground line-clamp-1">
+                        {lastMsg ? `${lastMsg.sender?.name}: ${lastMsg.content}` : "No messages yet"}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-muted-foreground line-clamp-1">
-                      {lastMsg ? `${lastMsg.sender?.name}: ${lastMsg.content}` : "No messages yet"}
-                    </p>
-                  </button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      title="Delete thread"
+                      aria-label={`Delete thread ${c.title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeletingConv(c);
+                      }}
+                      className="h-7 w-7 rounded-lg bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/20 opacity-85 group-hover:opacity-100 shrink-0 cursor-pointer"
+                    >
+                      <IcTwotoneDelete className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 );
               })
             )}
@@ -197,16 +240,29 @@ export default function CommunicationModule() {
           {activeConversation ? (
             <>
               {/* Thread Header */}
-              <div className="p-3.5 border-b border-border bg-muted/30 flex items-center justify-between">
-                <div>
-                  <h3 className="text-xs font-bold text-foreground">{activeConversation.title}</h3>
-                  <p className="text-[10px] text-muted-foreground">
+              <div className="p-3.5 border-b border-border bg-muted/30 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-xs font-bold text-foreground truncate">{activeConversation.title}</h3>
+                  <p className="text-[10px] text-muted-foreground truncate">
                     Participants: {(activeConversation.members || activeConversation.participants)?.map((p: any) => p.user?.name).filter(Boolean).join(", ") || "School Stakeholders"}
                   </p>
                 </div>
-                <Badge variant="outline" className="text-[10px] text-primary bg-primary/5">
-                  Direct Channel
-                </Badge>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Badge variant="outline" className="text-[10px] text-primary bg-primary/5">
+                    Direct Channel
+                  </Badge>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setDeletingConv(activeConversation)}
+                    title="Delete consultation thread"
+                    className="h-7.5 px-2.5 text-[11px] font-semibold rounded-lg border-destructive/25 bg-destructive/8 text-destructive hover:bg-destructive/15 cursor-pointer gap-1"
+                  >
+                    <IcTwotoneDelete className="h-3.5 w-3.5" />
+                    Delete
+                  </Button>
+                </div>
               </div>
 
               {/* Message Feed */}
@@ -219,26 +275,38 @@ export default function CommunicationModule() {
                 ) : (
                   activeConversation.messages.map((m: any) => {
                     const isMe = m.senderId === user?.id || m.sender?.role === activeRole;
+                    const senderName = m.sender?.name || "Participant";
+                    const senderInitials = senderName.slice(0, 2).toUpperCase();
                     return (
                       <div
                         key={m.id}
-                        className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
+                        className={`flex items-end gap-2 ${isMe ? "flex-row-reverse" : "flex-row"}`}
                       >
-                        <span className="text-[10px] text-muted-foreground px-1 pb-0.5">
-                          {m.sender?.name || "Participant"} ({m.sender?.role || "USER"})
-                        </span>
-                        <div
-                          className={`max-w-[75%] p-3 rounded-xl text-xs leading-relaxed ${
-                            isMe
-                              ? "bg-primary text-primary-foreground rounded-br-none"
-                              : "bg-muted border border-border text-foreground rounded-bl-none"
-                          }`}
-                        >
-                          {m.content}
+                        <Avatar className="h-7 w-7 border border-border shrink-0">
+                          {m.sender?.avatarUrl && (
+                            <AvatarImage src={m.sender.avatarUrl} alt={senderName} />
+                          )}
+                          <AvatarFallback className="bg-primary/10 text-primary text-[10px] font-bold">
+                            {senderInitials}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className={`flex flex-col ${isMe ? "items-end" : "items-start"} max-w-[75%]`}>
+                          <span className="text-[10px] text-muted-foreground px-1 pb-0.5">
+                            {senderName} ({m.sender?.role || "USER"})
+                          </span>
+                          <div
+                            className={`p-3 rounded-xl text-xs leading-relaxed ${
+                              isMe
+                                ? "bg-primary text-primary-foreground rounded-br-none"
+                                : "bg-muted border border-border text-foreground rounded-bl-none"
+                            }`}
+                          >
+                            {m.content}
+                          </div>
+                          <span className="text-[9px] text-muted-foreground px-1 pt-0.5">
+                            {formatMessageTime(m.createdAt || m.sentAt)}
+                          </span>
                         </div>
-                        <span className="text-[9px] text-muted-foreground px-1 pt-0.5">
-                          {formatMessageTime(m.createdAt || m.sentAt)}
-                        </span>
                       </div>
                     );
                   })
@@ -320,6 +388,47 @@ export default function CommunicationModule() {
             </Button>
           </div>
         </form>
+      </FormDialog>
+
+      {/* Delete Conversation Thread Confirmation Dialog */}
+      <FormDialog
+        open={Boolean(deletingConv)}
+        onOpenChange={(open) => !open && setDeletingConv(null)}
+        title="Delete Consultation Thread"
+        description="This permanently removes this conversation thread and all of its messages."
+        icon={IcTwotoneDelete}
+        badgeText="Destructive Action"
+        maxWidth="sm"
+      >
+        <div className="space-y-4">
+          <div className="p-3 rounded-xl border border-destructive/25 bg-destructive/5 text-xs space-y-1">
+            <p className="font-semibold text-foreground">{deletingConv?.title}</p>
+            <p className="text-[11px] text-muted-foreground">
+              {deletingConv?.messages?.length || 0} message(s) in thread
+            </p>
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/80">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDeletingConv(null)}
+              className="h-8.5 rounded-xl text-xs cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={isDeletingThread}
+              onClick={handleConfirmDeleteThread}
+              className="h-8.5 rounded-xl text-xs cursor-pointer"
+            >
+              {isDeletingThread ? "Deleting..." : "Confirm Delete"}
+            </Button>
+          </div>
+        </div>
       </FormDialog>
     </div>
   );

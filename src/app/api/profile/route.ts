@@ -147,6 +147,7 @@ export async function PUT(request: Request) {
       userId,
       name,
       phone,
+      avatarUrl,
       qualification,
       bloodGroup,
       emergencyContact,
@@ -154,6 +155,7 @@ export async function PUT(request: Request) {
       religion,
       currentPassword,
       newPassword,
+      resetToDefault,
     } = body;
 
     if (!userId) {
@@ -169,10 +171,13 @@ export async function PUT(request: Request) {
       return NextResponse.json({ success: false, message: "User not found" }, { status: 404 });
     }
 
-    // All authenticated roles can update ONLY their own basic User info (name, phone, password)
+    // All authenticated roles can update ONLY their own basic User info (name, phone, avatarUrl, password)
     const userUpdateData: any = {};
     if (name !== undefined && name.trim()) userUpdateData.name = name.trim();
     if (phone !== undefined) userUpdateData.phone = phone.trim();
+    if (avatarUrl !== undefined) {
+      userUpdateData.avatarUrl = avatarUrl ? String(avatarUrl).trim() : null;
+    }
 
     if (newPassword !== undefined && newPassword.trim().length > 0) {
       const cleanNewPw = newPassword.trim();
@@ -221,8 +226,24 @@ export async function PUT(request: Request) {
         userUpdateData.passwordHash = await hashPassword(cleanNewPw);
         userUpdateData.isDefaultPassword = false;
       } else {
+        if (currentPassword !== undefined && currentPassword.trim().length > 0 && existingUser.passwordHash) {
+          const validCurrent = await verifyPassword(
+            String(currentPassword),
+            existingUser.passwordHash
+          );
+          if (!validCurrent) {
+            return NextResponse.json(
+              { success: false, message: "Current password is incorrect." },
+              { status: 400 }
+            );
+          }
+        }
         userUpdateData.passwordHash = await hashPassword(cleanNewPw);
+        userUpdateData.isDefaultPassword = cleanNewPw === "teacher123";
       }
+    } else if (resetToDefault === true && existingUser.role !== "STUDENT") {
+      userUpdateData.passwordHash = await hashPassword("teacher123");
+      userUpdateData.isDefaultPassword = true;
     }
 
     const updatedUser = await prisma.user.update({

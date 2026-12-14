@@ -152,6 +152,7 @@ model Tenant {
   sections             Section[]
   subjects             Subject[]
   departments          Department[]
+  institutionalRoles   InstitutionalRole[]
   staffProfiles        StaffProfile[]
   studentProfiles      StudentProfile[]
   parentProfiles       ParentProfile[]
@@ -247,6 +248,7 @@ model StaffProfile {
   departmentId     String?
   department       Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   designation      String       // Senior Teacher, Headmaster, Accountant, etc.
+  roleLabel        String?      // Custom institutional role display label
   qualification    String?
   joiningDate      DateTime
   resignationDate  DateTime?
@@ -272,6 +274,20 @@ model StaffProfile {
   @@unique([employeeId, tenantId])
   @@index([tenantId])
   @@index([departmentId])
+}
+
+model InstitutionalRole {
+  id        String   @id @default(cuid())
+  label     String
+  baseRole  UserRole @default(TEACHER)
+  isSystem  Boolean  @default(false)
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([label, tenantId])
+  @@index([tenantId])
 }
 
 model StudentProfile {

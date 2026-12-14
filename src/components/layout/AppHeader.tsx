@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 
 const ROLE_META: Record<string, { label: string; icon: any }> = {
@@ -115,6 +115,9 @@ export default function AppHeader({ onNavigate }: AppHeaderProps) {
         <DropdownMenu>
           <DropdownMenuTrigger className="flex items-center gap-2 pl-2 border-l border-border cursor-pointer outline-none">
             <Avatar className="h-8 w-8 border border-border">
+              {user?.avatarUrl && (
+                <AvatarImage src={user.avatarUrl} alt={user?.name || "User"} />
+              )}
               <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
                 {user?.name ? user.name.slice(0, 2).toUpperCase() : "US"}
               </AvatarFallback>

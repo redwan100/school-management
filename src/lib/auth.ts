@@ -5,6 +5,7 @@ export interface SessionUser {
   id: string;
   email: string;
   name: string;
+  avatarUrl?: string | null;
   role: UserRole;
   tenantId: string | null;
   tenantName?: string;
@@ -29,6 +30,7 @@ export function sanitizeUser(user: any): SessionUser {
     id: user.id,
     email: user.email,
     name: user.name,
+    avatarUrl: user.avatarUrl ?? null,
     role: user.role,
     tenantId: user.tenantId ?? null,
     tenantName: user.tenant?.name,

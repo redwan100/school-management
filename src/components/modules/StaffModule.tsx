@@ -8,6 +8,10 @@ import {
   useCreateStaffMutation,
   useUpdateStaffMutation,
   useDeleteStaffMutation,
+  useGetStaffRolesQuery,
+  useCreateStaffRoleMutation,
+  useDeleteStaffRoleMutation,
+  useResetStaffPasswordMutation,
 } from "@/redux/api/baseApi";
 import {
   Users,
@@ -23,6 +27,11 @@ import {
   X,
   UserCheck,
   Phone,
+  KeyRound,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
@@ -45,11 +54,18 @@ import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 import { AddressFieldsCard } from "@/components/common/AddressFieldsCard";
 
-const ROLE_OPTIONS = [
-  { value: "TEACHER", label: "Teaching Faculty / Lecturer" },
-  { value: "SCHOOL_ADMIN", label: "School Administrator / Principal" },
-  { value: "ACCOUNTANT", label: "Accountant / Bursar" },
-  { value: "LIBRARIAN", label: "Head Librarian" },
+const FALLBACK_ROLE_OPTIONS = [
+  { id: "sys-teacher", label: "Teaching Faculty / Lecturer", baseRole: "TEACHER", isSystem: true },
+  { id: "sys-admin", label: "School Administrator / Principal", baseRole: "SCHOOL_ADMIN", isSystem: true },
+  { id: "sys-accountant", label: "Accountant / Bursar", baseRole: "ACCOUNTANT", isSystem: true },
+  { id: "sys-librarian", label: "Head Librarian", baseRole: "LIBRARIAN", isSystem: true },
+];
+
+const BASE_PERMISSION_OPTIONS = [
+  { value: "TEACHER", label: "Teacher Access" },
+  { value: "SCHOOL_ADMIN", label: "School Admin Access" },
+  { value: "ACCOUNTANT", label: "Accountant Access" },
+  { value: "LIBRARIAN", label: "Librarian Access" },
 ];
 
 const BLOOD_GROUP_OPTIONS = [
@@ -171,7 +187,8 @@ function parseStaffMeta(raw?: string | null) {
 }
 
 export default function StaffModule() {
-  const { activeTenantId, activeTenantName } = useAppSelector((state) => state.auth);
+  const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
+  const canAdminManage = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
 
   // Filter & Search States
   const [searchQuery, setSearchQuery] = useState("");
@@ -186,11 +203,20 @@ export default function StaffModule() {
   const { data: staffResponse, isLoading } = useGetStaffQuery({
     tenantId: activeTenantId,
   });
+  const { data: rolesResponse } = useGetStaffRolesQuery({
+    tenantId: activeTenantId,
+  });
 
   const [createStaff, { isLoading: isCreating }] = useCreateStaffMutation();
   const [updateStaff, { isLoading: isUpdating }] = useUpdateStaffMutation();
   const [deleteStaff, { isLoading: isDeleting }] = useDeleteStaffMutation();
+  const [createStaffRole, { isLoading: isCreatingRole }] = useCreateStaffRoleMutation();
+  const [deleteStaffRole, { isLoading: isDeletingRole }] = useDeleteStaffRoleMutation();
+  const [resetStaffPassword, { isLoading: isResettingPassword }] = useResetStaffPasswordMutation();
   const isSubmitting = isCreating || isUpdating;
+
+  const staffRoles: { id: string; label: string; baseRole: string; isSystem?: boolean }[] =
+    rolesResponse?.data?.length ? rolesResponse.data : FALLBACK_ROLE_OPTIONS;
 
   // Shared Form States
   const [name, setName] = useState("");
@@ -207,7 +233,22 @@ export default function StaffModule() {
   const [postalCode, setPostalCode] = useState("");
   const [salary, setSalary] = useState("65000");
   const [role, setRole] = useState("TEACHER");
+  const [roleLabel, setRoleLabel] = useState("Teaching Faculty / Lecturer");
   const [feedback, setFeedback] = useState("");
+
+  // Role Manager States (Inline inside Identity & Role card + standalone dialog)
+  const [showInlineRoleManager, setShowInlineRoleManager] = useState(false);
+  const [roleManagerDialogOpen, setRoleManagerDialogOpen] = useState(false);
+  const [newRoleTitle, setNewRoleTitle] = useState("");
+  const [newRoleBase, setNewRoleBase] = useState("TEACHER");
+  const [roleFeedback, setRoleFeedback] = useState("");
+
+  // Admin Reset Staff / Teacher Password Modal States
+  const [resetTargetStaff, setResetTargetStaff] = useState<any | null>(null);
+  const [resetMode, setResetMode] = useState<"DEFAULT" | "CUSTOM">("DEFAULT");
+  const [resetCustomPassword, setResetCustomPassword] = useState("");
+  const [showResetPwText, setShowResetPwText] = useState(false);
+  const [resetPwFeedback, setResetPwFeedback] = useState("");
 
   // Delete Staff State
   const [deletingStaff, setDeletingStaff] = useState<any | null>(null);
@@ -216,14 +257,24 @@ export default function StaffModule() {
   const staffList: any[] = staffResponse?.data || [];
 
   // Auto-generate next suggested Employee ID
-  const nextEmployeeId = `EMP-${String(101 + staffList.length).padStart(3, "0")}`;
+  const nextEmployeeId = useMemo(() => {
+    const maxNum = staffList.reduce((max, item) => {
+      const m = String(item.employeeId || "").match(/(\d+)$/);
+      const n = m ? Number(m[1]) : 0;
+      return n > max ? n : max;
+    }, 100);
+    return `EMP-${String(maxNum + 1).padStart(3, "0")}`;
+  }, [staffList]);
 
   const filteredStaff = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const desigQ = designationFilter.trim().toLowerCase();
 
     return staffList.filter((st) => {
-      if (roleFilter !== "ALL" && st.user?.role !== roleFilter) return false;
+      if (roleFilter !== "ALL") {
+        const effectiveLabel = st.roleLabel || st.user?.role;
+        if (st.user?.role !== roleFilter && effectiveLabel !== roleFilter) return false;
+      }
 
       if (desigQ) {
         const desig = (st.designation || "").toLowerCase();
@@ -275,8 +326,99 @@ export default function StaffModule() {
     setDistrict("");
     setPostalCode("");
     setSalary("65000");
-    setRole("TEACHER");
+    const defaultRole = staffRoles[0];
+    setRole(defaultRole?.baseRole || "TEACHER");
+    setRoleLabel(defaultRole?.label || "Teaching Faculty / Lecturer");
+    setShowInlineRoleManager(false);
+    setRoleFeedback("");
     setFeedback("");
+  };
+
+  const handleSelectRoleLabel = (selectedLabel: string) => {
+    setRoleLabel(selectedLabel);
+    const matched = staffRoles.find((r) => r.label === selectedLabel);
+    if (matched) {
+      setRole(matched.baseRole);
+    }
+  };
+
+  const handleAddRole = async () => {
+    const clean = newRoleTitle.trim();
+    if (!clean || clean.length < 2) {
+      setRoleFeedback("Role title must be at least 2 characters.");
+      return;
+    }
+    setRoleFeedback("");
+    try {
+      const res = await createStaffRole({
+        label: clean,
+        baseRole: newRoleBase,
+        tenantId: activeTenantId,
+      }).unwrap();
+      if (res?.data) {
+        setRoleLabel(res.data.label);
+        setRole(res.data.baseRole);
+      }
+      setNewRoleTitle("");
+      setRoleFeedback(`Added role "${clean}".`);
+    } catch (err: any) {
+      setRoleFeedback(err?.data?.message || "Failed to add role");
+    }
+  };
+
+  const handleRemoveRole = async (roleItem: { id: string; label: string }) => {
+    if (staffRoles.length <= 1) {
+      setRoleFeedback("At least one institutional role is required.");
+      return;
+    }
+    setRoleFeedback("");
+    try {
+      await deleteStaffRole({ id: roleItem.id, tenantId: activeTenantId }).unwrap();
+      if (roleLabel === roleItem.label) {
+        const remaining = staffRoles.find((r) => r.id !== roleItem.id);
+        if (remaining) {
+          setRoleLabel(remaining.label);
+          setRole(remaining.baseRole);
+        }
+      }
+      setRoleFeedback(`Deleted role "${roleItem.label}".`);
+    } catch (err: any) {
+      setRoleFeedback(err?.data?.message || "Failed to delete role");
+    }
+  };
+
+  const handleOpenResetPassword = (staff: any) => {
+    setResetTargetStaff(staff);
+    setResetMode("DEFAULT");
+    setResetCustomPassword("");
+    setShowResetPwText(false);
+    setResetPwFeedback("");
+  };
+
+  const handleConfirmResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTargetStaff) return;
+
+    if (resetMode === "CUSTOM" && resetCustomPassword.trim().length < 6) {
+      setResetPwFeedback("Custom password must be at least 6 characters long.");
+      return;
+    }
+
+    try {
+      const res = await resetStaffPassword({
+        staffId: resetTargetStaff.id,
+        mode: resetMode,
+        customPassword: resetMode === "CUSTOM" ? resetCustomPassword.trim() : undefined,
+        tenantId: activeTenantId,
+      }).unwrap();
+      setResetPwFeedback(res?.message || "Password updated successfully.");
+      setTimeout(() => {
+        setResetTargetStaff(null);
+        setResetPwFeedback("");
+      }, 1000);
+    } catch (err: any) {
+      setResetPwFeedback(err?.data?.message || "Failed to reset password");
+    }
   };
 
   useEffect(() => {
@@ -296,7 +438,14 @@ export default function StaffModule() {
     setName(staff.user?.name || "");
     setEmail(staff.user?.email || "");
     setPhone(staff.user?.phone || "");
-    setRole(staff.user?.role || "TEACHER");
+    const userRole = staff.user?.role || "TEACHER";
+    setRole(userRole);
+    const matchedRole =
+      (staff.roleLabel && staffRoles.find((r) => r.label === staff.roleLabel)) ||
+      staffRoles.find((r) => r.baseRole === userRole);
+    setRoleLabel(staff.roleLabel || matchedRole?.label || "Teaching Faculty / Lecturer");
+    setShowInlineRoleManager(false);
+    setRoleFeedback("");
     setDesignation(staff.designation || "");
     setQualification(staff.qualification || "");
     const meta = parseStaffMeta(staff.emergencyContact);
@@ -322,6 +471,7 @@ export default function StaffModule() {
         email: email.trim(),
         phone: phone.trim(),
         role,
+        roleLabel,
         employeeId: employeeId || nextEmployeeId,
         designation: designation.trim(),
         qualification: qualification.trim(),
@@ -345,7 +495,7 @@ export default function StaffModule() {
           ...payload,
           tenantId: activeTenantId || "ideal-school",
         }).unwrap();
-        setFeedback(`Successfully added faculty member ${name.trim()}!`);
+        setFeedback(`Successfully added ${name.trim()}! Default password: 'teacher123'`);
         resetFormFields();
       }
 
@@ -388,10 +538,26 @@ export default function StaffModule() {
         title="Faculty & Staff Management"
         description="Faculty directory, departmental allocations, designation hierarchy, and monthly base payroll structures."
         actions={
-          <Button onClick={handleOpenCreate} className="cursor-pointer">
-            <Plus className="h-4 w-4" />
-            Appoint Faculty / Staff
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {canAdminManage && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setRoleFeedback("");
+                  setRoleManagerDialogOpen(true);
+                }}
+                className="cursor-pointer bg-card/80 border-primary/25 text-primary hover:bg-primary/10"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                Manage Roles
+              </Button>
+            )}
+            <Button onClick={handleOpenCreate} className="cursor-pointer">
+              <Plus className="h-4 w-4" />
+              Appoint Faculty / Staff
+            </Button>
+          </div>
         }
       />
 
@@ -500,18 +666,132 @@ export default function StaffModule() {
                   required
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label className="text-[11px] font-semibold text-foreground/85">
-                  Institutional Role
-                </Label>
+              <div className="space-y-1.5 sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Institutional Role
+                  </Label>
+                  {canAdminManage && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRoleFeedback("");
+                        setShowInlineRoleManager((v) => !v);
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:text-primary/80 cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      {showInlineRoleManager ? "Hide Role Manager" : "Add / Delete Role"}
+                    </button>
+                  )}
+                </div>
                 <ShadcnSelect
-                  value={role}
-                  onValueChange={setRole}
-                  options={ROLE_OPTIONS}
+                  value={roleLabel}
+                  onValueChange={handleSelectRoleLabel}
+                  options={staffRoles.map((r) => ({
+                    value: r.label,
+                    label: r.label,
+                  }))}
                   className="bg-card border-border/80"
                 />
+
+                {canAdminManage && showInlineRoleManager && (
+                  <div className="mt-2 p-3 rounded-xl border border-primary/25 bg-card/90 space-y-2.5 animate-in fade-in-50 duration-150">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                        Institutional Roles ({staffRoles.length})
+                      </span>
+                      <span className="text-[10px] text-muted-foreground">
+                        Add custom roles or remove existing ones
+                      </span>
+                    </div>
+
+                    {roleFeedback && (
+                      <p
+                        className={`text-[11px] font-medium ${
+                          roleFeedback.includes("Added") || roleFeedback.includes("Deleted")
+                            ? "text-chart-2"
+                            : "text-destructive"
+                        }`}
+                      >
+                        {roleFeedback}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {staffRoles.map((r) => (
+                        <div
+                          key={r.id}
+                          className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg border text-[11px] transition-colors ${
+                            roleLabel === r.label
+                              ? "border-primary/40 bg-primary/10 text-primary font-semibold"
+                              : "border-border bg-muted/40 text-foreground"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleSelectRoleLabel(r.label)}
+                            className="cursor-pointer truncate max-w-[180px]"
+                            title={`Select ${r.label} (${r.baseRole})`}
+                          >
+                            {r.label}
+                          </button>
+                          <span className="text-[9px] px-1 py-0.2 rounded bg-background/80 text-muted-foreground border border-border/60">
+                            {r.baseRole.replace("_", " ")}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={isDeletingRole || staffRoles.length <= 1}
+                            onClick={() => handleRemoveRole(r)}
+                            title={
+                              staffRoles.length <= 1
+                                ? "At least one role is required"
+                                : `Delete "${r.label}"`
+                            }
+                            className="p-0.5 rounded hover:bg-destructive/15 text-muted-foreground hover:text-destructive disabled:opacity-40 cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1.5 border-t border-border/60">
+                      <Input
+                        placeholder="New role title (e.g. Vice Principal)"
+                        value={newRoleTitle}
+                        onChange={(e) => setNewRoleTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleAddRole();
+                          }
+                        }}
+                        className="h-8 text-xs sm:col-span-6 bg-background"
+                      />
+                      <div className="sm:col-span-4">
+                        <ShadcnSelect
+                          value={newRoleBase}
+                          onValueChange={setNewRoleBase}
+                          options={BASE_PERMISSION_OPTIONS}
+                          className="h-8 text-xs bg-background border-border/80"
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isCreatingRole}
+                        onClick={handleAddRole}
+                        className="h-8 sm:col-span-2 text-xs gap-1 cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" />
+                        Add
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 sm:col-span-2">
                 <Label className="text-[11px] font-semibold text-foreground/85">
                   Official Designation *
                 </Label>
@@ -658,6 +938,17 @@ export default function StaffModule() {
               </div>
             </div>
           </StaffSectionCard>
+
+          {!isEditMode && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2.5">
+              <KeyRound className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <p className="leading-relaxed">
+                New faculty and staff accounts are created with the default password{" "}
+                <span className="font-bold">teacher123</span>. Teachers can log in with their email and{" "}
+                <span className="font-bold">teacher123</span>, and change or reset their password anytime from their Profile.
+              </p>
+            </div>
+          )}
         </form>
       </FormDialog>
 
@@ -760,9 +1051,9 @@ export default function StaffModule() {
                   className="bg-background border-border/80"
                   options={[
                     { value: "ALL", label: "All Roles" },
-                    ...ROLE_OPTIONS.map((opt) => ({
-                      value: opt.value,
-                      label: opt.value.replace("_", " "),
+                    ...staffRoles.map((opt) => ({
+                      value: opt.label,
+                      label: opt.label,
                     })),
                   ]}
                 />
@@ -837,9 +1128,20 @@ export default function StaffModule() {
                               {initials}
                             </div>
                             <div className="min-w-0">
-                              <p className="font-semibold text-xs text-foreground truncate">
-                                {sName}
-                              </p>
+                              <div className="flex items-center gap-1.5">
+                                <p className="font-semibold text-xs text-foreground truncate">
+                                  {sName}
+                                </p>
+                                {st.user?.isDefaultPassword && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[9px] px-1.5 py-0 border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300 shrink-0"
+                                    title="Using default password (teacher123)"
+                                  >
+                                    Default PW
+                                  </Badge>
+                                )}
+                              </div>
                               <p className="text-[11px] text-muted-foreground truncate">
                                 {st.user?.email}
                               </p>
@@ -864,7 +1166,7 @@ export default function StaffModule() {
                         </TableCell>
                         <TableCell className="py-3">
                           <Badge variant="outline" className={`text-[10px] font-semibold ${roleTone}`}>
-                            {st.user?.role?.replace("_", " ")}
+                            {st.roleLabel || st.user?.role?.replace("_", " ")}
                           </Badge>
                         </TableCell>
                         <TableCell className="py-3">
@@ -897,6 +1199,19 @@ export default function StaffModule() {
                         </TableCell>
                         <TableCell className="text-right py-3 pr-5">
                           <div className="inline-flex items-center justify-end gap-1.5">
+                            {canAdminManage && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon-sm"
+                                onClick={() => handleOpenResetPassword(st)}
+                                className="text-amber-600 dark:text-amber-400 border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 cursor-pointer"
+                                title="Reset teacher / staff password"
+                                aria-label={`Reset password for ${sName}`}
+                              >
+                                <KeyRound className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
                             <Button
                               type="button"
                               variant="outline"
@@ -1001,6 +1316,262 @@ export default function StaffModule() {
             </Button>
           </div>
         </div>
+      </FormDialog>
+
+      {/* Manage Institutional Roles Modal */}
+      <FormDialog
+        open={roleManagerDialogOpen}
+        onOpenChange={(open) => {
+          setRoleManagerDialogOpen(open);
+          if (!open) {
+            setRoleFeedback("");
+            setNewRoleTitle("");
+          }
+        }}
+        title="Manage Institutional Roles"
+        description="Add custom faculty/staff roles or remove unused roles across the directory."
+        icon={ShieldCheck}
+        badgeText="Role Directory"
+        maxWidth="lg"
+      >
+        <div className="space-y-4">
+          {roleFeedback && (
+            <div
+              className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
+                roleFeedback.includes("Added") || roleFeedback.includes("Deleted")
+                  ? "bg-chart-2/12 text-chart-2 border border-chart-2/30"
+                  : "bg-destructive/10 text-destructive border border-destructive/25"
+              }`}
+            >
+              {roleFeedback.includes("Added") || roleFeedback.includes("Deleted") ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              )}
+              <span>{roleFeedback}</span>
+            </div>
+          )}
+
+          <div className="p-3.5 rounded-xl border border-primary/25 bg-primary/[0.04] space-y-2.5">
+            <Label className="text-[11px] font-bold uppercase tracking-wider text-primary">
+              Create New Role
+            </Label>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <Input
+                placeholder="Role name (e.g. Vice Principal, Lab Assistant)"
+                value={newRoleTitle}
+                onChange={(e) => setNewRoleTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddRole();
+                  }
+                }}
+                className="h-9 text-xs sm:col-span-6 bg-card"
+              />
+              <div className="sm:col-span-4">
+                <ShadcnSelect
+                  value={newRoleBase}
+                  onValueChange={setNewRoleBase}
+                  options={BASE_PERMISSION_OPTIONS}
+                  className="bg-card border-border/80"
+                />
+              </div>
+              <Button
+                type="button"
+                disabled={isCreatingRole}
+                onClick={handleAddRole}
+                className="h-9 sm:col-span-2 text-xs gap-1 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add
+              </Button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Active Institutional Roles ({staffRoles.length})
+            </Label>
+            <div className="divide-y divide-border/60 rounded-xl border border-border overflow-hidden bg-card">
+              {staffRoles.map((r) => (
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-muted/30 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-foreground truncate">{r.label}</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      Permission Level: {r.baseRole.replace("_", " ")}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isDeletingRole || staffRoles.length <= 1}
+                    onClick={() => handleRemoveRole(r)}
+                    className="h-7 px-2.5 text-[11px] gap-1 text-destructive border-destructive/25 bg-destructive/8 hover:bg-destructive/15 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Delete
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </FormDialog>
+
+      {/* Admin Reset Staff / Teacher Password Modal */}
+      <FormDialog
+        open={!!resetTargetStaff}
+        onOpenChange={(open) => {
+          if (!open) {
+            setResetTargetStaff(null);
+            setResetPwFeedback("");
+          }
+        }}
+        title="Reset Staff / Teacher Password"
+        description="Reset a faculty or staff member's password back to default ('teacher123') or assign a custom password."
+        icon={KeyRound}
+        badgeText="Admin Password Reset"
+        maxWidth="md"
+      >
+        <form onSubmit={handleConfirmResetPassword} className="space-y-4">
+          {resetPwFeedback && (
+            <div
+              className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
+                resetPwFeedback.includes("reset") || resetPwFeedback.includes("updated")
+                  ? "bg-chart-2/12 text-chart-2 border border-chart-2/30"
+                  : "bg-destructive/10 text-destructive border border-destructive/25"
+              }`}
+            >
+              {resetPwFeedback.includes("reset") || resetPwFeedback.includes("updated") ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              )}
+              <span>{resetPwFeedback}</span>
+            </div>
+          )}
+
+          {resetTargetStaff && (
+            <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-foreground truncate">
+                  {resetTargetStaff.user?.name}
+                </p>
+                <p className="text-[11px] text-muted-foreground truncate">
+                  {resetTargetStaff.user?.email} &bull; {resetTargetStaff.employeeId}
+                </p>
+              </div>
+              <Badge variant="outline" className="text-[10px] shrink-0">
+                {resetTargetStaff.roleLabel || resetTargetStaff.user?.role?.replace("_", " ")}
+              </Badge>
+            </div>
+          )}
+
+          <div className="space-y-2.5">
+            <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Reset Mode
+            </Label>
+
+            <button
+              type="button"
+              onClick={() => setResetMode("DEFAULT")}
+              className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                resetMode === "DEFAULT"
+                  ? "border-primary bg-primary/8 shadow-xs"
+                  : "border-border bg-background hover:bg-muted/40"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-foreground">
+                  Reset to Default Password (&apos;teacher123&apos;)
+                </span>
+                <Badge
+                  variant="outline"
+                  className="text-[10px] border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                >
+                  Default Reset
+                </Badge>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Sets password back to <span className="font-semibold text-foreground">teacher123</span>. Teachers can also change or reset their password anytime from their Profile.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setResetMode("CUSTOM")}
+              className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                resetMode === "CUSTOM"
+                  ? "border-primary bg-primary/8 shadow-xs"
+                  : "border-border bg-background hover:bg-muted/40"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-foreground">Set Custom Password</span>
+                <Badge variant="outline" className="text-[10px]">
+                  Admin Override
+                </Badge>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Assign a specific password directly for this faculty or staff member.
+              </p>
+            </button>
+          </div>
+
+          {resetMode === "CUSTOM" && (
+            <div className="space-y-1.5 pt-1">
+              <Label className="text-[11px] font-semibold">New Custom Password *</Label>
+              <div className="relative">
+                <Input
+                  type={showResetPwText ? "text" : "password"}
+                  value={resetCustomPassword}
+                  onChange={(e) => setResetCustomPassword(e.target.value)}
+                  placeholder="Enter at least 6 characters"
+                  minLength={6}
+                  required
+                  className="h-9 pr-9 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowResetPwText((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  {showResetPwText ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setResetTargetStaff(null)}
+              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={isResettingPassword}
+              className="h-9 rounded-lg px-4 text-xs font-semibold gap-1.5 cursor-pointer"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              {isResettingPassword
+                ? "Resetting..."
+                : resetMode === "DEFAULT"
+                ? "Reset to 'teacher123'"
+                : "Set Password"}
+            </Button>
+          </div>
+        </form>
       </FormDialog>
     </div>
   );

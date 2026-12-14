@@ -8,6 +8,7 @@ export interface AuthState {
     id: string;
     email: string;
     name: string;
+    avatarUrl?: string | null;
     role: UserRole;
     tenantId: string | null;
     tenantName?: string;

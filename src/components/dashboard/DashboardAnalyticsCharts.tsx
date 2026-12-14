@@ -2,7 +2,6 @@
 
 import React, { useMemo, useState } from "react";
 import {
-  BarChart3,
   TrendingUp,
   Grid3X3,
   CheckCircle2,
@@ -134,8 +133,8 @@ export function DashboardAnalyticsCharts({ charts }: DashboardAnalyticsChartsPro
   };
   const financeYear = charts?.financeYear || new Date().getFullYear();
 
-  // Chart 1 State: Class Enrollment & Gender / Subjects
-  const [barMode, setBarMode] = useState<"GENDER" | "SUBJECTS">("GENDER");
+  // Chart 1 State: Class Enrollment Glowing Spline (Image 1 Style)
+  const [barMode, setBarMode] = useState<"TOTAL" | "FEMALE" | "SUBJECTS">("TOTAL");
   const [hoveredBarIdx, setHoveredBarIdx] = useState<number | null>(null);
 
   const defaultBarIdx = useMemo(() => {
@@ -150,10 +149,79 @@ export function DashboardAnalyticsCharts({ charts }: DashboardAnalyticsChartsPro
       ? hoveredBarIdx
       : defaultBarIdx;
 
-  const maxClassStudents = useMemo(
-    () => Math.max(...classEnrollment.map((c) => c.totalStudents), 1),
-    [classEnrollment]
+  const classSplinePoints = useMemo(
+    () =>
+      classEnrollment.map((cls, idx) => {
+        const val =
+          barMode === "FEMALE"
+            ? cls.femaleCount
+            : barMode === "SUBJECTS"
+            ? cls.subjectCount
+            : cls.totalStudents;
+        const tooltip =
+          barMode === "FEMALE"
+            ? `${cls.shortName}: ${cls.femaleCount} girls`
+            : barMode === "SUBJECTS"
+            ? `${cls.shortName}: ${cls.subjectCount} subj`
+            : `${cls.shortName}: ${cls.totalStudents} (${cls.maleCount}B/${cls.femaleCount}G)`;
+        return {
+          ...cls,
+          idx,
+          value: val,
+          tooltip,
+        };
+      }),
+    [classEnrollment, barMode]
   );
+
+  const classMax = useMemo(
+    () => Math.max(...classSplinePoints.map((p) => p.value), 1),
+    [classSplinePoints]
+  );
+
+  const classSvgW = 440;
+  const classSvgH = 192;
+  const classPadL = 32;
+  const classPadR = 18;
+  const classPadT = 34;
+  const classPadB = 28;
+  const classUsableW = classSvgW - classPadL - classPadR;
+  const classUsableH = classSvgH - classPadT - classPadB;
+
+  const classCoords = useMemo(
+    () =>
+      classSplinePoints.map((p, i) => ({
+        ...p,
+        x:
+          classSplinePoints.length <= 1
+            ? classPadL + classUsableW / 2
+            : classPadL + (i / (classSplinePoints.length - 1)) * classUsableW,
+        y: classPadT + classUsableH - (p.value / classMax) * classUsableH,
+      })),
+    [classSplinePoints, classMax, classUsableW, classUsableH]
+  );
+
+  const classLinePath = useMemo(
+    () => buildSmoothPath(classCoords, classPadT, classPadT + classUsableH),
+    [classCoords, classPadT, classUsableH]
+  );
+
+  const classAreaPath = useMemo(() => {
+    if (classCoords.length === 0) return "";
+    const first = classCoords[0];
+    const last = classCoords[classCoords.length - 1];
+    const baseLine = (classPadT + classUsableH).toFixed(2);
+    return `${classLinePath} L ${last.x.toFixed(2)} ${baseLine} L ${first.x.toFixed(
+      2
+    )} ${baseLine} Z`;
+  }, [classLinePath, classCoords, classPadT, classUsableH]);
+
+  const activeClassCoord = classCoords[activeBarIdx] || classCoords[0];
+
+  const classYTicks = useMemo(() => {
+    const mid = Math.ceil(classMax / 2);
+    return Array.from(new Set([0, mid, classMax])).sort((a, b) => a - b);
+  }, [classMax]);
 
   // Chart 2 State: Monthly Finance Spline
   const [financeMode, setFinanceMode] = useState<"CUMULATIVE" | "MONTHLY">("CUMULATIVE");
@@ -244,177 +312,263 @@ export function DashboardAnalyticsCharts({ charts }: DashboardAnalyticsChartsPro
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-      {/* CHART 1: Class-Wise Enrollment & Gender / Curriculum Bar Chart (Reference 1 Style) */}
+      {/* CHART 1: Class Enrollment Glowing Spline Area Chart (First Image Style) */}
       <Card className="xl:col-span-6 rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden flex flex-col">
         <CardHeader className="p-4 sm:p-5 pb-2 flex flex-row flex-wrap items-center justify-between gap-2">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <div className="h-7 w-7 rounded-lg bg-chart-2/15 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0">
-                <BarChart3 className="h-3.5 w-3.5" />
-              </div>
+          <div className="flex items-center gap-2">
+            <div className="h-7 w-7 rounded-lg bg-chart-2/15 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0">
+              <TrendingUp className="h-3.5 w-3.5" />
+            </div>
+            <div>
               <CardTitle className="text-sm font-bold text-foreground">
                 Class Enrollment Overview
               </CardTitle>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground pl-0.5">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-chart-2" />
-                Total Students
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-chart-4" />
-                {barMode === "GENDER" ? "Female Students" : "Subjects Assigned"}
-              </span>
+              <p className="text-[11px] text-muted-foreground">
+                {barMode === "FEMALE"
+                  ? "Female students enrolled per class"
+                  : barMode === "SUBJECTS"
+                  ? "Assigned curriculum subjects per class"
+                  : "Live student distribution across all classes"}
+              </p>
             </div>
           </div>
 
-          <div className="w-[144px]">
+          <div className="w-[148px]">
             <ShadcnSelect
               size="sm"
               value={barMode}
-              onValueChange={(v) => setBarMode(v as "GENDER" | "SUBJECTS")}
+              onValueChange={(v) => setBarMode(v as "TOTAL" | "FEMALE" | "SUBJECTS")}
               className="rounded-xl bg-muted/50 border-border/80 text-xs font-semibold"
               options={[
-                { value: "GENDER", label: "Gender Split" },
+                { value: "TOTAL", label: "Total Students" },
+                { value: "FEMALE", label: "Female Students" },
                 { value: "SUBJECTS", label: "With Subjects" },
               ]}
             />
           </div>
         </CardHeader>
 
-        <CardContent className="p-4 sm:p-5 pt-2 flex-1 flex flex-col justify-end">
-          {classEnrollment.length === 0 ? (
-            <div className="h-44 flex items-center justify-center text-xs text-muted-foreground">
+        <CardContent className="p-4 sm:p-5 pt-1 flex-1 flex flex-col justify-between">
+          {classCoords.length === 0 ? (
+            <div className="h-48 flex items-center justify-center text-xs text-muted-foreground">
               No classes configured yet.
             </div>
           ) : (
-            <div className="relative pt-14 pb-1">
-              <div
-                className="grid gap-1.5 sm:gap-2 items-end h-44"
-                style={{
-                  gridTemplateColumns: `repeat(${classEnrollment.length}, minmax(0, 1fr))`,
-                }}
+            <div className="relative w-full">
+              <svg
+                viewBox={`0 0 ${classSvgW} ${classSvgH}`}
+                className="w-full h-48 overflow-visible select-none"
               >
-                {classEnrollment.map((cls, idx) => {
-                  const isActive = idx === activeBarIdx;
-                  const hasStudents = cls.totalStudents > 0;
-                  const heightPct = hasStudents
-                    ? Math.max(24, Math.round((cls.totalStudents / maxClassStudents) * 100))
-                    : 8;
+                <defs>
+                  <filter id="classSplineGlow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="3.5" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
 
-                  const secondaryCount =
-                    barMode === "GENDER" ? cls.femaleCount : cls.subjectCount;
-                  const innerPct =
-                    hasStudents && secondaryCount > 0
-                      ? Math.max(
-                          24,
-                          Math.min(
-                            88,
-                            Math.round((secondaryCount / Math.max(cls.totalStudents, 1)) * 100)
-                          )
-                        )
-                      : 0;
+                  <pattern
+                    id="classDotGrid"
+                    width="12"
+                    height="12"
+                    patternUnits="userSpaceOnUse"
+                  >
+                    <rect
+                      x="1"
+                      y="1"
+                      width="9"
+                      height="9"
+                      rx="2"
+                      fill="var(--chart-2)"
+                      fillOpacity="0.16"
+                    />
+                  </pattern>
 
+                  <linearGradient id="classAreaFade" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--chart-2)" stopOpacity="0.34" />
+                    <stop offset="100%" stopColor="var(--chart-2)" stopOpacity="0.02" />
+                  </linearGradient>
+
+                  <linearGradient id="classScrubberGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--chart-2)" stopOpacity="0.34" />
+                    <stop offset="100%" stopColor="var(--chart-2)" stopOpacity="0.08" />
+                  </linearGradient>
+
+                  <clipPath id="classAreaClip">
+                    <path d={classAreaPath} />
+                  </clipPath>
+                </defs>
+
+                {classYTicks.map((tickVal) => {
+                  const y = classPadT + classUsableH - (tickVal / classMax) * classUsableH;
                   return (
-                    <div
-                      key={cls.id}
+                    <g key={tickVal}>
+                      <line
+                        x1={classPadL}
+                        y1={y}
+                        x2={classSvgW - classPadR}
+                        y2={y}
+                        stroke="var(--border)"
+                        strokeDasharray="3 4"
+                        strokeOpacity="0.7"
+                      />
+                      <text
+                        x={classPadL - 6}
+                        y={y + 3}
+                        textAnchor="end"
+                        fontSize="9"
+                        fontWeight="600"
+                        fill="var(--muted-foreground)"
+                      >
+                        {tickVal}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                <g clipPath="url(#classAreaClip)">
+                  <rect
+                    x={classPadL}
+                    y={classPadT}
+                    width={classUsableW}
+                    height={classUsableH}
+                    fill="url(#classDotGrid)"
+                  />
+                  <path d={classAreaPath} fill="url(#classAreaFade)" />
+                </g>
+
+                {activeClassCoord && (
+                  <rect
+                    x={activeClassCoord.x - 13}
+                    y={Math.max(classPadT - 4, activeClassCoord.y - 16)}
+                    width={26}
+                    height={
+                      classPadT +
+                      classUsableH -
+                      Math.max(classPadT - 4, activeClassCoord.y - 16)
+                    }
+                    rx={13}
+                    fill="url(#classScrubberGrad)"
+                    stroke="var(--chart-2)"
+                    strokeOpacity="0.25"
+                  />
+                )}
+
+                <path
+                  d={classLinePath}
+                  fill="none"
+                  stroke="var(--chart-2)"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  filter="url(#classSplineGlow)"
+                />
+
+                {classCoords.map((pt, idx) => {
+                  const isActive = idx === activeBarIdx;
+                  const pillW = Math.max(76, pt.tooltip.length * 5.6 + 18);
+                  return (
+                    <g
+                      key={pt.id}
                       onMouseEnter={() => setHoveredBarIdx(idx)}
                       onClick={() => setHoveredBarIdx(idx)}
-                      className="relative h-full flex flex-col items-center justify-end group cursor-pointer select-none"
+                      className="cursor-pointer"
                     >
+                      <rect
+                        x={pt.x - classUsableW / Math.max(2, classCoords.length * 2)}
+                        y={0}
+                        width={classUsableW / Math.max(1, classCoords.length)}
+                        height={classSvgH}
+                        fill="transparent"
+                      />
+
                       {isActive && (
-                        <div className="absolute -top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-none animate-in fade-in-0 zoom-in-95 duration-150">
-                          <div className="rounded-xl border border-border/90 bg-popover/95 backdrop-blur-md shadow-lg px-2.5 py-1.5 min-w-[116px] text-left">
-                            <p className="text-[10px] font-bold text-foreground whitespace-nowrap">
-                              {cls.name} ({cls.sectionCount} Sec)
-                            </p>
-                            <div className="mt-0.5 space-y-0.5 text-[10px]">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1 text-muted-foreground">
-                                  <span className="h-2 w-2 rounded-full bg-chart-2" />
-                                  Students
-                                </span>
-                                <strong className="text-foreground font-bold">
-                                  {cls.totalStudents}
-                                </strong>
-                              </div>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1 text-muted-foreground">
-                                  <span className="h-2 w-2 rounded-full bg-chart-4" />
-                                  {barMode === "GENDER" ? "Boys / Girls" : "Subjects"}
-                                </span>
-                                <strong className="text-foreground font-bold">
-                                  {barMode === "GENDER"
-                                    ? `${cls.maleCount}/${cls.femaleCount}`
-                                    : cls.subjectCount}
-                                </strong>
-                              </div>
-                            </div>
-                          </div>
-                          <div className="mx-auto mt-1 h-2 w-2 rounded-full bg-chart-4 ring-4 ring-chart-4/25" />
-                        </div>
-                      )}
-
-                      <div
-                        className={cn(
-                          "relative w-full max-w-[32px] rounded-t-xl rounded-b-lg overflow-hidden transition-all duration-300 ease-out border",
-                          !hasStudents
-                            ? "bg-muted/40 border-border/60"
-                            : isActive
-                            ? "bg-gradient-to-t from-chart-4/85 via-chart-4 to-amber-300 dark:to-chart-4 border-chart-4 shadow-md shadow-chart-4/20 scale-[1.03]"
-                            : "bg-gradient-to-t from-chart-2/35 via-chart-2/75 to-chart-2 border-chart-2/30 group-hover:brightness-110"
-                        )}
-                        style={{
-                          height: `${heightPct}%`,
-                          minHeight: hasStudents ? "28px" : "8px",
-                        }}
-                      >
-                        {innerPct > 0 && (
-                          <div
-                            className={cn(
-                              "absolute inset-x-1 bottom-1 rounded-lg border transition-all duration-300",
-                              isActive
-                                ? "border-primary-foreground/50"
-                                : "border-primary-foreground/35"
-                            )}
-                            style={{
-                              height: `${innerPct}%`,
-                              backgroundImage:
-                                "repeating-linear-gradient(-45deg, rgba(255,255,255,0.26) 0px, rgba(255,255,255,0.26) 2px, transparent 2px, transparent 6px)",
-                            }}
+                        <>
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={6.5}
+                            fill="var(--chart-2)"
+                            fillOpacity="0.25"
                           />
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={3.5}
+                            fill="var(--card)"
+                            stroke="var(--chart-2)"
+                            strokeWidth="2.5"
+                          />
 
-              <div
-                className="grid gap-1.5 sm:gap-2 mt-2.5"
-                style={{
-                  gridTemplateColumns: `repeat(${classEnrollment.length}, minmax(0, 1fr))`,
-                }}
-              >
-                {classEnrollment.map((cls, idx) => {
-                  const isActive = idx === activeBarIdx;
-                  return (
-                    <button
-                      key={cls.id}
-                      type="button"
-                      onClick={() => setHoveredBarIdx(idx)}
-                      className={cn(
-                        "mx-auto px-1.5 py-0.5 rounded-full text-[10px] font-semibold transition-all cursor-pointer",
-                        isActive
-                          ? "bg-foreground text-background shadow-2xs"
-                          : "text-muted-foreground hover:text-foreground"
+                          <g
+                            transform={`translate(${Math.min(
+                              classSvgW - pillW / 2 - 4,
+                              Math.max(classPadL + pillW / 2, pt.x)
+                            )}, ${Math.max(18, pt.y - 24)})`}
+                          >
+                            <rect
+                              x={-pillW / 2}
+                              y={-13}
+                              width={pillW}
+                              height={22}
+                              rx={11}
+                              fill="var(--foreground)"
+                              className="drop-shadow-sm"
+                            />
+                            <text
+                              x={0}
+                              y={2}
+                              textAnchor="middle"
+                              fontSize="9.5"
+                              fontWeight="700"
+                              fill="var(--background)"
+                            >
+                              {pt.tooltip}
+                            </text>
+                          </g>
+                        </>
                       )}
-                    >
-                      {cls.shortName}
-                    </button>
+
+                      {isActive ? (
+                        <g transform={`translate(${pt.x}, ${classSvgH - 9})`}>
+                          <rect
+                            x={-14}
+                            y={-9}
+                            width={28}
+                            height={17}
+                            rx={8.5}
+                            fill="var(--chart-2)"
+                            fillOpacity="0.15"
+                            stroke="var(--chart-2)"
+                            strokeWidth="1.2"
+                          />
+                          <text
+                            y={3}
+                            textAnchor="middle"
+                            fontSize="9"
+                            fontWeight="700"
+                            fill="var(--chart-2)"
+                          >
+                            {pt.shortName}
+                          </text>
+                        </g>
+                      ) : (
+                        <text
+                          x={pt.x}
+                          y={classSvgH - 6}
+                          textAnchor="middle"
+                          fontSize="9"
+                          fontWeight="500"
+                          fill="var(--muted-foreground)"
+                        >
+                          {pt.shortName}
+                        </text>
+                      )}
+                    </g>
                   );
                 })}
-              </div>
+              </svg>
             </div>
           )}
         </CardContent>

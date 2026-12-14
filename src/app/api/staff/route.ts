@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
+import { hashPassword } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     const staff = await prisma.staffProfile.findMany({
       where,
       include: {
-        user: { select: { id: true, name: true, email: true, phone: true, role: true } },
+        user: { select: { id: true, name: true, email: true, phone: true, role: true, isDefaultPassword: true } },
         department: { select: { id: true, name: true } },
         _count: { select: { headSections: true, classRoutines: true } },
       },
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
       email,
       phone,
       role,
+      roleLabel,
       employeeId,
       designation,
       qualification,
@@ -69,9 +71,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // Auto-generate Employee ID if not explicitly specified
-    const staffCount = await prisma.staffProfile.count({ where: { tenantId } });
-    const autoEmployeeId = employeeId || `EMP-${String(101 + staffCount).padStart(3, "0")}`;
+    // Auto-generate next unique Employee ID if not explicitly specified
+    const existingStaffIds = await prisma.staffProfile.findMany({
+      where: { tenantId },
+      select: { employeeId: true },
+    });
+    const maxEmpNum = existingStaffIds.reduce((max, item) => {
+      const m = String(item.employeeId || "").match(/(\d+)$/);
+      const n = m ? Number(m[1]) : 0;
+      return n > max ? n : max;
+    }, 100);
+    const autoEmployeeId = employeeId?.trim() || `EMP-${String(maxEmpNum + 1).padStart(3, "0")}`;
 
     let resolvedDeptId = departmentId;
     if (!resolvedDeptId) {
@@ -81,16 +91,20 @@ export async function POST(request: Request) {
 
     const salary = baseSalary ? Number(baseSalary) : basicSalary ? Number(basicSalary) : 45000;
 
-    const newUser = await prisma.user.create({
-      data: {
-        name,
-        email: email.toLowerCase().trim(),
-        phone: phone || null,
-        role: role || "TEACHER",
-        tenantId,
-        passwordHash: "$2b$10$EpRnTzVlqHNP0.fUbXUwSOuDkGZ/vV2gGSmj7KovLg2oO32E4fR6W",
-      },
+    const normalizedEmail = email.toLowerCase().trim();
+    const existingEmailUser = await prisma.user.findFirst({
+      where: { email: normalizedEmail, tenantId },
+      select: { id: true },
     });
+
+    if (existingEmailUser) {
+      return NextResponse.json(
+        { success: false, message: `An account with email "${normalizedEmail}" already exists.` },
+        { status: 409 }
+      );
+    }
+
+    const defaultPasswordHash = await hashPassword("teacher123");
 
     // Format emergency contact metadata cleanly (comma-safe tagged storage)
     const metaParts: string[] = [];
@@ -105,25 +119,56 @@ export async function POST(request: Request) {
     }
     const formattedEmergency = metaParts.length > 0 ? metaParts.join(" | ") : null;
 
-    const staff = await prisma.staffProfile.create({
-      data: {
-        employeeId: autoEmployeeId,
-        designation: designation || "Teacher",
-        qualification: qualification || "B.Sc / M.Sc in Education",
-        emergencyContact: formattedEmergency,
-        baseSalary: salary,
-        joiningDate: joiningDate ? new Date(joiningDate) : new Date(),
-        departmentId: resolvedDeptId,
-        userId: newUser.id,
-        tenantId,
-      },
-      include: {
-        user: true,
-        department: true,
-      },
+    const staff = await prisma.$transaction(async (tx) => {
+      const newUser = await tx.user.create({
+        data: {
+          name: name.trim(),
+          email: normalizedEmail,
+          phone: phone || null,
+          role: role || "TEACHER",
+          isDefaultPassword: true,
+          tenantId,
+          passwordHash: defaultPasswordHash,
+        },
+      });
+
+      return tx.staffProfile.create({
+        data: {
+          employeeId: autoEmployeeId,
+          designation: designation || "Teacher",
+          roleLabel: roleLabel ? String(roleLabel).trim() : null,
+          qualification: qualification || "B.Sc / M.Sc in Education",
+          emergencyContact: formattedEmergency,
+          baseSalary: salary,
+          joiningDate: joiningDate ? new Date(joiningDate) : new Date(),
+          departmentId: resolvedDeptId,
+          userId: newUser.id,
+          tenantId,
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+              role: true,
+              isDefaultPassword: true,
+            },
+          },
+          department: true,
+        },
+      });
     });
 
-    return NextResponse.json({ success: true, data: staff, message: `Staff ${name} recruited successfully!` }, { status: 201 });
+    return NextResponse.json(
+      {
+        success: true,
+        data: staff,
+        message: `Staff ${name} created successfully! Default password: 'teacher123'`,
+      },
+      { status: 201 }
+    );
   } catch (error) {
     return NextResponse.json(
       { success: false, message: "Failed to create staff member", error: String(error) },
@@ -142,6 +187,7 @@ export async function PUT(request: Request) {
       email,
       phone,
       role,
+      roleLabel,
       employeeId,
       designation,
       qualification,
@@ -199,6 +245,7 @@ export async function PUT(request: Request) {
       data: {
         employeeId: employeeId || undefined,
         designation: designation || undefined,
+        roleLabel: roleLabel !== undefined ? (roleLabel ? String(roleLabel).trim() : null) : undefined,
         qualification: qualification !== undefined ? qualification : undefined,
         emergencyContact: formattedEmergency !== undefined ? formattedEmergency : undefined,
         baseSalary: baseSalary ? Number(baseSalary) : undefined,

@@ -25,6 +25,7 @@ export const baseApi = createApi({
     "Tenant",
     "Student",
     "Staff",
+    "StaffRole",
     "Class",
     "Routine",
     "Exam",
@@ -207,6 +208,44 @@ export const baseApi = createApi({
         method: "DELETE",
       }),
       invalidatesTags: ["Staff", "Stats"],
+    }),
+    getStaffRoles: builder.query<any, { tenantId?: string | null }>({
+      query: ({ tenantId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        return `/staff/roles?${params.toString()}`;
+      },
+      providesTags: ["StaffRole"],
+    }),
+    createStaffRole: builder.mutation<any, { label: string; baseRole: string; tenantId?: string | null }>({
+      query: (body) => ({
+        url: "/staff/roles",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["StaffRole"],
+    }),
+    deleteStaffRole: builder.mutation<any, { id: string; tenantId?: string | null }>({
+      query: ({ id, tenantId }) => {
+        const params = new URLSearchParams({ id });
+        if (tenantId) params.append("tenantId", tenantId);
+        return {
+          url: `/staff/roles?${params.toString()}`,
+          method: "DELETE",
+        };
+      },
+      invalidatesTags: ["StaffRole"],
+    }),
+    resetStaffPassword: builder.mutation<
+      any,
+      { staffId: string; mode: "DEFAULT" | "CUSTOM"; customPassword?: string; tenantId?: string | null }
+    >({
+      query: (body) => ({
+        url: "/staff/reset-password",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Staff", "User"],
     }),
 
     // Academics: Classes, Sections, Subjects
@@ -917,6 +956,13 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["Message"],
     }),
+    deleteConversation: builder.mutation<any, { id: string }>({
+      query: ({ id }) => ({
+        url: `/communication/messages?id=${encodeURIComponent(id)}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Message"],
+    }),
   }),
 });
 
@@ -938,6 +984,10 @@ export const {
   useCreateStaffMutation,
   useUpdateStaffMutation,
   useDeleteStaffMutation,
+  useGetStaffRolesQuery,
+  useCreateStaffRoleMutation,
+  useDeleteStaffRoleMutation,
+  useResetStaffPasswordMutation,
   useGetClassesQuery,
   useCreateAcademicEntityMutation,
   useUpdateAcademicEntityMutation,
@@ -1004,4 +1054,5 @@ export const {
   useDeleteBlogMutation,
   useGetConversationsQuery,
   useSendMessageMutation,
+  useDeleteConversationMutation,
 } = baseApi;

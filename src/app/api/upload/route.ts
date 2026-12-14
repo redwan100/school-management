@@ -10,7 +10,13 @@ export async function POST(request: Request) {
     const file = formData.get("file") as File | null;
     const rawFolder = String(formData.get("folder") || "notices").trim().toLowerCase();
     const targetFolder =
-      rawFolder === "fees" ? "fees" : rawFolder === "blogs" ? "blogs" : "notices";
+      rawFolder === "fees"
+        ? "fees"
+        : rawFolder === "blogs"
+        ? "blogs"
+        : rawFolder === "avatars"
+        ? "avatars"
+        : "notices";
 
     if (!file) {
       return NextResponse.json({ success: false, message: "No file uploaded" }, { status: 400 });

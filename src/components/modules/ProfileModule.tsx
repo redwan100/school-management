@@ -27,6 +27,11 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Camera,
+  Upload,
+  X,
+  Loader2,
+  RotateCcw,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -93,6 +98,9 @@ export default function ProfileModule() {
   const [address, setAddress] = useState("");
   const [religion, setReligion] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [avatarError, setAvatarError] = useState("");
   const [editError, setEditError] = useState("");
 
   // Student One-Time Password Change States
@@ -102,12 +110,22 @@ export default function ProfileModule() {
   const [showStudentPw, setShowStudentPw] = useState(false);
   const [pwError, setPwError] = useState("");
 
+  // Teacher / Staff Unlimited Password Change & Reset States
+  const [staffCurrentPw, setStaffCurrentPw] = useState("");
+  const [staffNewPw, setStaffNewPw] = useState("");
+  const [staffConfirmPw, setStaffConfirmPw] = useState("");
+  const [showStaffPw, setShowStaffPw] = useState(false);
+  const [staffPwError, setStaffPwError] = useState("");
+  const [staffPwSuccess, setStaffPwSuccess] = useState("");
+
   const canStudentChangePassword = Boolean(profile?.isDefaultPassword);
 
   const syncFormFromProfile = (p: any) => {
     if (!p) return;
     setName(p.name || "");
     setPhone(p.phone || "");
+    setAvatarUrl(p.avatarUrl || "");
+    setAvatarError("");
     if (p.staffProfile) {
       setQualification(p.staffProfile.qualification || "");
       const ec = p.staffProfile.emergencyContact || "";
@@ -142,6 +160,91 @@ export default function ProfileModule() {
     setShowEditModal(true);
   };
 
+  const handleAvatarUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    saveImmediately: boolean
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      const msg = "Please choose an image file (PNG, JPG, WebP).";
+      if (saveImmediately) setAvatarError(msg);
+      else setEditError(msg);
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      const msg = "Profile picture must be 5MB or smaller.";
+      if (saveImmediately) setAvatarError(msg);
+      else setEditError(msg);
+      return;
+    }
+
+    setAvatarError("");
+    setEditError("");
+    setIsUploadingAvatar(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "avatars");
+
+      const uploadRes = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const uploadData = await uploadRes.json();
+
+      if (!uploadData?.success || !uploadData?.url) {
+        const msg = uploadData?.message || "Failed to upload profile photo.";
+        if (saveImmediately) setAvatarError(msg);
+        else setEditError(msg);
+        return;
+      }
+
+      setAvatarUrl(uploadData.url);
+
+      if (saveImmediately && profile?.id) {
+        const res = await updateProfile({
+          userId: profile.id,
+          avatarUrl: uploadData.url,
+        }).unwrap();
+        if (res?.success) {
+          dispatch(updateUserProfile({ avatarUrl: uploadData.url }));
+          refetch();
+        }
+      }
+    } catch (err: any) {
+      const msg = err?.data?.message || err?.message || "Failed to upload photo.";
+      if (saveImmediately) setAvatarError(msg);
+      else setEditError(msg);
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
+  const handleRemoveAvatarImmediately = async () => {
+    if (!profile?.id) return;
+    setAvatarError("");
+    setIsUploadingAvatar(true);
+    try {
+      const res = await updateProfile({
+        userId: profile.id,
+        avatarUrl: null,
+      }).unwrap();
+      if (res?.success) {
+        setAvatarUrl("");
+        dispatch(updateUserProfile({ avatarUrl: null }));
+        refetch();
+      }
+    } catch (err: any) {
+      setAvatarError(err?.data?.message || "Failed to remove profile picture.");
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile?.id) return;
@@ -158,6 +261,7 @@ export default function ProfileModule() {
             userId: profile.id,
             name: name.trim(),
             phone: phone.trim(),
+            avatarUrl: avatarUrl || null,
             bloodGroup,
             address: address.trim(),
             religion: religion.trim(),
@@ -166,6 +270,7 @@ export default function ProfileModule() {
             userId: profile.id,
             name: name.trim(),
             phone: phone.trim(),
+            avatarUrl: avatarUrl || null,
             qualification: qualification.trim(),
             bloodGroup,
             emergencyContact: emergencyContact.trim(),
@@ -176,9 +281,12 @@ export default function ProfileModule() {
 
       if (res?.success) {
         setNewPassword("");
-        if (res.user?.name) {
-          dispatch(updateUserProfile({ name: res.user.name }));
-        }
+        dispatch(
+          updateUserProfile({
+            name: res.user?.name || name.trim(),
+            avatarUrl: res.user?.avatarUrl ?? (avatarUrl || null),
+          })
+        );
         setShowEditModal(false);
         refetch();
       }
@@ -235,6 +343,64 @@ export default function ProfileModule() {
     }
   };
 
+  const handleStaffPasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile?.id) return;
+    setStaffPwError("");
+    setStaffPwSuccess("");
+
+    if (staffNewPw.trim().length < 6) {
+      setStaffPwError("New password must be at least 6 characters long.");
+      return;
+    }
+
+    if (staffNewPw !== staffConfirmPw) {
+      setStaffPwError("New password and confirmation do not match.");
+      return;
+    }
+
+    try {
+      const res = await updateProfile({
+        userId: profile.id,
+        currentPassword: staffCurrentPw.trim() || undefined,
+        newPassword: staffNewPw.trim(),
+      }).unwrap();
+
+      if (res?.success) {
+        setStaffCurrentPw("");
+        setStaffNewPw("");
+        setStaffConfirmPw("");
+        setStaffPwSuccess("Your password has been updated successfully.");
+        refetch();
+      }
+    } catch (err: any) {
+      setStaffPwError(err?.data?.message || "Failed to update password.");
+    }
+  };
+
+  const handleStaffResetToDefault = async () => {
+    if (!profile?.id) return;
+    setStaffPwError("");
+    setStaffPwSuccess("");
+
+    try {
+      const res = await updateProfile({
+        userId: profile.id,
+        resetToDefault: true,
+      }).unwrap();
+
+      if (res?.success) {
+        setStaffCurrentPw("");
+        setStaffNewPw("");
+        setStaffConfirmPw("");
+        setStaffPwSuccess("Password reset back to default ('teacher123').");
+        refetch();
+      }
+    } catch (err: any) {
+      setStaffPwError(err?.data?.message || "Failed to reset password.");
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="p-12 text-center text-xs text-muted-foreground">
@@ -275,8 +441,49 @@ export default function ProfileModule() {
         <CardContent className="p-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
             <div className="flex items-start sm:items-center gap-4 min-w-0">
-              <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-gradient-to-br from-primary to-chart-5 text-primary-foreground font-bold text-xl sm:text-2xl flex items-center justify-center shadow-sm shrink-0">
-                {getInitials(displayName)}
+              <div className="relative group shrink-0">
+                <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-gradient-to-br from-primary to-chart-5 text-primary-foreground font-bold text-xl sm:text-2xl flex items-center justify-center shadow-sm overflow-hidden border border-primary/25">
+                  {profile?.avatarUrl || user?.avatarUrl ? (
+                    <img
+                      src={profile?.avatarUrl || user?.avatarUrl || ""}
+                      alt={displayName}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    getInitials(displayName)
+                  )}
+                </div>
+
+                <label
+                  title="Upload or change profile picture"
+                  className="absolute -bottom-1.5 -right-1.5 h-7 w-7 rounded-xl bg-primary text-primary-foreground border-2 border-card shadow-sm flex items-center justify-center cursor-pointer hover:scale-105 transition-transform"
+                >
+                  {isUploadingAvatar ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="h-3.5 w-3.5" />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={isUploadingAvatar}
+                    onChange={(e) => handleAvatarUpload(e, true)}
+                    className="hidden"
+                  />
+                </label>
+
+                {(profile?.avatarUrl || user?.avatarUrl) && (
+                  <button
+                    type="button"
+                    disabled={isUploadingAvatar}
+                    onClick={handleRemoveAvatarImmediately}
+                    title="Remove profile picture"
+                    aria-label="Remove profile picture"
+                    className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-destructive text-destructive-foreground border border-card shadow-xs opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
               </div>
 
               <div className="space-y-1.5 min-w-0">
@@ -379,6 +586,12 @@ export default function ProfileModule() {
               </Button>
             </div>
           </div>
+          {avatarError && (
+            <div className="mt-3 p-2.5 rounded-xl text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{avatarError}</span>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -873,7 +1086,7 @@ export default function ProfileModule() {
                   variant="outline"
                   className="text-[10px] bg-primary/10 text-primary border-primary/25"
                 >
-                  {profile?.role || activeRole}
+                  {staffProfile?.roleLabel || profile?.role || activeRole}
                 </Badge>
               </div>
               <div className="flex justify-between py-1.5 border-b border-border/50">
@@ -999,10 +1212,139 @@ export default function ProfileModule() {
                     <KeyRound className="h-3 w-3 text-primary" /> Account Security
                   </span>
                   <p className="text-xs text-muted-foreground">
-                    Password protected &bull; Use Edit to set a new password
+                    Password protected &bull; Change or reset anytime below
                   </p>
                 </div>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Faculty / Staff Account Password & Security Card (Unlimited Changes & Reset) */}
+          <Card className="lg:col-span-3 rounded-2xl border border-primary/25 bg-card shadow-xs overflow-hidden">
+            <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.06]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-sm font-bold flex items-center gap-2">
+                    <span className="h-7 w-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+                      <KeyRound className="h-4 w-4" />
+                    </span>
+                    Account Password &amp; Security
+                  </CardTitle>
+                  <CardDescription className="text-xs mt-0.5">
+                    Teachers and staff can update or reset their account password anytime.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                  {profile?.isDefaultPassword ? (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                    >
+                      Default Password Active (teacher123)
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                    >
+                      Custom Password Active
+                    </Badge>
+                  )}
+                  <Badge variant="outline" className="text-[10px]">
+                    Unlimited Changes
+                  </Badge>
+                </div>
+              </div>
+            </CardHeader>
+
+            <CardContent className="pt-4">
+              <form onSubmit={handleStaffPasswordChange} className="space-y-4">
+                {staffPwError && (
+                  <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>{staffPwError}</span>
+                  </div>
+                )}
+
+                {staffPwSuccess && (
+                  <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-chart-2/12 text-chart-2 border border-chart-2/30">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>{staffPwSuccess}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px] font-semibold">Current Password (Optional)</Label>
+                    <Input
+                      type={showStaffPw ? "text" : "password"}
+                      value={staffCurrentPw}
+                      onChange={(e) => setStaffCurrentPw(e.target.value)}
+                      placeholder="Leave blank if resetting"
+                      className="h-9 text-xs bg-background"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px] font-semibold">New Password *</Label>
+                    <Input
+                      type={showStaffPw ? "text" : "password"}
+                      value={staffNewPw}
+                      onChange={(e) => setStaffNewPw(e.target.value)}
+                      placeholder="Min 6 characters"
+                      minLength={6}
+                      required
+                      className="h-9 text-xs bg-background"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px] font-semibold">Confirm New Password *</Label>
+                    <div className="relative">
+                      <Input
+                        type={showStaffPw ? "text" : "password"}
+                        value={staffConfirmPw}
+                        onChange={(e) => setStaffConfirmPw(e.target.value)}
+                        placeholder="Re-enter new password"
+                        minLength={6}
+                        required
+                        className="h-9 pr-9 text-xs bg-background"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowStaffPw((v) => !v)}
+                        aria-label={showStaffPw ? "Hide passwords" : "Show passwords"}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        {showStaffPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isSaving}
+                    onClick={handleStaffResetToDefault}
+                    className="h-9 px-4 rounded-xl text-xs font-semibold gap-1.5 border-amber-500/35 text-amber-700 dark:text-amber-300 bg-amber-500/8 hover:bg-amber-500/15 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset to Default (&apos;teacher123&apos;)
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={isSaving}
+                    className="h-9 px-5 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    {isSaving ? "Updating..." : "Update Password"}
+                  </Button>
+                </div>
+              </form>
             </CardContent>
           </Card>
         </div>
@@ -1058,6 +1400,53 @@ export default function ProfileModule() {
               <span>{editError}</span>
             </div>
           )}
+
+          {/* Profile Picture Upload Box (All Roles) */}
+          <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/[0.03] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-primary to-chart-5 text-primary-foreground font-bold text-sm flex items-center justify-center overflow-hidden border border-primary/20 shrink-0">
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt={name || "Avatar"} className="h-full w-full object-cover" />
+                ) : (
+                  getInitials(name || displayName)
+                )}
+              </div>
+              <div className="space-y-0.5">
+                <p className="text-xs font-bold text-foreground">Profile Picture</p>
+                <p className="text-[11px] text-muted-foreground">
+                  PNG, JPG, or WebP up to 5MB
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="cursor-pointer inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-primary/30 bg-card hover:bg-primary/10 text-xs font-semibold text-primary transition-colors">
+                {isUploadingAvatar ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" />
+                )}
+                <span>{isUploadingAvatar ? "Uploading..." : avatarUrl ? "Change Photo" : "Upload Photo"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={isUploadingAvatar}
+                  onChange={(e) => handleAvatarUpload(e, false)}
+                  className="hidden"
+                />
+              </label>
+              {avatarUrl && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setAvatarUrl("")}
+                  className="h-8 px-2.5 text-xs text-destructive hover:bg-destructive/10 cursor-pointer"
+                >
+                  Remove
+                </Button>
+              )}
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="space-y-1.5">
