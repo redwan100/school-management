@@ -1,17 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import {
-  BarChart3,
-  TrendingUp,
-  Grid3X3,
-  Pin,
-  FileText,
-} from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { cn } from "@/lib/utils";
+import { BarChart3, FileText, Grid3X3, Pin, TrendingUp } from "lucide-react";
+import { useMemo, useState } from "react";
 
 interface NoticeAnalyticsChartsProps {
   notices: any[];
@@ -53,7 +47,7 @@ const HEATMAP_ROWS = [
 function buildSmoothPath(
   points: Array<{ x: number; y: number }>,
   minY: number,
-  maxY: number
+  maxY: number,
 ): string {
   if (points.length === 0) return "";
   if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
@@ -72,7 +66,7 @@ function buildSmoothPath(
     const cp2y = clampY(p2.y - (p3.y - p1.y) / 6);
 
     d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(
-      2
+      2,
     )}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
   }
   return d;
@@ -120,13 +114,16 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
 
   const audienceBars = useMemo(() => {
     return AUDIENCE_BUCKETS.map((aud, idx) => {
-      const matched = notices.filter((n) => (n.targetAudience || "ALL") === aud.key);
+      const matched = notices.filter(
+        (n) => (n.targetAudience || "ALL") === aud.key,
+      );
       return {
         index: idx,
         label: aud.label,
         fullLabel: aud.fullLabel,
         totalCount: matched.length,
-        priorityOrPdfCount: matched.filter((n) => n.isPinned || n.attachmentUrl).length,
+        priorityOrPdfCount: matched.filter((n) => n.isPinned || n.attachmentUrl)
+          .length,
       };
     });
   }, [notices]);
@@ -148,7 +145,7 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
 
   const maxBarCount = useMemo(
     () => Math.max(...visibleBars.map((b) => b.totalCount), 1),
-    [visibleBars]
+    [visibleBars],
   );
 
   // CHART 2 DATA: 100% real cumulative & monthly circular count across Jan-Dec of displayYear
@@ -190,7 +187,7 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
 
   const trendMax = useMemo(
     () => Math.max(...trendPoints.map((p) => p.cumulativeCount), 1),
-    [trendPoints]
+    [trendPoints],
   );
 
   const coords = useMemo(
@@ -200,12 +197,12 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
         x: padLeft + (i / Math.max(1, trendPoints.length - 1)) * usableW,
         y: padTop + usableH - (p.cumulativeCount / trendMax) * usableH,
       })),
-    [trendPoints, trendMax, usableW, usableH]
+    [trendPoints, trendMax, usableW, usableH],
   );
 
   const linePath = useMemo(
     () => buildSmoothPath(coords, padTop, padTop + usableH),
-    [coords, padTop, usableH]
+    [coords, padTop, usableH],
   );
 
   const areaPath = useMemo(() => {
@@ -214,7 +211,7 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
     const last = coords[coords.length - 1];
     const baseLine = (padTop + usableH).toFixed(2);
     return `${linePath} L ${last.x.toFixed(2)} ${baseLine} L ${first.x.toFixed(
-      2
+      2,
     )} ${baseLine} Z`;
   }, [linePath, coords, padTop, usableH]);
 
@@ -309,7 +306,10 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
                 const isActive = idx === activeBarIdx;
                 const hasRealData = bar.totalCount > 0;
                 const heightPct = hasRealData
-                  ? Math.max(24, Math.round((bar.totalCount / maxBarCount) * 100))
+                  ? Math.max(
+                      24,
+                      Math.round((bar.totalCount / maxBarCount) * 100),
+                    )
                   : 6;
                 const innerPct =
                   hasRealData && bar.priorityOrPdfCount > 0
@@ -317,8 +317,10 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
                         24,
                         Math.min(
                           90,
-                          Math.round((bar.priorityOrPdfCount / bar.totalCount) * 100)
-                        )
+                          Math.round(
+                            (bar.priorityOrPdfCount / bar.totalCount) * 100,
+                          ),
+                        ),
                       )
                     : 0;
 
@@ -369,10 +371,13 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
                             ? "bg-muted/80 border-primary/40"
                             : "bg-muted/40 border-border/60"
                           : isActive
-                          ? "bg-gradient-to-t from-chart-4/85 via-chart-4 to-amber-300 dark:to-chart-4 border-chart-4 shadow-md shadow-chart-4/20 scale-[1.03]"
-                          : "bg-gradient-to-t from-chart-2/35 via-chart-2/75 to-chart-2 border-chart-2/30 group-hover:brightness-110"
+                            ? "bg-gradient-to-t from-chart-4/85 via-chart-4 to-amber-300 dark:to-chart-4 border-chart-4 shadow-md shadow-chart-4/20 scale-[1.03]"
+                            : "bg-gradient-to-t from-chart-2/35 via-chart-2/75 to-chart-2 border-chart-2/30 group-hover:brightness-110",
                       )}
-                      style={{ height: `${heightPct}%`, minHeight: hasRealData ? "28px" : "8px" }}
+                      style={{
+                        height: `${heightPct}%`,
+                        minHeight: hasRealData ? "28px" : "8px",
+                      }}
                     >
                       {innerPct > 0 && (
                         <div
@@ -380,7 +385,7 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
                             "absolute inset-x-1 bottom-1 rounded-lg border transition-all duration-300",
                             isActive
                               ? "border-primary-foreground/50"
-                              : "border-primary-foreground/35"
+                              : "border-primary-foreground/35",
                           )}
                           style={{
                             height: `${innerPct}%`,
@@ -412,7 +417,7 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
                       "mx-auto px-1.5 py-0.5 rounded-full text-[10px] font-semibold transition-all cursor-pointer",
                       isActive
                         ? "bg-foreground text-background shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
+                        : "text-muted-foreground hover:text-foreground",
                     )}
                   >
                     {bar.label}
@@ -455,7 +460,13 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
               className="w-full h-48 overflow-visible select-none"
             >
               <defs>
-                <filter id="noticeLineGlow" x="-20%" y="-20%" width="140%" height="140%">
+                <filter
+                  id="noticeLineGlow"
+                  x="-20%"
+                  y="-20%"
+                  width="140%"
+                  height="140%"
+                >
                   <feGaussianBlur stdDeviation="3.5" result="blur" />
                   <feMerge>
                     <feMergeNode in="blur" />
@@ -481,13 +492,35 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
                 </pattern>
 
                 <linearGradient id="noticeAreaFade" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.34" />
-                  <stop offset="100%" stopColor="var(--primary)" stopOpacity="0.02" />
+                  <stop
+                    offset="0%"
+                    stopColor="var(--primary)"
+                    stopOpacity="0.34"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--primary)"
+                    stopOpacity="0.02"
+                  />
                 </linearGradient>
 
-                <linearGradient id="noticeScrubberGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.32" />
-                  <stop offset="100%" stopColor="var(--primary)" stopOpacity="0.08" />
+                <linearGradient
+                  id="noticeScrubberGrad"
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor="var(--primary)"
+                    stopOpacity="0.32"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--primary)"
+                    stopOpacity="0.08"
+                  />
                 </linearGradient>
 
                 <clipPath id="noticeAreaClip">
@@ -542,7 +575,11 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
                     x={activeCoord.x - 13}
                     y={Math.max(padTop - 4, activeCoord.y - 16)}
                     width={26}
-                    height={padTop + usableH - Math.max(padTop - 4, activeCoord.y - 16)}
+                    height={
+                      padTop +
+                      usableH -
+                      Math.max(padTop - 4, activeCoord.y - 16)
+                    }
                     rx={13}
                     fill="url(#noticeScrubberGrad)"
                     stroke="var(--primary)"
@@ -601,7 +638,7 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
                         <g
                           transform={`translate(${Math.min(
                             svgWidth - 46,
-                            Math.max(padLeft + 36, pt.x)
+                            Math.max(padLeft + 36, pt.x),
                           )}, ${Math.max(18, pt.y - 24)})`}
                         >
                           <rect
@@ -679,7 +716,7 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
                 <Grid3X3 className="h-3.5 w-3.5" />
               </div>
               <CardTitle className="text-sm font-bold text-foreground">
-                Activity Heatmap
+                Activity
               </CardTitle>
             </div>
             {hoveredCell && (
@@ -687,7 +724,8 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
                 variant="outline"
                 className="text-[10px] font-semibold bg-primary/10 text-primary border-primary/25 px-2 py-0"
               >
-                {hoveredCell.dayLabel} • {hoveredCell.rowLabel}: {hoveredCell.count}
+                {hoveredCell.dayLabel} • {hoveredCell.rowLabel}:{" "}
+                {hoveredCell.count}
               </Badge>
             )}
           </div>
@@ -724,7 +762,8 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
                 <div className="grid grid-cols-7 gap-1.5 flex-1">
                   {DAYS.map((dayName, dayIdx) => {
                     const count = heatmapGrid[row.key]?.[dayIdx] ?? 0;
-                    const level = count >= 2 ? "HIGH" : count === 1 ? "MID" : "LOW";
+                    const level =
+                      count >= 2 ? "HIGH" : count === 1 ? "MID" : "LOW";
                     return (
                       <div
                         key={`${row.key}-${dayName}`}
@@ -742,8 +781,8 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
                           level === "HIGH"
                             ? "bg-primary border-primary shadow-xs shadow-primary/25"
                             : level === "MID"
-                            ? "bg-primary/35 border-primary/35 hover:bg-primary/50"
-                            : "bg-muted/30 border-border/70 hover:border-primary/40"
+                              ? "bg-primary/35 border-primary/35 hover:bg-primary/50"
+                              : "bg-muted/30 border-border/70 hover:border-primary/40",
                         )}
                         style={
                           level === "LOW"
@@ -764,7 +803,10 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
               <span className="w-12 shrink-0" />
               <div className="grid grid-cols-7 gap-1.5 flex-1 text-center">
                 {DAYS.map((d) => (
-                  <span key={d} className="text-[10px] font-medium text-muted-foreground">
+                  <span
+                    key={d}
+                    className="text-[10px] font-medium text-muted-foreground"
+                  >
                     {d}
                   </span>
                 ))}
@@ -779,7 +821,8 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
             </span>
             <span className="inline-flex items-center gap-1">
               <FileText className="h-3 w-3 text-primary" />
-              {notices.filter((n) => Boolean(n.attachmentUrl)).length} Attachments
+              {notices.filter((n) => Boolean(n.attachmentUrl)).length}{" "}
+              Attachments
             </span>
           </div>
         </CardContent>

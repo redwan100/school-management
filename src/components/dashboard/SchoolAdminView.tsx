@@ -49,6 +49,7 @@ import { FormDialog } from "@/components/common/FormDialog";
 import { StudentAdmissionModal } from "@/components/modules/StudentAdmissionModal";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
+import { DashboardAnalyticsCharts } from "@/components/dashboard/DashboardAnalyticsCharts";
 import { currencyFormatter } from "@/utils/currencyFormatter";
 
 interface SchoolAdminViewProps {
@@ -314,10 +315,10 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
               variant="outline"
               className="text-[10px] font-bold px-1.5 py-0 bg-chart-2/15 text-chart-2 border-chart-2/30"
             >
-              +2.1%
+              {stats.attendanceTotalLogs ?? 0} logs
             </Badge>
             <span className="text-[11px] text-muted-foreground truncate">
-              Campus average today
+              Recorded campus attendance
             </span>
           </div>
         </div>
@@ -423,6 +424,9 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
           </div>
         </button>
       </div>
+
+      {/* Real-Data Interactive Dashboard Charts */}
+      <DashboardAnalyticsCharts charts={statsResponse?.charts} />
 
       {/* Main Grid: Student Directory + Notice Board */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
