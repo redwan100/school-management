@@ -24,7 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DatePicker, formatDateToIsoLocal } from "@/components/ui/date-picker";
-import { ShadcnSelect } from "@/components/ui/form-field";
+import { FormSwitch, ShadcnSelect } from "@/components/ui/form-field";
 import { FormDialog } from "@/components/common/FormDialog";
 import { AddressFieldsCard, parseAddressString } from "@/components/common/AddressFieldsCard";
 import { computeNextClassRoll } from "@/utils/rollNumber";
@@ -117,12 +117,20 @@ export function StudentAdmissionModal({
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [isActive, setIsActive] = useState(true);
   const [fatherName, setFatherName] = useState("");
-  const [motherName, setMotherName] = useState("");
   const [fatherPhone, setFatherPhone] = useState("");
+  const [fatherOccupation, setFatherOccupation] = useState("");
+  const [motherName, setMotherName] = useState("");
+  const [motherPhone, setMotherPhone] = useState("");
+  const [motherOccupation, setMotherOccupation] = useState("");
+  const [guardianName, setGuardianName] = useState("");
+  const [guardianPhone, setGuardianPhone] = useState("");
+  const [guardianRelation, setGuardianRelation] = useState("");
   const [gender, setGender] = useState("MALE");
   const [bloodGroup, setBloodGroup] = useState("O_POSITIVE");
   const [dateOfBirth, setDateOfBirth] = useState("2012-01-01");
+  const [admissionDate, setAdmissionDate] = useState(formatDateToIsoLocal(new Date()));
   const [religion, setReligion] = useState("Islam");
   const [village, setVillage] = useState("");
   const [city, setCity] = useState("");
@@ -167,12 +175,20 @@ export function StudentAdmissionModal({
     setLastName("");
     setEmail("");
     setPhone("");
+    setIsActive(true);
     setFatherName("");
-    setMotherName("");
     setFatherPhone("");
+    setFatherOccupation("");
+    setMotherName("");
+    setMotherPhone("");
+    setMotherOccupation("");
+    setGuardianName("");
+    setGuardianPhone("");
+    setGuardianRelation("");
     setGender("MALE");
     setBloodGroup("O_POSITIVE");
     setDateOfBirth("2012-01-01");
+    setAdmissionDate(formatDateToIsoLocal(new Date()));
     setReligion("Islam");
     setVillage("");
     setCity("");
@@ -194,15 +210,27 @@ export function StudentAdmissionModal({
       setLastName(nameParts.slice(1).join(" "));
       setEmail(student.user?.email || "");
       setPhone(student.user?.phone || "");
+      setIsActive(student.user?.isActive !== undefined ? Boolean(student.user.isActive) : true);
       setFatherName(student.parent?.fatherName || "");
+      setFatherPhone(student.parent?.fatherPhone || "");
+      setFatherOccupation(student.parent?.fatherOccupation || "");
       setMotherName(student.parent?.motherName || "");
-      setFatherPhone(student.parent?.fatherPhone || student.parent?.guardianPhone || "");
+      setMotherPhone(student.parent?.motherPhone || "");
+      setMotherOccupation(student.parent?.motherOccupation || "");
+      setGuardianName(student.parent?.guardianName || "");
+      setGuardianPhone(student.parent?.guardianPhone || student.parent?.fatherPhone || "");
+      setGuardianRelation(student.parent?.guardianRelation || "");
       setGender(student.gender || "MALE");
       setBloodGroup(student.bloodGroup || "O_POSITIVE");
       setDateOfBirth(
         student.dateOfBirth
           ? new Date(student.dateOfBirth).toISOString().split("T")[0]
           : "2012-01-01"
+      );
+      setAdmissionDate(
+        student.admissionDate
+          ? new Date(student.admissionDate).toISOString().split("T")[0]
+          : formatDateToIsoLocal(new Date())
       );
       setReligion(student.religion || "Islam");
       const parsedAddr = parseAddressString(
@@ -262,12 +290,20 @@ export function StudentAdmissionModal({
         name: fullName,
         email: email.trim(),
         phone: phone.trim(),
+        isActive,
         fatherName: fatherName.trim(),
-        motherName: motherName.trim(),
         fatherPhone: fatherPhone.trim(),
+        fatherOccupation: fatherOccupation.trim(),
+        motherName: motherName.trim(),
+        motherPhone: motherPhone.trim(),
+        motherOccupation: motherOccupation.trim(),
+        guardianName: guardianName.trim(),
+        guardianPhone: guardianPhone.trim(),
+        guardianRelation: guardianRelation.trim(),
         gender,
         bloodGroup,
         dateOfBirth,
+        admissionDate,
         religion,
         village: village.trim(),
         city: city.trim(),
@@ -417,6 +453,22 @@ export function StudentAdmissionModal({
               />
             </div>
           </div>
+
+          {isEditMode && (
+            <div className="pt-1 flex items-center justify-between rounded-lg border border-primary/20 bg-card/90 px-3 py-2">
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold text-foreground">Portal Login Status</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Allow or temporarily suspend this student&apos;s portal access.
+                </p>
+              </div>
+              <FormSwitch
+                label={isActive ? "Active" : "Suspended"}
+                checked={isActive}
+                onCheckedChange={setIsActive}
+              />
+            </div>
+          )}
         </FormSectionCard>
 
         {/* 2. Parents / Family Information */}
@@ -441,6 +493,27 @@ export function StudentAdmissionModal({
               />
             </div>
             <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Father&apos;s Phone</Label>
+              <Input
+                placeholder="+8801800000000"
+                value={fatherPhone}
+                onChange={(e) => setFatherPhone(e.target.value)}
+                className="bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Father&apos;s Occupation</Label>
+              <Input
+                placeholder="e.g. Engineer, Business"
+                value={fatherOccupation}
+                onChange={(e) => setFatherOccupation(e.target.value)}
+                className="bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="space-y-1.5">
               <Label className="text-[11px] font-semibold text-foreground/85">
                 {isEditMode ? "Mother's Name" : "Mother's Name *"}
               </Label>
@@ -453,11 +526,50 @@ export function StudentAdmissionModal({
               />
             </div>
             <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Mother&apos;s Phone</Label>
+              <Input
+                placeholder="+8801900000000"
+                value={motherPhone}
+                onChange={(e) => setMotherPhone(e.target.value)}
+                className="bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Mother&apos;s Occupation</Label>
+              <Input
+                placeholder="e.g. Educator, Homemaker"
+                value={motherOccupation}
+                onChange={(e) => setMotherOccupation(e.target.value)}
+                className="bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Guardian Name</Label>
+              <Input
+                placeholder="Local guardian (if different)"
+                value={guardianName}
+                onChange={(e) => setGuardianName(e.target.value)}
+                className="bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
+              />
+            </div>
+            <div className="space-y-1.5">
               <Label className="text-[11px] font-semibold text-foreground/85">Guardian Phone</Label>
               <Input
                 placeholder="+8801800000000"
-                value={fatherPhone}
-                onChange={(e) => setFatherPhone(e.target.value)}
+                value={guardianPhone}
+                onChange={(e) => setGuardianPhone(e.target.value)}
+                className="bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">Guardian Relation</Label>
+              <Input
+                placeholder="e.g. Father, Uncle"
+                value={guardianRelation}
+                onChange={(e) => setGuardianRelation(e.target.value)}
                 className="bg-card border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
               />
             </div>
@@ -594,7 +706,7 @@ export function StudentAdmissionModal({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             <div className="space-y-1">
               <div className="flex items-center justify-between">
                 <Label className="text-[11px] font-semibold text-foreground/85">Admission No</Label>
@@ -631,6 +743,17 @@ export function StudentAdmissionModal({
                   setRollNo(e.target.value);
                 }}
                 className="h-9 text-xs rounded-lg bg-card border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-[11px] font-semibold text-foreground/85">Admission Date</Label>
+              <DatePicker
+                value={admissionDate}
+                maxDate={formatDateToIsoLocal(new Date())}
+                onChange={setAdmissionDate}
+                placeholder="Select admission date"
+                className="bg-card border-border/80"
               />
             </div>
           </div>

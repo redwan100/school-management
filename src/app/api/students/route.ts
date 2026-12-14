@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { hashPassword } from "@/lib/auth";
 import { resolveTenantId } from "@/lib/tenantHelper";
 import { getCallerStudentScope } from "@/lib/student-scope";
 import { computeNextClassRoll } from "@/utils/rollNumber";
@@ -11,36 +12,62 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const tenantParam = searchParams.get("tenantId");
     const search = searchParams.get("search") || "";
+    const gradeLevelId = searchParams.get("gradeLevelId")?.trim() || "";
+    const nameFilter = searchParams.get("name")?.trim() || "";
     const pageParam = searchParams.get("page");
     const limitParam = searchParams.get("limit");
 
     const isPaginated = pageParam !== null || limitParam !== null;
     const rawPage = pageParam ? parseInt(pageParam, 10) : 1;
-    const rawLimit = limitParam ? parseInt(limitParam, 10) : 8;
-    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 8;
+    const rawLimit = limitParam ? parseInt(limitParam, 10) : 10;
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 10;
     let page = Number.isFinite(rawPage) ? Math.max(1, rawPage) : 1;
 
     const tenantId = await resolveTenantId(tenantParam);
     const scope = await getCallerStudentScope(request, tenantId);
 
-    const where: any = {};
+    const baseWhere: any = {};
     if (tenantId) {
-      where.tenantId = tenantId;
+      baseWhere.tenantId = tenantId;
     }
     if (scope.isScoped) {
-      where.id = { in: scope.studentIds };
-    }
-    if (search) {
-      where.OR = [
-        { admissionNumber: { contains: search, mode: "insensitive" } },
-        { rollNumber: { contains: search, mode: "insensitive" } },
-        { user: { name: { contains: search, mode: "insensitive" } } },
-        { user: { email: { contains: search, mode: "insensitive" } } },
-      ];
+      baseWhere.id = { in: scope.studentIds };
     }
 
+    const andConditions: any[] = [];
+    if (gradeLevelId && gradeLevelId !== "ALL") {
+      andConditions.push({ gradeLevelId });
+    }
+    if (nameFilter) {
+      andConditions.push({
+        user: { name: { contains: nameFilter, mode: "insensitive" } },
+      });
+    }
+    if (search) {
+      andConditions.push({
+        OR: [
+          { admissionNumber: { contains: search, mode: "insensitive" } },
+          { rollNumber: { contains: search, mode: "insensitive" } },
+          { user: { name: { contains: search, mode: "insensitive" } } },
+          { user: { email: { contains: search, mode: "insensitive" } } },
+        ],
+      });
+    }
+
+    const where: any =
+      andConditions.length > 0 ? { ...baseWhere, AND: andConditions } : baseWhere;
+
     const studentInclude = {
-      user: { select: { id: true, name: true, email: true, phone: true } },
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          isActive: true,
+          isDefaultPassword: true,
+        },
+      },
       gradeLevel: { select: { id: true, name: true, orderIndex: true } },
       section: { select: { id: true, name: true } },
       parent: {
@@ -49,7 +76,12 @@ export async function GET(request: Request) {
           fatherName: true,
           motherName: true,
           fatherPhone: true,
+          fatherOccupation: true,
+          motherPhone: true,
+          motherOccupation: true,
+          guardianName: true,
           guardianPhone: true,
+          guardianRelation: true,
           residentialAddress: true,
         },
       },
@@ -65,6 +97,11 @@ export async function GET(request: Request) {
       return NextResponse.json({
         success: true,
         data: students,
+        summary: {
+          totalEnrolled: students.length,
+          class10Count: students.filter((s) => s.gradeLevel?.name?.includes("10")).length,
+          activeClassCount: new Set(students.map((s) => s.gradeLevelId).filter(Boolean)).size,
+        },
         pagination: {
           page: 1,
           limit: students.length || 1,
@@ -76,7 +113,17 @@ export async function GET(request: Request) {
       });
     }
 
-    const total = await prisma.studentProfile.count({ where });
+    const [total, allSummaryRows] = await Promise.all([
+      prisma.studentProfile.count({ where }),
+      prisma.studentProfile.findMany({
+        where: baseWhere,
+        select: {
+          gradeLevelId: true,
+          gradeLevel: { select: { name: true } },
+        },
+      }),
+    ]);
+
     const totalPages = Math.max(1, Math.ceil(total / limit));
     if (page > totalPages) {
       page = totalPages;
@@ -94,6 +141,11 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       data: students,
+      summary: {
+        totalEnrolled: allSummaryRows.length,
+        class10Count: allSummaryRows.filter((s) => s.gradeLevel?.name?.includes("10")).length,
+        activeClassCount: new Set(allSummaryRows.map((s) => s.gradeLevelId).filter(Boolean)).size,
+      },
       pagination: {
         page,
         limit,
@@ -127,8 +179,15 @@ export async function POST(request: Request) {
       fatherName,
       motherName,
       fatherPhone,
+      fatherOccupation,
+      motherPhone,
+      motherOccupation,
+      guardianName,
+      guardianPhone,
+      guardianRelation,
       admissionNumber,
       rollNumber,
+      admissionDate,
       gradeLevelId,
       sectionId,
       tenantId: rawTenantId,
@@ -141,6 +200,7 @@ export async function POST(request: Request) {
       district,
       postalCode,
       address,
+      isActive,
     } = body;
 
     const resolvedAddress =
@@ -210,26 +270,39 @@ export async function POST(request: Request) {
       autoRollNumber = computeNextClassRoll(classStudents);
     }
 
-    // Create ParentProfile if father/mother info is provided
+    const defaultStudentPasswordHash = await hashPassword("student123");
+
+    // Create ParentProfile if father/mother/guardian info is provided
     let createdParentId: string | undefined;
-    if (fatherName || motherName || fatherPhone) {
+    if (
+      fatherName ||
+      motherName ||
+      fatherPhone ||
+      motherPhone ||
+      guardianName ||
+      guardianPhone
+    ) {
       const parentEmail = `parent.${autoAdmissionNumber.toLowerCase()}.${Date.now()}@ideal.edu`;
       const parentUser = await prisma.user.create({
         data: {
-          name: fatherName || motherName || `${fullName}'s Guardian`,
+          name: guardianName || fatherName || motherName || `${fullName}'s Guardian`,
           email: parentEmail,
-          phone: fatherPhone || phone || null,
+          phone: guardianPhone || fatherPhone || motherPhone || phone || null,
           role: "PARENT",
           tenantId,
-          passwordHash: "$2b$10$EpRnTzVlqHNP0.fUbXUwSOuDkGZ/vV2gGSmj7KovLg2oO32E4fR6W",
+          passwordHash: defaultStudentPasswordHash,
           parentProfile: {
             create: {
               tenantId,
-              fatherName: fatherName || null,
-              motherName: motherName || null,
-              fatherPhone: fatherPhone || phone || null,
-              guardianName: fatherName || motherName || null,
-              guardianPhone: fatherPhone || phone || null,
+              fatherName: fatherName?.trim() || null,
+              motherName: motherName?.trim() || null,
+              fatherPhone: fatherPhone?.trim() || phone?.trim() || null,
+              fatherOccupation: fatherOccupation?.trim() || null,
+              motherPhone: motherPhone?.trim() || null,
+              motherOccupation: motherOccupation?.trim() || null,
+              guardianName: guardianName?.trim() || fatherName?.trim() || motherName?.trim() || null,
+              guardianPhone: guardianPhone?.trim() || fatherPhone?.trim() || phone?.trim() || null,
+              guardianRelation: guardianRelation?.trim() || null,
               residentialAddress: resolvedAddress || null,
             },
           },
@@ -245,6 +318,7 @@ export async function POST(request: Request) {
         rollNumber: autoRollNumber,
         gender: gender || "MALE",
         dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : new Date("2012-01-01"),
+        admissionDate: admissionDate ? new Date(admissionDate) : new Date(),
         bloodGroup: bloodGroup || "O_POSITIVE",
         religion: religion || null,
         address: resolvedAddress || null,
@@ -259,7 +333,9 @@ export async function POST(request: Request) {
             phone: phone || fatherPhone || null,
             role: "STUDENT",
             tenantId,
-            passwordHash: "$2b$10$EpRnTzVlqHNP0.fUbXUwSOuDkGZ/vV2gGSmj7KovLg2oO32E4fR6W",
+            isActive: isActive !== undefined ? Boolean(isActive) : true,
+            passwordHash: defaultStudentPasswordHash,
+            isDefaultPassword: true,
           },
         },
       },

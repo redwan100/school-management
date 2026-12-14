@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetStudentsQuery,
   useGetClassesQuery,
   useDeleteStudentMutation,
+  useResetStudentPasswordMutation,
 } from "@/redux/api/baseApi";
 import {
   GraduationCap,
@@ -15,6 +16,14 @@ import {
   Layers,
   SlidersHorizontal,
   X,
+  KeyRound,
+  Lock,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  MoreVertical,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
@@ -33,7 +42,12 @@ import {
 } from "@/components/ui/table";
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
+import { FormDialog } from "@/components/common/FormDialog";
 import { StudentAdmissionModal } from "@/components/modules/StudentAdmissionModal";
+import { Label } from "@/components/ui/label";
+import { FormCheckbox } from "@/components/ui/form-field";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
 const VARIABLE_CLASS_TONES = [
   "bg-chart-3/12 text-chart-3 border-chart-3/30",
@@ -72,46 +86,51 @@ export default function StudentsModule() {
   const [classFilter, setClassFilter] = useState("ALL");
   const [nameFilter, setNameFilter] = useState("");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [openActionRowId, setOpenActionRowId] = useState<string | null>(null);
   const [showEnrollModal, setShowEnrollModal] = useState(false);
   const [editingStudent, setEditingStudent] = useState<any | null>(null);
+  const [resetTarget, setResetTarget] = useState<any | null>(null);
+  const [resetMode, setResetMode] = useState<"DEFAULT" | "CUSTOM">("DEFAULT");
+  const [customPassword, setCustomPassword] = useState("");
+  const [showCustomPw, setShowCustomPw] = useState(false);
+  const [allowOneTimeChange, setAllowOneTimeChange] = useState(false);
+  const [resetError, setResetError] = useState("");
 
-  const { data: studentsResponse, isLoading } = useGetStudentsQuery({
+  const { data: studentsResponse, isLoading, isFetching } = useGetStudentsQuery({
     tenantId: activeTenantId,
+    gradeLevelId: classFilter !== "ALL" ? classFilter : undefined,
+    name: nameFilter.trim() || undefined,
+    search: search.trim() || undefined,
+    page,
+    limit: pageSize,
   });
   const { data: classesResponse } = useGetClassesQuery({
     tenantId: activeTenantId,
   });
 
   const [deleteStudent] = useDeleteStudentMutation();
+  const [resetStudentPassword, { isLoading: isResettingPassword }] =
+    useResetStudentPasswordMutation();
   const students: any[] = studentsResponse?.data || [];
   const classes: any[] = classesResponse?.data || [];
+  const pagination = studentsResponse?.pagination || {
+    page,
+    limit: pageSize,
+    total: students.length,
+    totalPages: 1,
+    hasNextPage: false,
+    hasPrevPage: false,
+  };
 
-  const filteredStudents = useMemo(() => {
-    const nameQ = nameFilter.trim().toLowerCase();
-    const searchQ = search.trim().toLowerCase();
+  useEffect(() => {
+    if (pagination.totalPages > 0 && page > pagination.totalPages) {
+      setPage(pagination.totalPages);
+    }
+  }, [pagination.totalPages, page]);
 
-    return students.filter((st) => {
-      if (classFilter !== "ALL" && st.gradeLevelId !== classFilter && st.gradeLevel?.id !== classFilter) {
-        return false;
-      }
-
-      if (nameQ && !(st.user?.name || "").toLowerCase().includes(nameQ)) {
-        return false;
-      }
-
-      if (searchQ) {
-        const matchesName = (st.user?.name || "").toLowerCase().includes(searchQ);
-        const matchesEmail = (st.user?.email || "").toLowerCase().includes(searchQ);
-        const matchesAdmission = (st.admissionNumber || "").toLowerCase().includes(searchQ);
-        const matchesRoll = (st.rollNumber || "").toLowerCase().includes(searchQ);
-        if (!matchesName && !matchesEmail && !matchesAdmission && !matchesRoll) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [students, classFilter, nameFilter, search]);
+  const filteredStudents = students;
 
   const hasActiveFilters =
     classFilter !== "ALL" || Boolean(nameFilter.trim()) || Boolean(search.trim());
@@ -120,6 +139,7 @@ export default function StudentsModule() {
     setClassFilter("ALL");
     setNameFilter("");
     setSearch("");
+    setPage(1);
   };
 
   const handleOpenCreate = () => {
@@ -139,8 +159,51 @@ export default function StudentsModule() {
     }
   };
 
-  const class10Count = students.filter((s) => s.gradeLevel?.name?.includes("10")).length;
-  const activeClassCount = new Set(students.map((s) => s.gradeLevelId).filter(Boolean)).size;
+  const handleOpenResetModal = (st: any) => {
+    setResetTarget(st);
+    setResetMode("DEFAULT");
+    setCustomPassword("");
+    setShowCustomPw(false);
+    setAllowOneTimeChange(false);
+    setResetError("");
+  };
+
+  const handleConfirmResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    setResetError("");
+
+    if (resetMode === "CUSTOM" && customPassword.trim().length < 6) {
+      setResetError("Custom password must be at least 6 characters.");
+      return;
+    }
+
+    try {
+      const res = await resetStudentPassword({
+        studentId: resetTarget.id,
+        mode: resetMode,
+        customPassword: resetMode === "CUSTOM" ? customPassword.trim() : undefined,
+        allowOneTimeChange: resetMode === "CUSTOM" ? allowOneTimeChange : true,
+        tenantId: activeTenantId || "ideal-school",
+      }).unwrap();
+
+      if (res?.success) {
+        setResetTarget(null);
+        setCustomPassword("");
+      }
+    } catch (err: any) {
+      setResetError(err?.data?.message || "Failed to reset student password.");
+    }
+  };
+
+  const totalEnrolled =
+    studentsResponse?.summary?.totalEnrolled ?? pagination.total ?? students.length;
+  const class10Count =
+    studentsResponse?.summary?.class10Count ??
+    students.filter((s) => s.gradeLevel?.name?.includes("10")).length;
+  const activeClassCount =
+    studentsResponse?.summary?.activeClassCount ??
+    new Set(students.map((s) => s.gradeLevelId).filter(Boolean)).size;
 
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
@@ -173,7 +236,7 @@ export default function StudentsModule() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <MetricCard
           title="Total Enrolled"
-          value={students.length}
+          value={totalEnrolled}
           subtitle="Active campus learners"
           icon={GraduationCap}
           iconColor="text-primary"
@@ -211,7 +274,7 @@ export default function StudentsModule() {
                   variant="outline"
                   className="text-[11px] bg-primary/12 text-primary border-primary/25"
                 >
-                  {filteredStudents.length} / {students.length} students
+                  {pagination.total} / {totalEnrolled} students
                 </Badge>
               </div>
               <CardDescription className="text-xs text-muted-foreground">
@@ -242,7 +305,10 @@ export default function StudentsModule() {
               <div className="flex-1 min-w-0">
                 <ShadcnSelect
                   value={classFilter}
-                  onValueChange={setClassFilter}
+                  onValueChange={(val) => {
+                    setClassFilter(val);
+                    setPage(1);
+                  }}
                   className="bg-background border-border/80"
                   options={[
                     { value: "ALL", label: "All Classes" },
@@ -260,7 +326,10 @@ export default function StudentsModule() {
               <Input
                 placeholder="Filter by Student Name..."
                 value={nameFilter}
-                onChange={(e) => setNameFilter(e.target.value)}
+                onChange={(e) => {
+                  setNameFilter(e.target.value);
+                  setPage(1);
+                }}
                 className="h-9 pl-8 text-xs bg-background border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
               />
             </div>
@@ -270,7 +339,10 @@ export default function StudentsModule() {
               <Input
                 placeholder="Search admission no, roll, or email..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 className="h-9 pl-8 text-xs bg-background border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
               />
             </div>
@@ -282,7 +354,17 @@ export default function StudentsModule() {
             <Table>
               <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                 <TableRow className="border-b border-border hover:bg-transparent">
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                  {canModify && (
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[74px] text-center">
+                      Actions
+                    </TableHead>
+                  )}
+                  <TableHead
+                    className={cn(
+                      "text-[11px] font-bold uppercase tracking-wider text-foreground/80",
+                      !canModify && "pl-5"
+                    )}
+                  >
                     Student
                   </TableHead>
                   <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
@@ -294,14 +376,9 @@ export default function StudentsModule() {
                   <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                     Roll
                   </TableHead>
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pr-5">
                     Parents &amp; Blood
                   </TableHead>
-                  {canModify && (
-                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
-                      Actions
-                    </TableHead>
-                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -345,15 +422,142 @@ export default function StudentsModule() {
                           idx % 2 === 1 ? "bg-muted/20" : "bg-card"
                         }`}
                       >
-                        <TableCell className="py-3 pl-5">
+                        {canModify && (
+                          <TableCell className="py-3 pl-5 text-center">
+                            <Popover
+                              open={openActionRowId === st.id}
+                              onOpenChange={(open) =>
+                                setOpenActionRowId(open ? st.id : null)
+                              }
+                            >
+                              <PopoverTrigger
+                                render={
+                                  <button
+                                    type="button"
+                                    aria-label={`Actions for ${sName}`}
+                                    title="Student actions"
+                                    className={cn(
+                                      "h-8 w-8 rounded-xl border inline-flex items-center justify-center transition-all duration-150 cursor-pointer shadow-2xs mx-auto",
+                                      openActionRowId === st.id
+                                        ? "bg-primary text-primary-foreground border-primary shadow-sm scale-105"
+                                        : "bg-card border-border/90 text-muted-foreground hover:bg-primary/10 hover:border-primary/40 hover:text-primary"
+                                    )}
+                                  >
+                                    <MoreVertical className="h-4 w-4" />
+                                  </button>
+                                }
+                              />
+                              <PopoverContent
+                                align="start"
+                                sideOffset={8}
+                                className="w-60 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
+                              >
+                                <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80 space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                                      Student Actions
+                                    </span>
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[9px] px-1.5 py-0 font-semibold bg-card text-foreground"
+                                    >
+                                      Roll {st.rollNumber}
+                                    </Badge>
+                                  </div>
+                                  <p className="text-xs font-semibold text-foreground truncate">
+                                    {sName}
+                                  </p>
+                                </div>
+
+                                <div className="p-1.5 space-y-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionRowId(null);
+                                      handleOpenEdit(st);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer group/item"
+                                  >
+                                    <div className="h-7 w-7 rounded-lg bg-primary/12 flex items-center justify-center shrink-0 group-hover/item:scale-105 transition-transform">
+                                      <WithiconsEditDuo className="h-3.5 w-3.5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-foreground">
+                                        Edit Student Info
+                                      </p>
+                                      <p className="text-[10px] text-muted-foreground truncate">
+                                        Update profile, parent &amp; class
+                                      </p>
+                                    </div>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionRowId(null);
+                                      handleOpenResetModal(st);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-amber-500/12 transition-colors cursor-pointer group/item"
+                                  >
+                                    <div className="h-7 w-7 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover/item:scale-105 transition-transform">
+                                      <KeyRound className="h-3.5 w-3.5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                                        Reset Password
+                                      </p>
+                                      <p className="text-[10px] text-muted-foreground truncate">
+                                        Set default or custom password
+                                      </p>
+                                    </div>
+                                  </button>
+
+                                  <div className="pt-1.5 mt-1 border-t border-border/70">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenActionRowId(null);
+                                        handleDelete(st.id, sName);
+                                      }}
+                                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-destructive/12 transition-colors cursor-pointer group/item"
+                                    >
+                                      <div className="h-7 w-7 rounded-lg bg-destructive/12 flex items-center justify-center shrink-0 group-hover/item:scale-105 transition-transform">
+                                        <IcTwotoneDelete className="h-3.5 w-3.5" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-destructive">
+                                          Delete Student
+                                        </p>
+                                        <p className="text-[10px] text-muted-foreground truncate">
+                                          Remove student account
+                                        </p>
+                                      </div>
+                                    </button>
+                                  </div>
+                                </div>
+                              </PopoverContent>
+                            </Popover>
+                          </TableCell>
+                        )}
+                        <TableCell className={cn("py-3", !canModify && "pl-5")}>
                           <div className="flex items-center gap-2.5">
                             <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0">
                               {initials}
                             </div>
                             <div className="min-w-0">
-                              <p className="font-semibold text-xs text-foreground truncate">
-                                {sName}
-                              </p>
+                              <div className="flex items-center gap-1.5">
+                                <p className="font-semibold text-xs text-foreground truncate">
+                                  {sName}
+                                </p>
+                                {st.user?.isDefaultPassword && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[9px] px-1.5 py-0 bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25 shrink-0"
+                                  >
+                                    Default PW
+                                  </Badge>
+                                )}
+                              </div>
                               <p className="text-[11px] text-muted-foreground truncate">
                                 {st.user?.email}
                               </p>
@@ -381,7 +585,7 @@ export default function StudentsModule() {
                             Roll {st.rollNumber}
                           </Badge>
                         </TableCell>
-                        <TableCell className="py-3">
+                        <TableCell className="py-3 pr-5">
                           <div className="space-y-1">
                             <p className="text-[11px] font-medium text-foreground">
                               {st.parent?.fatherName
@@ -404,32 +608,6 @@ export default function StudentsModule() {
                             </div>
                           </div>
                         </TableCell>
-                        {canModify && (
-                          <TableCell className="text-right py-3 pr-5">
-                            <div className="inline-flex items-center justify-end gap-1.5">
-                              <Button
-                                variant="outline"
-                                size="icon-sm"
-                                onClick={() => handleOpenEdit(st)}
-                                className="text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
-                                title="Update student information"
-                                aria-label={`Edit ${sName}`}
-                              >
-                                <WithiconsEditDuo className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="icon-sm"
-                                onClick={() => handleDelete(st.id, sName)}
-                                className="text-destructive border-destructive/25 bg-destructive/8 hover:bg-destructive/15 cursor-pointer"
-                                title="Delete student"
-                                aria-label={`Delete ${sName}`}
-                              >
-                                <IcTwotoneDelete className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        )}
                       </TableRow>
                     );
                   })
@@ -437,8 +615,253 @@ export default function StudentsModule() {
               </TableBody>
             </Table>
           </div>
+
+          {/* Server-Backed Pagination Bar */}
+          {(() => {
+            const total = pagination.total || 0;
+            const totalPages = Math.max(1, pagination.totalPages || 1);
+            const startIdx = total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
+            const endIdx = Math.min(total, pagination.page * pagination.limit);
+
+            const visiblePages: Array<number | "ellipsis"> = [];
+            for (let p = 1; p <= totalPages; p++) {
+              if (
+                p === 1 ||
+                p === totalPages ||
+                Math.abs(p - pagination.page) <= 1
+              ) {
+                visiblePages.push(p);
+              } else if (visiblePages[visiblePages.length - 1] !== "ellipsis") {
+                visiblePages.push("ellipsis");
+              }
+            }
+
+            return (
+              <div className="px-5 py-3.5 border-t border-border bg-muted/20 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  <span>
+                    Showing{" "}
+                    <span className="font-semibold text-foreground">
+                      {startIdx}&ndash;{endIdx}
+                    </span>{" "}
+                    of <span className="font-semibold text-foreground">{total}</span> students
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px]">Rows:</span>
+                    <select
+                      aria-label="Students per page"
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value));
+                        setPage(1);
+                      }}
+                      className="h-7 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground cursor-pointer outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      {[10, 20, 50].map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!pagination.hasPrevPage || isFetching}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="h-8 px-2.5 text-xs gap-1 cursor-pointer"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </Button>
+
+                  {visiblePages.map((item, idx) =>
+                    item === "ellipsis" ? (
+                      <span
+                        key={`ellipsis-${idx}`}
+                        className="px-1.5 text-xs text-muted-foreground select-none"
+                      >
+                        &hellip;
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        disabled={isFetching}
+                        onClick={() => setPage(item)}
+                        className={`h-8 min-w-8 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
+                          item === pagination.page
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/60"
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    )
+                  )}
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!pagination.hasNextPage || isFetching}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="h-8 px-2.5 text-xs gap-1 cursor-pointer"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            );
+          })()}
         </CardContent>
       </Card>
+
+      {/* Admin Student Password Reset Modal */}
+      <FormDialog
+        open={Boolean(resetTarget)}
+        onOpenChange={(open) => !open && setResetTarget(null)}
+        title="Reset Student Password"
+        description={`Reset portal login password for ${resetTarget?.user?.name || "Student"}.`}
+        icon={KeyRound}
+        badgeText="Admin Control"
+        maxWidth="md"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setResetTarget(null)}
+              className="h-9 rounded-lg px-4 text-xs cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="reset-student-password-form"
+              size="sm"
+              disabled={isResettingPassword}
+              className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer gap-1.5"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              {isResettingPassword
+                ? "Resetting..."
+                : resetMode === "DEFAULT"
+                ? "Reset to 'student123'"
+                : "Set Custom Password"}
+            </Button>
+          </div>
+        }
+      >
+        <form id="reset-student-password-form" onSubmit={handleConfirmResetPassword} className="space-y-4">
+          {resetError && (
+            <div className="p-2.5 rounded-lg text-xs font-medium bg-destructive/10 text-destructive border border-destructive/25">
+              {resetError}
+            </div>
+          )}
+
+          <div className="rounded-xl border border-border bg-muted/30 p-3 flex items-center justify-between gap-2 text-xs">
+            <div className="min-w-0">
+              <p className="font-bold text-foreground truncate">{resetTarget?.user?.name}</p>
+              <p className="text-[11px] text-muted-foreground truncate">{resetTarget?.user?.email}</p>
+            </div>
+            <Badge variant="outline" className="text-[10px] shrink-0">
+              {resetTarget?.gradeLevel?.name} &bull; Roll {resetTarget?.rollNumber}
+            </Badge>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setResetMode("DEFAULT");
+                setResetError("");
+              }}
+              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                resetMode === "DEFAULT"
+                  ? "border-primary bg-primary/8 ring-1 ring-primary/30"
+                  : "border-border bg-background hover:bg-muted/40"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-foreground">Default Password</span>
+                {resetMode === "DEFAULT" && <CheckCircle2 className="h-3.5 w-3.5 text-primary" />}
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Sets <span className="font-semibold text-foreground">student123</span> &amp; unlocks 1-time student change.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setResetMode("CUSTOM");
+                setResetError("");
+              }}
+              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                resetMode === "CUSTOM"
+                  ? "border-primary bg-primary/8 ring-1 ring-primary/30"
+                  : "border-border bg-background hover:bg-muted/40"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-foreground">Custom Password</span>
+                {resetMode === "CUSTOM" && <CheckCircle2 className="h-3.5 w-3.5 text-primary" />}
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Set a specific password directly as Administrator.
+              </p>
+            </button>
+          </div>
+
+          {resetMode === "DEFAULT" ? (
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2">
+              <Lock className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <p className="leading-relaxed">
+                The student&apos;s password will be reset to{" "}
+                <span className="font-bold">student123</span>. On next login, they can change it{" "}
+                <span className="font-semibold">one time</span> from their Profile page.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">New Custom Password *</Label>
+                <div className="relative">
+                  <Input
+                    type={showCustomPw ? "text" : "password"}
+                    value={customPassword}
+                    onChange={(e) => setCustomPassword(e.target.value)}
+                    placeholder="Minimum 6 characters"
+                    minLength={6}
+                    required
+                    className="h-9 pr-9 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomPw((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    {showCustomPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              <FormCheckbox
+                label="Also allow student 1-time password change from their profile"
+                checked={allowOneTimeChange}
+                onCheckedChange={(checked) => setAllowOneTimeChange(checked)}
+              />
+            </div>
+          )}
+        </form>
+      </FormDialog>
     </div>
   );
 }

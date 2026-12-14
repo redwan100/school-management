@@ -21,7 +21,15 @@ export async function GET(request: Request) {
     const lessonPlans = await prisma.lessonPlan.findMany({
       where,
       include: {
-        subject: { select: { id: true, name: true, code: true } },
+        subject: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            gradeLevelId: true,
+            gradeLevel: { select: { id: true, name: true } },
+          },
+        },
         teacher: { include: { user: { select: { name: true } } } },
       },
       orderBy: { targetDate: "asc" },

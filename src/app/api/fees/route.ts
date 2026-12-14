@@ -36,6 +36,17 @@ export async function GET(request: Request) {
     const tenantParam = searchParams.get("tenantId");
     const gradeLevelId = searchParams.get("gradeLevelId");
     const activeOnly = searchParams.get("activeOnly") === "true";
+    const search = searchParams.get("search")?.trim() || "";
+    const frequency = searchParams.get("frequency")?.trim().toUpperCase() || "";
+    const status = searchParams.get("status")?.trim().toUpperCase() || "";
+    const pageParam = searchParams.get("page");
+    const limitParam = searchParams.get("limit");
+
+    const isPaginated = pageParam !== null || limitParam !== null;
+    const rawPage = pageParam ? parseInt(pageParam, 10) : 1;
+    const rawLimit = limitParam ? parseInt(limitParam, 10) : 8;
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 8;
+    let page = Number.isFinite(rawPage) ? Math.max(1, rawPage) : 1;
 
     const { role, userId, email } = getCallerContext(request, {
       role: searchParams.get("role"),
@@ -44,9 +55,9 @@ export async function GET(request: Request) {
     });
 
     const tenantId = await resolveTenantId(tenantParam);
-    const where: any = { tenantId };
+    const baseWhere: any = { tenantId };
     if (activeOnly || role === "STUDENT" || role === "PARENT") {
-      where.isActive = true;
+      baseWhere.isActive = true;
     }
     let studentMeta: any = null;
     let studentIdsForPaidCheck: string[] = [];
@@ -60,6 +71,20 @@ export async function GET(request: Request) {
           totalClassFeesCount: 0,
           allFeesPaid: false,
           studentMeta: null,
+          summary: {
+            totalFeesCount: 0,
+            totalAssignedAmount: 0,
+            distinctClassesCount: 0,
+            withImagesCount: 0,
+          },
+          pagination: {
+            page: 1,
+            limit,
+            total: 0,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPrevPage: false,
+          },
         });
       }
 
@@ -88,7 +113,7 @@ export async function GET(request: Request) {
       });
 
       if (role === "STUDENT" && user?.studentProfile) {
-        where.gradeLevelId = user.studentProfile.gradeLevelId;
+        baseWhere.gradeLevelId = user.studentProfile.gradeLevelId;
         studentIdsForPaidCheck = [user.studentProfile.id];
         studentMeta = {
           studentId: user.studentProfile.id,
@@ -107,7 +132,7 @@ export async function GET(request: Request) {
         const gradeIds = Array.from(
           new Set(user.parentProfile.children.map((c) => c.gradeLevelId))
         );
-        where.gradeLevelId = { in: gradeIds };
+        baseWhere.gradeLevelId = { in: gradeIds };
         studentIdsForPaidCheck = user.parentProfile.children.map((c) => c.id);
         const firstChild = user.parentProfile.children[0];
         studentMeta = {
@@ -127,61 +152,166 @@ export async function GET(request: Request) {
           totalClassFeesCount: 0,
           allFeesPaid: false,
           studentMeta: null,
+          summary: {
+            totalFeesCount: 0,
+            totalAssignedAmount: 0,
+            distinctClassesCount: 0,
+            withImagesCount: 0,
+          },
+          pagination: {
+            page: 1,
+            limit,
+            total: 0,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPrevPage: false,
+          },
         });
       }
-    } else if (isFeeAdmin(role)) {
-      if (gradeLevelId && gradeLevelId !== "ALL") {
-        where.gradeLevelId = gradeLevelId;
-      }
-    } else {
+    } else if (!isFeeAdmin(role)) {
       return NextResponse.json(
         { success: false, message: "Your role does not have permission to access class fees." },
         { status: 403 }
       );
     }
 
-    const fees = await prisma.classFee.findMany({
-      where,
-      include: {
-        gradeLevel: {
-          select: { id: true, name: true, orderIndex: true },
-        },
+    const andConditions: any[] = [];
+    if (isFeeAdmin(role) && gradeLevelId && gradeLevelId !== "ALL") {
+      andConditions.push({ gradeLevelId });
+    }
+    if (frequency && frequency !== "ALL") {
+      andConditions.push({ frequency });
+    }
+    if (isFeeAdmin(role) && status === "ACTIVE") {
+      andConditions.push({ isActive: true });
+    } else if (isFeeAdmin(role) && status === "INACTIVE") {
+      andConditions.push({ isActive: false });
+    }
+    if (search) {
+      andConditions.push({
+        OR: [
+          { title: { contains: search, mode: "insensitive" } },
+          { description: { contains: search, mode: "insensitive" } },
+          { gradeLevel: { name: { contains: search, mode: "insensitive" } } },
+        ],
+      });
+    }
+
+    const where: any =
+      andConditions.length > 0 ? { ...baseWhere, AND: andConditions } : baseWhere;
+
+    const feeInclude = {
+      gradeLevel: {
+        select: { id: true, name: true, orderIndex: true },
       },
-      orderBy: [{ createdAt: "desc" }],
-    });
+    };
 
     if (role === "STUDENT" || role === "PARENT") {
-      const paidInvoices = studentIdsForPaidCheck.length
-        ? await prisma.studentInvoice.findMany({
-            where: {
-              tenantId,
-              studentId: { in: studentIdsForPaidCheck },
-              status: "PAID",
-            },
-            include: { items: true },
-          })
-        : [];
+      const [allRoleFees, filteredRoleFees, paidInvoices] = await Promise.all([
+        prisma.classFee.findMany({
+          where: baseWhere,
+          include: feeInclude,
+          orderBy: [{ createdAt: "desc" }],
+        }),
+        prisma.classFee.findMany({
+          where,
+          include: feeInclude,
+          orderBy: [{ createdAt: "desc" }],
+        }),
+        studentIdsForPaidCheck.length
+          ? prisma.studentInvoice.findMany({
+              where: {
+                tenantId,
+                studentId: { in: studentIdsForPaidCheck },
+                status: "PAID",
+              },
+              include: { items: true },
+            })
+          : Promise.resolve([]),
+      ]);
 
-      const unpaidFees = fees.filter((fee) => !isClassFeePaid(fee, paidInvoices));
-      const paidFees = fees.filter((fee) => isClassFeePaid(fee, paidInvoices));
+      const allUnpaid = allRoleFees.filter((fee) => !isClassFeePaid(fee, paidInvoices));
+      const paidFees = allRoleFees.filter((fee) => isClassFeePaid(fee, paidInvoices));
+      const filteredUnpaid = filteredRoleFees.filter((fee) => !isClassFeePaid(fee, paidInvoices));
+
+      const total = filteredUnpaid.length;
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      if (isPaginated && page > totalPages) page = totalPages;
+
+      const pagedData = isPaginated
+        ? filteredUnpaid.slice((page - 1) * limit, page * limit)
+        : filteredUnpaid;
 
       return NextResponse.json({
         success: true,
-        data: unpaidFees,
+        data: pagedData,
         paidFees,
-        totalClassFeesCount: fees.length,
-        allFeesPaid: fees.length > 0 && unpaidFees.length === 0,
+        totalClassFeesCount: allRoleFees.length,
+        allFeesPaid: allRoleFees.length > 0 && allUnpaid.length === 0,
         studentMeta,
+        summary: {
+          totalFeesCount: allUnpaid.length,
+          totalAssignedAmount: allUnpaid.reduce((acc, f) => acc + Number(f.amount || 0), 0),
+          distinctClassesCount: new Set(allUnpaid.map((f) => f.gradeLevelId)).size,
+          withImagesCount: allUnpaid.filter((f) => Boolean(f.imageUrl)).length,
+        },
+        pagination: {
+          page: isPaginated ? page : 1,
+          limit: isPaginated ? limit : total || 1,
+          total,
+          totalPages: isPaginated ? totalPages : 1,
+          hasNextPage: isPaginated ? page < totalPages : false,
+          hasPrevPage: isPaginated ? page > 1 : false,
+        },
       });
     }
+
+    const [total, allSummaryFees] = await Promise.all([
+      prisma.classFee.count({ where }),
+      prisma.classFee.findMany({
+        where: baseWhere,
+        select: {
+          id: true,
+          amount: true,
+          gradeLevelId: true,
+          imageUrl: true,
+        },
+      }),
+    ]);
+
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    if (isPaginated && page > totalPages) page = totalPages;
+
+    const fees = await prisma.classFee.findMany({
+      where,
+      include: feeInclude,
+      orderBy: [{ createdAt: "desc" }],
+      ...(isPaginated ? { skip: (page - 1) * limit, take: limit } : {}),
+    });
+
+    const summary = {
+      totalFeesCount: allSummaryFees.length,
+      totalAssignedAmount: allSummaryFees.reduce((acc, f) => acc + Number(f.amount || 0), 0),
+      distinctClassesCount: new Set(allSummaryFees.map((f) => f.gradeLevelId)).size,
+      withImagesCount: allSummaryFees.filter((f) => Boolean(f.imageUrl)).length,
+    };
 
     return NextResponse.json({
       success: true,
       data: fees,
       paidFees: [],
-      totalClassFeesCount: fees.length,
+      totalClassFeesCount: allSummaryFees.length,
       allFeesPaid: false,
       studentMeta,
+      summary,
+      pagination: {
+        page: isPaginated ? page : 1,
+        limit: isPaginated ? limit : total || 1,
+        total,
+        totalPages: isPaginated ? totalPages : 1,
+        hasNextPage: isPaginated ? page < totalPages : false,
+        hasPrevPage: isPaginated ? page > 1 : false,
+      },
     });
   } catch (error) {
     return NextResponse.json(

@@ -1,15 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetClassFeesQuery,
+  useGetPendingClassFeeStudentsQuery,
   useCreateClassFeeMutation,
   useUpdateClassFeeMutation,
   useDeleteClassFeeMutation,
   useGetClassesQuery,
-  useGetStudentsQuery,
-  useGetInvoicesQuery,
   usePayInvoiceMutation,
   useCreateInvoiceMutation,
 } from "@/redux/api/baseApi";
@@ -31,8 +30,9 @@ import {
   CreditCard,
   Receipt,
   Users,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
-import { isClassFeePaid } from "@/lib/fee-matching";
 import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   Card,
@@ -103,6 +103,141 @@ function getInitials(name?: string | null): string {
     .slice(0, 2);
 }
 
+interface PaginationFooterProps {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasPrevPage: boolean;
+  hasNextPage: boolean;
+  isFetching?: boolean;
+  itemLabel: string;
+  pageSizeOptions?: number[];
+  onPageChange: (nextPage: number) => void;
+  onPageSizeChange: (nextLimit: number) => void;
+}
+
+function PaginationFooter({
+  page,
+  limit,
+  total,
+  totalPages,
+  hasPrevPage,
+  hasNextPage,
+  isFetching,
+  itemLabel,
+  pageSizeOptions = [10, 20, 50],
+  onPageChange,
+  onPageSizeChange,
+}: PaginationFooterProps) {
+  const safeTotalPages = Math.max(1, totalPages || 1);
+  const startIdx = total === 0 ? 0 : (page - 1) * limit + 1;
+  const endIdx = Math.min(total, page * limit);
+
+  const visiblePages: Array<number | "ellipsis"> = [];
+  for (let p = 1; p <= safeTotalPages; p++) {
+    if (
+      p === 1 ||
+      p === safeTotalPages ||
+      (p >= page - 1 && p <= page + 1)
+    ) {
+      visiblePages.push(p);
+    } else if (visiblePages[visiblePages.length - 1] !== "ellipsis") {
+      visiblePages.push("ellipsis");
+    }
+  }
+
+  return (
+    <div className="px-5 py-3.5 border-t border-border/70 bg-gradient-to-r from-muted/30 via-card to-primary/[0.03] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+        <span>
+          Showing{" "}
+          <strong className="text-foreground font-semibold">
+            {startIdx}–{endIdx}
+          </strong>{" "}
+          of{" "}
+          <strong className="text-foreground font-semibold">{total}</strong>{" "}
+          {itemLabel}
+        </span>
+
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px]">Rows:</span>
+          <ShadcnSelect
+            value={String(limit)}
+            onValueChange={(val) => onPageSizeChange(Number(val))}
+            className="h-7 w-18 text-[11px] bg-background border-border/80"
+            options={pageSizeOptions.map((n) => ({
+              value: String(n),
+              label: String(n),
+            }))}
+          />
+        </div>
+
+        {isFetching && (
+          <span className="text-[11px] text-primary font-medium animate-pulse">
+            Syncing...
+          </span>
+        )}
+      </div>
+
+      <div className="flex items-center gap-1 self-end sm:self-auto">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!hasPrevPage || isFetching}
+          onClick={() => onPageChange(Math.max(1, page - 1))}
+          className="h-8 px-2.5 text-xs gap-1 rounded-lg bg-card border-border/80 cursor-pointer disabled:opacity-45"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+          Prev
+        </Button>
+
+        <div className="hidden xs:flex sm:flex items-center gap-1">
+          {visiblePages.map((item, idx) =>
+            item === "ellipsis" ? (
+              <span
+                key={`el-${idx}`}
+                className="px-1.5 text-xs text-muted-foreground select-none"
+              >
+                …
+              </span>
+            ) : (
+              <Button
+                key={item}
+                type="button"
+                size="sm"
+                variant={item === page ? "default" : "outline"}
+                disabled={isFetching}
+                onClick={() => onPageChange(item)}
+                className={`h-8 min-w-8 px-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                  item === page
+                    ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                    : "bg-card text-foreground border-border/80 hover:bg-primary/10 hover:text-primary"
+                }`}
+              >
+                {item}
+              </Button>
+            )
+          )}
+        </div>
+
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!hasNextPage || isFetching}
+          onClick={() => onPageChange(Math.min(safeTotalPages, page + 1))}
+          className="h-8 px-2.5 text-xs gap-1 rounded-lg bg-card border-border/80 cursor-pointer disabled:opacity-45"
+        >
+          Next
+          <ChevronRight className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export default function FeesModule() {
   const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector(
     (state) => state.auth
@@ -114,36 +249,94 @@ export default function FeesModule() {
     activeRole === "ACCOUNTANT";
   const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
 
-  // Filters
+  // Directory Filters & Backend Pagination
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [classFilter, setClassFilter] = useState("ALL");
   const [frequencyFilter, setFrequencyFilter] = useState("ALL");
   const [directoryStatusFilter, setDirectoryStatusFilter] = useState("ALL");
+  const [directoryPage, setDirectoryPage] = useState(1);
+  const [directoryPageSize, setDirectoryPageSize] = useState(8);
+
+  // Active Fee Pending Students Filters & Backend Pagination
+  const [pendingSearchQuery, setPendingSearchQuery] = useState("");
+  const [debouncedPendingSearch, setDebouncedPendingSearch] = useState("");
+  const [pendingFeeFilter, setPendingFeeFilter] = useState("ALL");
+  const [pendingClassFilter, setPendingClassFilter] = useState("ALL");
+  const [pendingRollFilter, setPendingRollFilter] = useState("");
+  const [debouncedPendingRoll, setDebouncedPendingRoll] = useState("");
+  const [pendingPage, setPendingPage] = useState(1);
+  const [pendingPageSize, setPendingPageSize] = useState(10);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedPendingSearch(pendingSearchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [pendingSearchQuery]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedPendingRoll(pendingRollFilter.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [pendingRollFilter]);
+
+  useEffect(() => {
+    setDirectoryPage(1);
+  }, [debouncedSearchQuery, classFilter, frequencyFilter, directoryStatusFilter, directoryPageSize]);
+
+  useEffect(() => {
+    setPendingPage(1);
+  }, [debouncedPendingSearch, pendingFeeFilter, pendingClassFilter, debouncedPendingRoll, pendingPageSize]);
 
   // Queries & Mutations
   const {
     data: feesResponse,
     isLoading,
+    isFetching: isFetchingFees,
     refetch,
   } = useGetClassFeesQuery({
     tenantId: activeTenantId,
+    gradeLevelId: canManage ? classFilter : undefined,
+    frequency: frequencyFilter,
+    status: canManage ? directoryStatusFilter : undefined,
+    search: debouncedSearchQuery || undefined,
+    page: directoryPage,
+    limit: directoryPageSize,
     userId: user?.id,
     email: user?.email,
     role: activeRole,
   });
 
+  const {
+    data: pendingStudentsResponse,
+    isLoading: isLoadingPending,
+    isFetching: isFetchingPending,
+    refetch: refetchPendingStudents,
+  } = useGetPendingClassFeeStudentsQuery(
+    {
+      tenantId: activeTenantId,
+      role: activeRole,
+      gradeLevelId: pendingClassFilter,
+      feeId: pendingFeeFilter,
+      search: debouncedPendingSearch || undefined,
+      roll: debouncedPendingRoll || undefined,
+      page: pendingPage,
+      limit: pendingPageSize,
+    },
+    { skip: !canManage }
+  );
+
   const { data: classesResponse } = useGetClassesQuery(
     { tenantId: activeTenantId },
-    { skip: isStudentOrParent }
-  );
-
-  const { data: studentsResponse } = useGetStudentsQuery(
-    { tenantId: activeTenantId },
-    { skip: isStudentOrParent }
-  );
-
-  const { data: invoicesResponse, refetch: refetchInvoices } = useGetInvoicesQuery(
-    { tenantId: activeTenantId, role: activeRole },
     { skip: isStudentOrParent }
   );
 
@@ -157,18 +350,43 @@ export default function FeesModule() {
   const paidFees: any[] = feesResponse?.paidFees || [];
   const allFeesPaid: boolean = Boolean(feesResponse?.allFeesPaid);
   const studentMeta = feesResponse?.studentMeta || null;
-  const students: any[] = studentsResponse?.data || [];
-  const invoices: any[] = invoicesResponse?.data || [];
+  const feesSummary = feesResponse?.summary || {
+    totalFeesCount: fees.length,
+    totalAssignedAmount: fees.reduce((acc, f) => acc + Number(f.amount || 0), 0),
+    distinctClassesCount: new Set(fees.map((f) => f.gradeLevelId)).size,
+    withImagesCount: fees.filter((f) => Boolean(f.imageUrl)).length,
+  };
+  const directoryPagination = feesResponse?.pagination || {
+    page: 1,
+    limit: directoryPageSize,
+    total: fees.length,
+    totalPages: 1,
+    hasNextPage: false,
+    hasPrevPage: false,
+  };
+
+  const pendingEntries: any[] = pendingStudentsResponse?.data || [];
+  const activeFeesForPendingDropdown: any[] = pendingStudentsResponse?.activeFees || [];
+  const pendingSummary = pendingStudentsResponse?.summary || {
+    totalUnpaid: 0,
+    filteredUnpaid: 0,
+    clearedCount: 0,
+  };
+  const pendingPagination = pendingStudentsResponse?.pagination || {
+    page: 1,
+    limit: pendingPageSize,
+    total: pendingEntries.length,
+    totalPages: 1,
+    hasNextPage: false,
+    hasPrevPage: false,
+  };
+
   const classes: any[] = useMemo(() => {
     const raw = classesResponse?.data || [];
     return [...raw].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
   }, [classesResponse?.data]);
 
-  // Active Fee Pending Students Filters & Collect Modal
-  const [pendingSearchQuery, setPendingSearchQuery] = useState("");
-  const [pendingFeeFilter, setPendingFeeFilter] = useState("ALL");
-  const [pendingClassFilter, setPendingClassFilter] = useState("ALL");
-  const [pendingRollFilter, setPendingRollFilter] = useState("");
+  // Collect Payment Modal
   const [collectingEntry, setCollectingEntry] = useState<any | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"BKASH" | "NAGAD" | "CREDIT_CARD" | "BANK_TRANSFER" | "CASH">("BKASH");
   const [collectError, setCollectError] = useState("");
@@ -208,189 +426,15 @@ export default function FeesModule() {
     className?: string;
   } | null>(null);
 
-  const activeFees = useMemo(
-    () => fees.filter((f) => f.isActive !== false),
-    [fees]
-  );
-
-  const activeFeesForPendingDropdown = useMemo(
-    () =>
-      pendingClassFilter === "ALL"
-        ? activeFees
-        : activeFees.filter((f) => f.gradeLevelId === pendingClassFilter),
-    [activeFees, pendingClassFilter]
-  );
-
   const handlePendingClassFilterChange = (nextClassId: string) => {
     setPendingClassFilter(nextClassId);
     if (nextClassId !== "ALL" && pendingFeeFilter !== "ALL") {
-      const currentFee = activeFees.find((f) => f.id === pendingFeeFilter);
+      const currentFee = activeFeesForPendingDropdown.find((f) => f.id === pendingFeeFilter);
       if (!currentFee || currentFee.gradeLevelId !== nextClassId) {
         setPendingFeeFilter("ALL");
       }
     }
   };
-
-  const filteredFees = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return fees.filter((f) => {
-      if (frequencyFilter !== "ALL" && String(f.frequency) !== frequencyFilter) {
-        return false;
-      }
-      if (canManage && classFilter !== "ALL" && f.gradeLevelId !== classFilter) {
-        return false;
-      }
-      if (canManage && directoryStatusFilter === "ACTIVE" && f.isActive === false) {
-        return false;
-      }
-      if (canManage && directoryStatusFilter === "INACTIVE" && f.isActive !== false) {
-        return false;
-      }
-      if (!q) return true;
-      const feeTitle = String(f.title || "").toLowerCase();
-      const feeDesc = String(f.description || "").toLowerCase();
-      const className = String(f.gradeLevel?.name || "").toLowerCase();
-      return feeTitle.includes(q) || feeDesc.includes(q) || className.includes(q);
-    });
-  }, [fees, searchQuery, frequencyFilter, classFilter, directoryStatusFilter, canManage]);
-
-  const totalAssignedAmount = useMemo(
-    () => fees.reduce((acc, f) => acc + Number(f.amount || 0), 0),
-    [fees]
-  );
-  const distinctClassesCount = useMemo(
-    () => new Set(fees.map((f) => f.gradeLevelId)).size,
-    [fees]
-  );
-  const withImagesCount = useMemo(
-    () => fees.filter((f) => Boolean(f.imageUrl)).length,
-    [fees]
-  );
-
-  // Active Fee Pending Students Computation (Removes students automatically once PAID, ignores deactivated fees)
-  const { pendingStudentEntries, clearedStudentEntriesCount } = useMemo(() => {
-    if (!canManage || activeFees.length === 0 || students.length === 0) {
-      return { pendingStudentEntries: [] as any[], clearedStudentEntriesCount: 0 };
-    }
-
-    const invoicesByStudent = new Map<string, any[]>();
-    for (const inv of invoices) {
-      const list = invoicesByStudent.get(inv.studentId) || [];
-      list.push(inv);
-      invoicesByStudent.set(inv.studentId, list);
-    }
-
-    const studentsByGrade = new Map<string, any[]>();
-    for (const st of students) {
-      const gId = st.gradeLevelId || st.gradeLevel?.id;
-      if (!gId) continue;
-      const list = studentsByGrade.get(gId) || [];
-      list.push(st);
-      studentsByGrade.set(gId, list);
-    }
-
-    const pending: any[] = [];
-    let clearedCount = 0;
-
-    for (const fee of activeFees) {
-      const enrolledInClass = studentsByGrade.get(fee.gradeLevelId) || [];
-      const normalizedTitle = String(fee.title || "").trim().toLowerCase();
-
-      for (const st of enrolledInClass) {
-        const stInvoices = invoicesByStudent.get(st.id) || [];
-
-        if (isClassFeePaid(fee, stInvoices)) {
-          clearedCount += 1;
-          continue; // Paid -> removed from pending students list
-        }
-
-        const matchingOpenInvoice =
-          stInvoices.find((inv) => {
-            if (String(inv.status || "").toUpperCase() === "PAID") return false;
-            const items = inv.items || [];
-            return items.some((item: any) => {
-              if (item.classFeeId && item.classFeeId === fee.id) return true;
-              const desc = String(item.description || "").trim().toLowerCase();
-              return Boolean(normalizedTitle && desc && desc === normalizedTitle);
-            });
-          }) || null;
-
-        const totalFeeAmount = matchingOpenInvoice
-          ? Number(matchingOpenInvoice.totalAmount || fee.amount || 0)
-          : Number(fee.amount || 0);
-        const paidSoFar = matchingOpenInvoice
-          ? Number(matchingOpenInvoice.paidAmount || 0)
-          : 0;
-        const remainingAmount = Math.max(0, totalFeeAmount - paidSoFar);
-
-        pending.push({
-          key: `${fee.id}__${st.id}`,
-          fee,
-          student: st,
-          matchingInvoice: matchingOpenInvoice,
-          totalAmount: totalFeeAmount,
-          paidAmount: paidSoFar,
-          remainingAmount,
-          dueDate: matchingOpenInvoice?.dueDate || fee.dueDate || null,
-          status: matchingOpenInvoice?.status || "UNPAID",
-        });
-      }
-    }
-
-    return {
-      pendingStudentEntries: pending,
-      clearedStudentEntriesCount: clearedCount,
-    };
-  }, [
-    canManage,
-    activeFees,
-    students,
-    invoices,
-  ]);
-
-  const filteredPendingEntries = useMemo(() => {
-    const q = pendingSearchQuery.trim().toLowerCase();
-    const r = pendingRollFilter.trim().toLowerCase();
-
-    return pendingStudentEntries.filter((entry) => {
-      if (pendingFeeFilter !== "ALL" && entry.fee.id !== pendingFeeFilter) {
-        return false;
-      }
-      if (
-        pendingClassFilter !== "ALL" &&
-        entry.fee.gradeLevelId !== pendingClassFilter
-      ) {
-        return false;
-      }
-      if (r) {
-        const roll = String(entry.student.rollNumber || "").toLowerCase();
-        if (!roll.includes(r)) return false;
-      }
-      if (q) {
-        const stName = String(entry.student.user?.name || "").toLowerCase();
-        const roll = String(entry.student.rollNumber || "").toLowerCase();
-        const feeTitle = String(entry.fee.title || "").toLowerCase();
-        const clsName = String(entry.fee.gradeLevel?.name || "").toLowerCase();
-        const invNum = String(entry.matchingInvoice?.invoiceNumber || "").toLowerCase();
-        if (
-          !stName.includes(q) &&
-          !roll.includes(q) &&
-          !feeTitle.includes(q) &&
-          !clsName.includes(q) &&
-          !invNum.includes(q)
-        ) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [
-    pendingStudentEntries,
-    pendingSearchQuery,
-    pendingFeeFilter,
-    pendingClassFilter,
-    pendingRollFilter,
-  ]);
 
   const hasActivePendingFilters =
     pendingSearchQuery.trim() !== "" ||
@@ -434,7 +478,7 @@ export default function FeesModule() {
 
       if (payRes?.success) {
         setCollectingEntry(null);
-        refetchInvoices();
+        refetchPendingStudents();
         refetch();
       }
     } catch (err: any) {
@@ -701,7 +745,7 @@ export default function FeesModule() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title={isStudentOrParent ? "Pending Class Fees" : "Total Fee Schedules"}
-          value={fees.length.toString()}
+          value={String(feesSummary.totalFeesCount)}
           description={
             isStudentOrParent
               ? allFeesPaid
@@ -719,7 +763,7 @@ export default function FeesModule() {
           value={
             isStudentOrParent
               ? paidFees.length.toString()
-              : currencyFormatter(totalAssignedAmount)
+              : currencyFormatter(feesSummary.totalAssignedAmount || 0)
           }
           description={
             isStudentOrParent
@@ -736,7 +780,7 @@ export default function FeesModule() {
           value={
             isStudentOrParent
               ? studentMeta?.className || "—"
-              : distinctClassesCount.toString()
+              : String(feesSummary.distinctClassesCount)
           }
           description={
             isStudentOrParent
@@ -752,8 +796,12 @@ export default function FeesModule() {
           title={canManage ? "Pending Fee Dues" : "Visual Attachments"}
           value={
             canManage
-              ? filteredPendingEntries.length.toString()
-              : withImagesCount.toString()
+              ? String(
+                  hasActivePendingFilters
+                    ? pendingPagination.total
+                    : pendingSummary.totalUnpaid
+                )
+              : String(feesSummary.withImagesCount)
           }
           description={
             canManage
@@ -784,7 +832,7 @@ export default function FeesModule() {
                 >
                   {isStudentOrParent && allFeesPaid
                     ? "All Paid"
-                    : `${filteredFees.length} / ${fees.length} fees`}
+                    : `${directoryPagination.total} / ${feesSummary.totalFeesCount} fees`}
                 </Badge>
                 {isStudentOrParent && paidFees.length > 0 && !allFeesPaid && (
                   <Badge
@@ -904,7 +952,7 @@ export default function FeesModule() {
             <div className="py-12 text-center text-xs text-muted-foreground">
               Loading class fee schedules...
             </div>
-          ) : filteredFees.length === 0 ? (
+          ) : fees.length === 0 ? (
             isStudentOrParent && allFeesPaid ? (
               <div className="p-6 sm:p-8">
                 <div className="rounded-2xl border border-chart-2/30 bg-gradient-to-br from-chart-2/12 via-primary/5 to-chart-5/5 p-6 text-center space-y-4">
@@ -944,7 +992,7 @@ export default function FeesModule() {
             ) : (
               <div className="py-12 text-center space-y-2 px-4">
                 <p className="text-sm font-semibold text-foreground">
-                  {fees.length === 0
+                  {feesSummary.totalFeesCount === 0
                     ? isStudentOrParent
                       ? `No fee schedules assigned yet for ${studentMeta?.className || "your class"}.`
                       : "No class fees configured yet."
@@ -958,41 +1006,42 @@ export default function FeesModule() {
               </div>
             )
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
-                  <TableRow className="border-b border-border hover:bg-transparent">
-                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[76px]">
-                      Image
-                    </TableHead>
-                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                      Fee Title & Description
-                    </TableHead>
-                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                      Assigned Class
-                    </TableHead>
-                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                      Amount
-                    </TableHead>
-                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                      Frequency & Due
-                    </TableHead>
-                    {canManage && (
+            <>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
+                    <TableRow className="border-b border-border hover:bg-transparent">
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[76px]">
+                        Image
+                      </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                        Status
+                        Fee Title & Description
                       </TableHead>
-                    )}
-                    {canManage && (
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
-                        Actions
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Assigned Class
                       </TableHead>
-                    )}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredFees.map((fee: any, idx: number) => {
-                    const isFeeActive = fee.isActive !== false;
-                    return (
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Amount
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Frequency & Due
+                      </TableHead>
+                      {canManage && (
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          Status
+                        </TableHead>
+                      )}
+                      {canManage && (
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                          Actions
+                        </TableHead>
+                      )}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {fees.map((fee: any, idx: number) => {
+                      const isFeeActive = fee.isActive !== false;
+                      return (
                     <TableRow
                       key={fee.id}
                       className={`border-b border-border/50 transition-colors hover:bg-primary/[0.04] ${
@@ -1135,6 +1184,20 @@ export default function FeesModule() {
                 </TableBody>
               </Table>
             </div>
+            <PaginationFooter
+              page={directoryPagination.page}
+              limit={directoryPagination.limit}
+              total={directoryPagination.total}
+              totalPages={directoryPagination.totalPages}
+              hasPrevPage={directoryPagination.hasPrevPage}
+              hasNextPage={directoryPagination.hasNextPage}
+              isFetching={isFetchingFees}
+              itemLabel="fee schedule(s)"
+              pageSizeOptions={[8, 15, 30]}
+              onPageChange={setDirectoryPage}
+              onPageSizeChange={setDirectoryPageSize}
+            />
+            </>
           )}
         </CardContent>
       </Card>
@@ -1156,7 +1219,7 @@ export default function FeesModule() {
                     variant="outline"
                     className="text-[11px] bg-chart-4/15 text-chart-4 border-chart-4/30"
                   >
-                    {filteredPendingEntries.length} unpaid
+                    {pendingPagination.total} unpaid
                   </Badge>
                 </div>
                 <CardDescription className="text-xs mt-0.5">
@@ -1228,24 +1291,48 @@ export default function FeesModule() {
                   placeholder="Search student, fee, or invoice..."
                   value={pendingSearchQuery}
                   onChange={(e) => setPendingSearchQuery(e.target.value)}
-                  className="h-9 pl-8 text-xs bg-background border-border/80"
+                  className="h-9 pl-8 pr-7 text-xs bg-background border-border/80"
                 />
+                {pendingSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setPendingSearchQuery("")}
+                    aria-label="Clear pending fee search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="relative sm:col-span-2">
                 <Input
                   placeholder="Roll (e.g. 01)"
                   value={pendingRollFilter}
                   onChange={(e) => setPendingRollFilter(e.target.value)}
-                  className="h-9 text-xs bg-background border-border/80"
+                  className="h-9 pr-7 text-xs bg-background border-border/80"
                 />
+                {pendingRollFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setPendingRollFilter("")}
+                    aria-label="Clear roll filter"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           </CardHeader>
 
           <CardContent className="p-0">
-            {filteredPendingEntries.length === 0 ? (
-              pendingStudentEntries.length === 0 && clearedStudentEntriesCount > 0 ? (
+            {isLoadingPending ? (
+              <div className="py-12 text-center text-xs text-muted-foreground">
+                Loading pending student fee dues...
+              </div>
+            ) : pendingEntries.length === 0 ? (
+              pendingSummary.totalUnpaid === 0 && pendingSummary.clearedCount > 0 && !hasActivePendingFilters ? (
                 <div className="p-6 sm:p-8">
                   <div className="rounded-2xl border border-chart-2/30 bg-gradient-to-br from-chart-2/12 via-primary/5 to-chart-5/5 p-6 text-center space-y-2.5">
                     <div className="mx-auto h-12 w-12 rounded-2xl bg-chart-2/20 text-chart-2 flex items-center justify-center">
@@ -1255,50 +1342,51 @@ export default function FeesModule() {
                       All Students Cleared Active Fees!
                     </h3>
                     <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                      All {clearedStudentEntriesCount} active fee obligation(s) across assigned classes have been paid and removed from the pending list.
+                      All {pendingSummary.clearedCount} active fee obligation(s) across assigned classes have been paid and removed from the pending list.
                     </p>
                   </div>
                 </div>
               ) : (
                 <div className="py-10 text-center text-xs text-muted-foreground px-4">
-                  {pendingStudentEntries.length === 0
+                  {pendingSummary.totalUnpaid === 0
                     ? "No pending student fee dues found for configured active fees."
                     : "No pending students match your active filters."}
                 </div>
               )
             ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-5/[0.08]">
-                    <TableRow className="border-b border-border hover:bg-transparent">
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
-                        Invoice No
-                      </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                        Student
-                      </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                        Active Fee
-                      </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                        Class &amp; Sec
-                      </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                        Due Date
-                      </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                        Due Amount
-                      </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                        Status
-                      </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
-                        Actions
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredPendingEntries.map((entry, idx) => {
+              <>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-5/[0.08]">
+                      <TableRow className="border-b border-border hover:bg-transparent">
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                          Invoice No
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          Student
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          Active Fee
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          Class &amp; Sec
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          Due Date
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          Due Amount
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          Status
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                          Actions
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {pendingEntries.map((entry, idx) => {
                       const stName = entry.student.user?.name || "Student";
                       return (
                         <TableRow
@@ -1400,6 +1488,20 @@ export default function FeesModule() {
                   </TableBody>
                 </Table>
               </div>
+              <PaginationFooter
+                page={pendingPagination.page}
+                limit={pendingPagination.limit}
+                total={pendingPagination.total}
+                totalPages={pendingPagination.totalPages}
+                hasPrevPage={pendingPagination.hasPrevPage}
+                hasNextPage={pendingPagination.hasNextPage}
+                isFetching={isFetchingPending}
+                itemLabel="unpaid record(s)"
+                pageSizeOptions={[10, 20, 50]}
+                onPageChange={setPendingPage}
+                onPageSizeChange={setPendingPageSize}
+              />
+              </>
             )}
           </CardContent>
         </Card>

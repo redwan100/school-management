@@ -24,6 +24,9 @@ import {
   Award,
   KeyRound,
   Sparkles,
+  CheckCircle2,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -92,6 +95,15 @@ export default function ProfileModule() {
   const [newPassword, setNewPassword] = useState("");
   const [editError, setEditError] = useState("");
 
+  // Student One-Time Password Change States
+  const [currentDefaultPw, setCurrentDefaultPw] = useState("");
+  const [studentNewPw, setStudentNewPw] = useState("");
+  const [studentConfirmPw, setStudentConfirmPw] = useState("");
+  const [showStudentPw, setShowStudentPw] = useState(false);
+  const [pwError, setPwError] = useState("");
+
+  const canStudentChangePassword = Boolean(profile?.isDefaultPassword);
+
   const syncFormFromProfile = (p: any) => {
     if (!p) return;
     setName(p.name || "");
@@ -149,7 +161,6 @@ export default function ProfileModule() {
             bloodGroup,
             address: address.trim(),
             religion: religion.trim(),
-            newPassword: newPassword.trim() || undefined,
           }
         : {
             userId: profile.id,
@@ -173,6 +184,54 @@ export default function ProfileModule() {
       }
     } catch (err: any) {
       setEditError(err?.data?.message || "Failed to update profile.");
+    }
+  };
+
+  const handleStudentOneTimePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile?.id) return;
+    setPwError("");
+
+    if (!canStudentChangePassword) {
+      setPwError("One-time password change is only available while using the default password.");
+      return;
+    }
+
+    if (!currentDefaultPw.trim()) {
+      setPwError("Please enter your current default password (student123).");
+      return;
+    }
+
+    if (studentNewPw.trim().length < 6) {
+      setPwError("New password must be at least 6 characters long.");
+      return;
+    }
+
+    if (studentNewPw.trim() === "student123") {
+      setPwError("Please choose a new password different from 'student123'.");
+      return;
+    }
+
+    if (studentNewPw !== studentConfirmPw) {
+      setPwError("New password and confirmation do not match.");
+      return;
+    }
+
+    try {
+      const res = await updateProfile({
+        userId: profile.id,
+        currentPassword: currentDefaultPw.trim(),
+        newPassword: studentNewPw.trim(),
+      }).unwrap();
+
+      if (res?.success) {
+        setCurrentDefaultPw("");
+        setStudentNewPw("");
+        setStudentConfirmPw("");
+        refetch();
+      }
+    } catch (err: any) {
+      setPwError(err?.data?.message || "Failed to update password.");
     }
   };
 
@@ -653,6 +712,143 @@ export default function ProfileModule() {
               </CardContent>
             </Card>
           </div>
+
+          {/* Student One-Time Password Change & Security Card */}
+          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+            <CardHeader className="pb-3 border-b border-border/60 bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.05]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-sm font-bold flex items-center gap-2">
+                    <span className="h-7 w-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+                      <KeyRound className="h-4 w-4" />
+                    </span>
+                    Account Password &amp; Security
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Students can change their password once while using the default password (student123).
+                  </CardDescription>
+                </div>
+
+                {canStudentChangePassword ? (
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] font-semibold bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25"
+                  >
+                    Default Password Active &bull; 1-Time Change Open
+                  </Badge>
+                ) : (
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 gap-1"
+                  >
+                    <CheckCircle2 className="h-3 w-3" />
+                    Custom Password Set (Locked)
+                  </Badge>
+                )}
+              </div>
+            </CardHeader>
+
+            <CardContent className="pt-4">
+              {canStudentChangePassword ? (
+                <form onSubmit={handleStudentOneTimePasswordChange} className="space-y-4">
+                  {pwError && (
+                    <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span>{pwError}</span>
+                    </div>
+                  )}
+
+                  <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2">
+                    <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                    <p>
+                      You are currently using the default student password (<span className="font-bold">student123</span>). You can set a new personal password <span className="font-semibold">one time</span> below.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                    <div className="space-y-1.5">
+                      <Label className="text-[11px] font-semibold">Current Default Password *</Label>
+                      <Input
+                        type={showStudentPw ? "text" : "password"}
+                        value={currentDefaultPw}
+                        onChange={(e) => setCurrentDefaultPw(e.target.value)}
+                        placeholder="student123"
+                        required
+                        className="h-9 text-xs bg-background"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-[11px] font-semibold">New Password *</Label>
+                      <Input
+                        type={showStudentPw ? "text" : "password"}
+                        value={studentNewPw}
+                        onChange={(e) => setStudentNewPw(e.target.value)}
+                        placeholder="Min 6 characters"
+                        minLength={6}
+                        required
+                        className="h-9 text-xs bg-background"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-[11px] font-semibold">Confirm New Password *</Label>
+                      <div className="relative">
+                        <Input
+                          type={showStudentPw ? "text" : "password"}
+                          value={studentConfirmPw}
+                          onChange={(e) => setStudentConfirmPw(e.target.value)}
+                          placeholder="Re-enter new password"
+                          minLength={6}
+                          required
+                          className="h-9 pr-9 text-xs bg-background"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowStudentPw((v) => !v)}
+                          aria-label={showStudentPw ? "Hide passwords" : "Show passwords"}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                        >
+                          {showStudentPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={isSaving}
+                      className="h-9 px-5 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      {isSaving ? "Updating..." : "Change Password (One-Time)"}
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <div className="rounded-xl border border-border bg-muted/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="h-9 w-9 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <Lock className="h-4 w-4" />
+                    </div>
+                    <div className="space-y-0.5 text-xs">
+                      <p className="font-bold text-foreground">
+                        Student Password Change Locked
+                      </p>
+                      <p className="text-muted-foreground leading-relaxed">
+                        You have already set your personal password (or one-time change is not active). Only a School Administrator can reset your password back to default if needed.
+                      </p>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="text-[10px] shrink-0 self-start sm:self-center">
+                    Admin Reset Only
+                  </Badge>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </>
       ) : (
         /* Teacher / Admin Read-Only Two-Card Showcase */
@@ -974,19 +1170,30 @@ export default function ProfileModule() {
             )
           )}
 
-          <div className="space-y-1.5">
-            <Label className="text-[11px] font-semibold text-foreground/85">
-              New Password (Optional)
-            </Label>
-            <Input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Min 6 chars (leave blank to keep current password)"
-              minLength={6}
-              className="h-9 text-xs bg-card border-border/80"
-            />
-          </div>
+          {!isStudent ? (
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold text-foreground/85">
+                New Password (Optional)
+              </Label>
+              <Input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Min 6 chars (leave blank to keep current password)"
+                minLength={6}
+                className="h-9 text-xs bg-card border-border/80"
+              />
+            </div>
+          ) : (
+            <div className="rounded-xl border border-border bg-muted/30 p-3 text-[11px] text-muted-foreground flex items-center gap-2">
+              <Lock className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>
+                {canStudentChangePassword
+                  ? "Use the Account Password & Security card on your profile page for your one-time password change."
+                  : "Password change is locked. Contact an Administrator if you need your password reset."}
+              </span>
+            </div>
+          )}
         </form>
       </FormDialog>
     </div>

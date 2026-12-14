@@ -109,12 +109,21 @@ export const baseApi = createApi({
     // Students
     getStudents: builder.query<
       any,
-      { tenantId?: string | null; search?: string; page?: number; limit?: number }
+      {
+        tenantId?: string | null;
+        search?: string;
+        gradeLevelId?: string;
+        name?: string;
+        page?: number;
+        limit?: number;
+      }
     >({
-      query: ({ tenantId, search, page, limit }) => {
+      query: ({ tenantId, search, gradeLevelId, name, page, limit }) => {
         const params = new URLSearchParams();
         if (tenantId) params.append("tenantId", tenantId);
         if (search) params.append("search", search);
+        if (gradeLevelId && gradeLevelId !== "ALL") params.append("gradeLevelId", gradeLevelId);
+        if (name) params.append("name", name);
         if (page !== undefined) params.append("page", String(page));
         if (limit !== undefined) params.append("limit", String(limit));
         return `/students?${params.toString()}`;
@@ -147,6 +156,23 @@ export const baseApi = createApi({
         method: "DELETE",
       }),
       invalidatesTags: ["Student", "Stats"],
+    }),
+    resetStudentPassword: builder.mutation<
+      any,
+      {
+        studentId: string;
+        mode: "DEFAULT" | "CUSTOM";
+        customPassword?: string;
+        allowOneTimeChange?: boolean;
+        tenantId?: string | null;
+      }
+    >({
+      query: (body) => ({
+        url: "/students/reset-password",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Student", "User"],
     }),
 
     // Staff & Faculty
@@ -335,22 +361,80 @@ export const baseApi = createApi({
         tenantId?: string | null;
         gradeLevelId?: string;
         activeOnly?: boolean;
+        search?: string;
+        frequency?: string;
+        status?: string;
+        page?: number;
+        limit?: number;
         userId?: string;
         email?: string;
         role?: string;
       }
     >({
-      query: ({ tenantId, gradeLevelId, activeOnly, userId, email, role }) => {
+      query: ({
+        tenantId,
+        gradeLevelId,
+        activeOnly,
+        search,
+        frequency,
+        status,
+        page,
+        limit,
+        userId,
+        email,
+        role,
+      }) => {
         const params = new URLSearchParams();
         if (tenantId) params.append("tenantId", tenantId);
         if (gradeLevelId) params.append("gradeLevelId", gradeLevelId);
         if (activeOnly) params.append("activeOnly", "true");
+        if (search) params.append("search", search);
+        if (frequency) params.append("frequency", frequency);
+        if (status) params.append("status", status);
+        if (typeof page === "number") params.append("page", String(page));
+        if (typeof limit === "number") params.append("limit", String(limit));
         if (userId) params.append("userId", userId);
         if (email) params.append("email", email);
         if (role) params.append("role", role);
         return `/fees?${params.toString()}`;
       },
       providesTags: ["Fee"],
+    }),
+    getPendingClassFeeStudents: builder.query<
+      any,
+      {
+        tenantId?: string | null;
+        role?: string;
+        gradeLevelId?: string;
+        feeId?: string;
+        search?: string;
+        roll?: string;
+        page?: number;
+        limit?: number;
+      }
+    >({
+      query: ({
+        tenantId,
+        role,
+        gradeLevelId,
+        feeId,
+        search,
+        roll,
+        page,
+        limit,
+      }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (role) params.append("role", role);
+        if (gradeLevelId) params.append("gradeLevelId", gradeLevelId);
+        if (feeId) params.append("feeId", feeId);
+        if (search) params.append("search", search);
+        if (roll) params.append("roll", roll);
+        if (typeof page === "number") params.append("page", String(page));
+        if (typeof limit === "number") params.append("limit", String(limit));
+        return `/fees/pending-students?${params.toString()}`;
+      },
+      providesTags: ["Fee", "Finance", "Student"],
     }),
     createClassFee: builder.mutation<any, any>({
       query: (feeData) => ({
@@ -834,6 +918,7 @@ export const {
   useCreateStudentMutation,
   useUpdateStudentMutation,
   useDeleteStudentMutation,
+  useResetStudentPasswordMutation,
   useGetStaffQuery,
   useCreateStaffMutation,
   useUpdateStaffMutation,
@@ -856,6 +941,7 @@ export const {
   useUpdateResultSheetMutation,
   useDeleteResultSheetMutation,
   useGetClassFeesQuery,
+  useGetPendingClassFeeStudentsQuery,
   useCreateClassFeeMutation,
   useUpdateClassFeeMutation,
   useDeleteClassFeeMutation,

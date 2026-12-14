@@ -17,9 +17,14 @@ import {
   AlertCircle,
   Users,
   GraduationCap,
+  X,
+  Sparkles,
+  ChevronRight,
+  UserCheck,
 } from "lucide-react";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+import { cn } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -35,8 +40,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { FormDialog } from "@/components/common/FormDialog";
-import { DashboardBanner } from "@/components/common/DashboardBanner";
-import { MetricCard } from "@/components/common/MetricCard";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
 
 interface ClassSubjectManagerProps {
@@ -71,6 +74,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
   const [pendingClassId, setPendingClassId] = useState<string | null>(null);
   const [classSearch, setClassSearch] = useState("");
   const [subjectSearch, setSubjectSearch] = useState("");
+  const [subjectTypeFilter, setSubjectTypeFilter] = useState<"ALL" | "CORE" | "OPTIONAL">("ALL");
 
   // Create Class Modal
   const [showCreateClass, setShowCreateClass] = useState(false);
@@ -127,13 +131,25 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
 
   const classSubjects: any[] = selectedClass?.subjects || [];
 
+  const coreSubjectsCount = useMemo(
+    () => classSubjects.filter((s) => !s.isOptional).length,
+    [classSubjects]
+  );
+
+  const optionalSubjectsCount = useMemo(
+    () => classSubjects.filter((s) => Boolean(s.isOptional)).length,
+    [classSubjects]
+  );
+
   const filteredSubjects = useMemo(() => {
-    if (!subjectSearch.trim()) return classSubjects;
-    const q = subjectSearch.toLowerCase();
-    return classSubjects.filter(
-      (s) => s.name?.toLowerCase().includes(q) || s.code?.toLowerCase().includes(q)
-    );
-  }, [classSubjects, subjectSearch]);
+    const q = subjectSearch.trim().toLowerCase();
+    return classSubjects.filter((s) => {
+      if (subjectTypeFilter === "CORE" && s.isOptional) return false;
+      if (subjectTypeFilter === "OPTIONAL" && !s.isOptional) return false;
+      if (!q) return true;
+      return s.name?.toLowerCase().includes(q) || s.code?.toLowerCase().includes(q);
+    });
+  }, [classSubjects, subjectSearch, subjectTypeFilter]);
 
   const totalSubjectsCount = useMemo(
     () => classes.reduce((sum, c) => sum + (c.subjects?.length || 0), 0),
@@ -282,19 +298,45 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
     <div className="space-y-6 animate-in fade-in-50 duration-200">
       {showBanner && (
         <>
-          <DashboardBanner
-            badgeText="Academic Curriculum"
-            badgeSubtext={activeTenantName}
-            title="Classes & Subject Management"
-            description="Create academic classes and manage subjects (create, update, and delete) under each class."
-            actions={
-              canModify ? (
-                <div className="flex flex-wrap items-center gap-2">
+          <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.08] via-card to-chart-2/[0.08] p-5 sm:p-6 shadow-xs">
+            <div className="pointer-events-none absolute -right-14 -top-14 h-44 w-44 rounded-full bg-primary/10 blur-2xl" />
+            <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-chart-2/10 blur-2xl" />
+            <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+              <div className="flex items-start gap-4 max-w-2xl">
+                <div className="hidden sm:flex h-12 w-12 rounded-2xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground items-center justify-center shrink-0 shadow-sm ring-4 ring-primary/10">
+                  <BookOpen className="h-6 w-6" />
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant="outline"
+                      className="text-[11px] font-semibold bg-primary/12 text-primary border-primary/25 px-2.5 py-0.5 rounded-full gap-1.5"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      Academic Curriculum
+                    </Badge>
+                    {activeTenantName && (
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        {activeTenantName}
+                      </span>
+                    )}
+                  </div>
+                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+                    Classes &amp; Subject Management
+                  </h1>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Create academic classes and manage subjects (create, update, and delete) under each class.
+                  </p>
+                </div>
+              </div>
+
+              {canModify && (
+                <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => setShowCreateClass(true)}
-                    className="h-9 px-3.5 text-xs font-semibold gap-1.5 cursor-pointer"
+                    className="h-9.5 rounded-xl px-3.5 text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 bg-card/90 hover:bg-primary/10 hover:text-primary shadow-2xs"
                   >
                     <Plus className="h-4 w-4 text-primary" />
                     Create Class
@@ -303,35 +345,64 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                     size="sm"
                     disabled={!selectedClass}
                     onClick={openAddSubjectModal}
-                    className="h-9 px-3.5 text-xs font-semibold gap-1.5 cursor-pointer"
+                    className="h-9.5 rounded-xl px-4 text-xs font-semibold gap-1.5 cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
                   >
                     <Plus className="h-4 w-4" />
                     Add Subject
                   </Button>
                 </div>
-              ) : undefined
-            }
-          />
+              )}
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <MetricCard
-              title="Total Classes"
-              value={classes.length.toString()}
-              description="Configured grade levels"
-              icon={Layers}
-            />
-            <MetricCard
-              title="Total Subjects"
-              value={totalSubjectsCount.toString()}
-              description="Assigned across all classes"
-              icon={BookOpen}
-            />
-            <MetricCard
-              title="Enrolled Students"
-              value={totalStudentsCount.toString()}
-              description="Active students in classes"
-              icon={GraduationCap}
-            />
+            <div className="group relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-primary/[0.07] via-card to-card p-5 shadow-xs hover:border-primary/35 transition-all">
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-primary/75 to-transparent" />
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-muted-foreground">Total Classes</p>
+                  <div className="text-3xl font-extrabold tracking-tight text-foreground">
+                    {classes.length}
+                  </div>
+                </div>
+                <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+                  <Layers className="h-5 w-5" />
+                </div>
+              </div>
+              <p className="mt-2.5 text-[11px] text-muted-foreground">Configured grade levels</p>
+            </div>
+
+            <div className="group relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-chart-2/[0.07] via-card to-card p-5 shadow-xs hover:border-chart-2/40 transition-all">
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-chart-2 via-chart-2/75 to-transparent" />
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-muted-foreground">Total Subjects</p>
+                  <div className="text-3xl font-extrabold tracking-tight text-foreground">
+                    {totalSubjectsCount}
+                  </div>
+                </div>
+                <div className="h-10 w-10 rounded-xl bg-chart-2/15 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0">
+                  <BookOpen className="h-5 w-5" />
+                </div>
+              </div>
+              <p className="mt-2.5 text-[11px] text-muted-foreground">Assigned across all classes</p>
+            </div>
+
+            <div className="group relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-chart-5/[0.07] via-card to-card p-5 shadow-xs hover:border-chart-5/40 transition-all">
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-chart-5 via-chart-5/75 to-transparent" />
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-muted-foreground">Enrolled Students</p>
+                  <div className="text-3xl font-extrabold tracking-tight text-foreground">
+                    {totalStudentsCount}
+                  </div>
+                </div>
+                <div className="h-10 w-10 rounded-xl bg-chart-5/15 text-chart-5 border border-chart-5/25 flex items-center justify-center shrink-0">
+                  <GraduationCap className="h-5 w-5" />
+                </div>
+              </div>
+              <p className="mt-2.5 text-[11px] text-muted-foreground">Active students in classes</p>
+            </div>
           </div>
         </>
       )}
@@ -339,23 +410,35 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
       {/* Master-Detail Class & Subject Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Panel: Classes List */}
-        <Card className="lg:col-span-5 rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-          <CardHeader className="p-4 pb-3 border-b border-border space-y-3">
+        <Card className="lg:col-span-5 rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+          <CardHeader className="p-4 sm:p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-primary/[0.08] via-card to-chart-5/[0.05] space-y-3.5">
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <CardTitle className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-primary" />
-                  Academic Classes ({classes.length})
-                </CardTitle>
-                <CardDescription className="text-[11px]">
-                  Select a class to manage its subjects
-                </CardDescription>
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary border border-primary/20 flex items-center justify-center shrink-0 shadow-2xs">
+                  <Layers className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <CardTitle className="text-sm sm:text-base font-bold text-foreground truncate">
+                      Academic Classes
+                    </CardTitle>
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] font-bold px-2 py-0.5 bg-primary/12 text-primary border-primary/25 rounded-full"
+                    >
+                      {classes.length}
+                    </Badge>
+                  </div>
+                  <CardDescription className="text-[11px] mt-0.5 truncate">
+                    Select a grade level to inspect &amp; manage subjects
+                  </CardDescription>
+                </div>
               </div>
               {canModify && (
                 <Button
                   size="sm"
                   onClick={() => setShowCreateClass(true)}
-                  className="h-8 px-2.5 text-xs font-semibold gap-1 cursor-pointer shrink-0"
+                  className="h-8.5 px-3 text-xs font-semibold gap-1.5 rounded-xl cursor-pointer shrink-0 bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Create Class
@@ -364,30 +447,40 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
             </div>
 
             <div className="relative">
-              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="h-3.5 w-3.5 text-primary absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
-                placeholder="Search classes..."
+                placeholder="Search classes by name..."
                 value={classSearch}
                 onChange={(e) => setClassSearch(e.target.value)}
-                className="h-8 pl-8 text-xs rounded-lg"
+                className="h-9 pl-9 pr-8 text-xs rounded-xl bg-background/90 border-border/80 focus-visible:border-primary/50"
               />
+              {classSearch && (
+                <button
+                  type="button"
+                  onClick={() => setClassSearch("")}
+                  aria-label="Clear class search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           </CardHeader>
 
-          <CardContent className="p-2.5 space-y-1.5 max-h-[540px] overflow-y-auto">
+          <CardContent className="p-3 space-y-2 max-h-[580px] overflow-y-auto bg-muted/[0.15]">
             {isLoading ? (
-              <div className="p-8 text-center text-xs text-muted-foreground">
+              <div className="p-10 text-center text-xs text-muted-foreground">
                 Loading classes...
               </div>
             ) : filteredClasses.length === 0 ? (
-              <div className="p-8 text-center space-y-2">
-                <p className="text-xs font-medium text-muted-foreground">No classes found.</p>
-                {canModify && (
+              <div className="p-8 text-center space-y-2.5 rounded-xl border border-dashed border-border bg-card">
+                <p className="text-xs font-semibold text-muted-foreground">No matching classes found.</p>
+                {canModify && !classSearch.trim() && (
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => setShowCreateClass(true)}
-                    className="h-8 text-xs gap-1 cursor-pointer"
+                    className="h-8 text-xs gap-1.5 rounded-xl cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Create First Class
@@ -413,43 +506,68 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                         setSelectedClassId(cls.id);
                       }
                     }}
-                    className={`group p-3 rounded-lg border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                    className={cn(
+                      "group relative p-3 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-between gap-2.5",
                       isSelected
-                        ? "border-primary bg-primary/5 shadow-xs"
-                        : "border-border/70 bg-card hover:bg-muted/40"
-                    }`}
+                        ? "border-primary/50 bg-gradient-to-r from-primary/[0.09] via-primary/[0.03] to-card shadow-xs ring-1 ring-primary/15"
+                        : "border-border/75 bg-card hover:border-primary/30 hover:bg-primary/[0.02] hover:shadow-2xs"
+                    )}
                   >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`text-xs font-semibold truncate ${
-                            isSelected ? "text-primary" : "text-foreground"
-                          }`}
-                        >
-                          {cls.name}
+                    {isSelected && (
+                      <span className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-primary" />
+                    )}
+
+                    <div className="flex items-center gap-3 min-w-0 pl-1">
+                      <div
+                        className={cn(
+                          "h-10 w-10 rounded-xl flex flex-col items-center justify-center shrink-0 border transition-all font-bold",
+                          isSelected
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-primary/10 text-primary border-primary/20 group-hover:bg-primary/15"
+                        )}
+                      >
+                        <span className="text-[8px] uppercase tracking-wider opacity-80 leading-none">
+                          Lvl
                         </span>
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                          #{cls.orderIndex}
-                        </Badge>
+                        <span className="text-xs font-extrabold leading-tight">
+                          {String(cls.orderIndex || 1).padStart(2, "0")}
+                        </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                        <span className="inline-flex items-center gap-1">
-                          <BookOpen className="h-3 w-3 text-primary/70" />
-                          <strong className="text-foreground">{subCount}</strong> Subject(s)
-                        </span>
-                        <span>•</span>
-                        <span>{secCount} Sec</span>
-                        <span>•</span>
-                        <span className="inline-flex items-center gap-1">
-                          <Users className="h-3 w-3" />
-                          {studentCount}
-                        </span>
+
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={cn(
+                              "text-xs sm:text-[13px] font-bold truncate",
+                              isSelected ? "text-primary" : "text-foreground"
+                            )}
+                          >
+                            {cls.name}
+                          </span>
+                          {isSelected && (
+                            <ChevronRight className="h-3.5 w-3.5 text-primary shrink-0" />
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-chart-2/10 text-chart-2 border border-chart-2/20 font-semibold">
+                            <BookOpen className="h-2.5 w-2.5" />
+                            {subCount} Subject{subCount === 1 ? "" : "s"}
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-muted/70 text-muted-foreground border border-border/70 font-medium">
+                            {secCount} Sec
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-chart-5/10 text-chart-5 border border-chart-5/20 font-semibold">
+                            <Users className="h-2.5 w-2.5" />
+                            {studentCount}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
                     {canModify && (
                       <div
-                        className="flex items-center gap-0.5 shrink-0"
+                        className="flex items-center gap-1.5 shrink-0"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <Button
@@ -458,7 +576,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                           size="icon"
                           onClick={() => openEditClassModal(cls)}
                           title="Edit Class"
-                          className="h-7 w-7 text-muted-foreground hover:text-primary cursor-pointer"
+                          className="h-7.5 w-7.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 cursor-pointer"
                         >
                           <WithiconsEditDuo className="h-3.5 w-3.5" />
                         </Button>
@@ -471,7 +589,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                             setDeletingClass(cls);
                           }}
                           title="Delete Class"
-                          className="h-7 w-7 text-muted-foreground hover:text-destructive cursor-pointer"
+                          className="h-7.5 w-7.5 rounded-lg bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/20 cursor-pointer"
                         >
                           <IcTwotoneDelete className="h-3.5 w-3.5" />
                         </Button>
@@ -485,33 +603,40 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
         </Card>
 
         {/* Right Panel: Subjects under Selected Class */}
-        <Card className="lg:col-span-7 rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-          <CardHeader className="p-4 pb-3 border-b border-border space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <CardTitle className="text-sm font-bold text-foreground flex items-center gap-2">
-                    <BookOpen className="h-4 w-4 text-primary" />
-                    {selectedClass ? `${selectedClass.name} — Subjects` : "Class Subjects"}
-                  </CardTitle>
-                  {selectedClass && (
-                    <Badge variant="info" className="text-[10px] font-semibold">
-                      {classSubjects.length} Subject(s)
-                    </Badge>
-                  )}
+        <Card className="lg:col-span-7 rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+          <CardHeader className="p-4 sm:p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-chart-2/[0.08] via-card to-primary/[0.06] space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-10 w-10 rounded-xl bg-chart-2/15 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0 shadow-2xs">
+                  <BookOpen className="h-5 w-5" />
                 </div>
-                <CardDescription className="text-[11px]">
-                  {selectedClass
-                    ? `Create, edit, or delete subjects under ${selectedClass.name}.`
-                    : "Select a class from the left panel to manage its subjects."}
-                </CardDescription>
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CardTitle className="text-sm sm:text-base font-bold text-foreground truncate">
+                      {selectedClass ? `${selectedClass.name} — Subjects` : "Class Subjects"}
+                    </CardTitle>
+                    {selectedClass && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-chart-2/12 text-chart-2 border-chart-2/25"
+                      >
+                        {classSubjects.length} Total
+                      </Badge>
+                    )}
+                  </div>
+                  <CardDescription className="text-[11px] truncate">
+                    {selectedClass
+                      ? `Manage core and elective curriculum subjects assigned to ${selectedClass.name}.`
+                      : "Select a class from the left panel to manage its subjects."}
+                  </CardDescription>
+                </div>
               </div>
 
               {canModify && selectedClass && (
                 <Button
                   size="sm"
                   onClick={openAddSubjectModal}
-                  className="h-8 px-3 text-xs font-semibold gap-1.5 cursor-pointer"
+                  className="h-8.5 px-3.5 text-xs font-semibold gap-1.5 rounded-xl cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add Subject
@@ -520,14 +645,65 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
             </div>
 
             {selectedClass && classSubjects.length > 0 && (
-              <div className="relative">
-                <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <Input
-                  placeholder={`Search subjects in ${selectedClass.name}...`}
-                  value={subjectSearch}
-                  onChange={(e) => setSubjectSearch(e.target.value)}
-                  className="h-8 pl-8 text-xs rounded-lg"
-                />
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <div className="relative flex-1">
+                  <Search className="h-3.5 w-3.5 text-primary absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Input
+                    placeholder={`Search subjects or code in ${selectedClass.name}...`}
+                    value={subjectSearch}
+                    onChange={(e) => setSubjectSearch(e.target.value)}
+                    className="h-9 pl-9 pr-8 text-xs rounded-xl bg-background/90 border-border/80 focus-visible:border-primary/50"
+                  />
+                  {subjectSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setSubjectSearch("")}
+                      aria-label="Clear subject search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-border/80 bg-muted/50 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setSubjectTypeFilter("ALL")}
+                    className={cn(
+                      "px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer",
+                      subjectTypeFilter === "ALL"
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    All ({classSubjects.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSubjectTypeFilter("CORE")}
+                    className={cn(
+                      "px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer",
+                      subjectTypeFilter === "CORE"
+                        ? "bg-chart-2 text-primary-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Core ({coreSubjectsCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSubjectTypeFilter("OPTIONAL")}
+                    className={cn(
+                      "px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer",
+                      subjectTypeFilter === "OPTIONAL"
+                        ? "bg-chart-4 text-primary-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Optional ({optionalSubjectsCount})
+                  </button>
+                </div>
               </div>
             )}
           </CardHeader>
@@ -539,48 +715,65 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
               </div>
             ) : filteredSubjects.length === 0 ? (
               <div className="p-10 text-center space-y-3">
-                <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mx-auto">
+                <div className="h-11 w-11 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center mx-auto">
                   <BookOpen className="h-5 w-5" />
                 </div>
                 <div className="space-y-1">
-                  <p className="text-sm font-semibold text-foreground">
-                    {subjectSearch.trim()
+                  <p className="text-sm font-bold text-foreground">
+                    {subjectSearch.trim() || subjectTypeFilter !== "ALL"
                       ? "No Matching Subjects"
                       : `No Subjects Added in ${selectedClass.name}`}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {canModify
+                    {subjectSearch.trim() || subjectTypeFilter !== "ALL"
+                      ? "Try resetting your search query or subject type filter."
+                      : canModify
                       ? `Click "+ Add Subject" to assign subjects under ${selectedClass.name}.`
                       : "No subjects have been assigned to this class yet."}
                   </p>
                 </div>
-                {canModify && !subjectSearch.trim() && (
+                {subjectSearch.trim() || subjectTypeFilter !== "ALL" ? (
                   <Button
                     size="sm"
-                    onClick={openAddSubjectModal}
-                    className="h-8 text-xs gap-1.5 cursor-pointer"
+                    variant="outline"
+                    onClick={() => {
+                      setSubjectSearch("");
+                      setSubjectTypeFilter("ALL");
+                    }}
+                    className="h-8 text-xs gap-1.5 rounded-xl cursor-pointer"
                   >
-                    <Plus className="h-3.5 w-3.5" />
-                    Add Subject to {selectedClass.name}
+                    <X className="h-3.5 w-3.5" />
+                    Reset Filters
                   </Button>
+                ) : (
+                  canModify && (
+                    <Button
+                      size="sm"
+                      onClick={openAddSubjectModal}
+                      className="h-8.5 text-xs gap-1.5 rounded-xl cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Subject to {selectedClass.name}
+                    </Button>
+                  )
                 )}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <Table>
-                  <TableHeader className="bg-muted/40">
+                  <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                     <TableRow className="border-b border-border hover:bg-transparent">
-                      <TableHead className="text-xs font-semibold text-muted-foreground">
-                        Subject Name
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                        Subject
                       </TableHead>
-                      <TableHead className="text-xs font-semibold text-muted-foreground">
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                         Code
                       </TableHead>
-                      <TableHead className="text-xs font-semibold text-muted-foreground">
-                        Type
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Classification
                       </TableHead>
                       {canModify && (
-                        <TableHead className="text-xs font-semibold text-muted-foreground text-right">
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
                           Actions
                         </TableHead>
                       )}
@@ -588,32 +781,68 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                   </TableHeader>
                   <TableBody>
                     {filteredSubjects.map((sub) => (
-                      <TableRow key={sub.id} className="border-b border-border/50 hover:bg-muted/25">
-                        <TableCell className="font-semibold text-xs text-foreground">
-                          {sub.name}
+                      <TableRow
+                        key={sub.id}
+                        className="group border-b border-border/60 hover:bg-primary/[0.03] transition-colors"
+                      >
+                        <TableCell className="py-3 pl-5">
+                          <div className="flex items-center gap-2.5">
+                            <div
+                              className={cn(
+                                "h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 text-[11px] font-extrabold shadow-2xs",
+                                sub.isOptional
+                                  ? "bg-chart-4/15 text-chart-4 border-chart-4/30"
+                                  : "bg-chart-2/12 text-chart-2 border-chart-2/25"
+                              )}
+                            >
+                              {(sub.name || "S").slice(0, 2).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-xs text-foreground truncate">
+                                {sub.name}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground">
+                                {sub.isOptional ? "Elective Track" : "Mandatory Curriculum"}
+                              </p>
+                            </div>
+                          </div>
                         </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="text-[10px]">
+                        <TableCell className="py-3">
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-primary/8 text-primary border-primary/25"
+                          >
                             {sub.code}
                           </Badge>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="py-3">
                           <Badge
-                            variant={sub.isOptional ? "warning" : "success"}
-                            className="text-[10px]"
+                            variant="outline"
+                            className={cn(
+                              "text-[10px] font-semibold px-2 py-0.5 rounded-full gap-1.5",
+                              sub.isOptional
+                                ? "bg-chart-4/15 text-chart-4 border-chart-4/30"
+                                : "bg-chart-2/12 text-chart-2 border-chart-2/25"
+                            )}
                           >
+                            <span
+                              className={cn(
+                                "h-1.5 w-1.5 rounded-full",
+                                sub.isOptional ? "bg-chart-4" : "bg-chart-2"
+                              )}
+                            />
                             {sub.isOptional ? "Optional" : "Core"}
                           </Badge>
                         </TableCell>
                         {canModify && (
-                          <TableCell className="text-right">
-                            <div className="inline-flex items-center justify-end gap-1">
+                          <TableCell className="py-3 pr-5 text-right">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               <Button
                                 type="button"
                                 size="sm"
                                 variant="ghost"
                                 onClick={() => openEditSubjectModal(sub)}
-                                className="h-7 px-2 text-xs text-primary hover:bg-primary/10 cursor-pointer"
+                                className="h-7.5 px-2.5 rounded-lg text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20 hover:bg-primary/15 cursor-pointer"
                               >
                                 <WithiconsEditDuo className="h-3.5 w-3.5 mr-1" />
                                 Edit
@@ -623,7 +852,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                                 size="sm"
                                 variant="ghost"
                                 onClick={() => setDeletingSubject(sub)}
-                                className="h-7 px-2 text-xs text-destructive hover:bg-destructive/10 cursor-pointer"
+                                className="h-7.5 px-2.5 rounded-lg text-[11px] font-semibold bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/15 cursor-pointer"
                               >
                                 <IcTwotoneDelete className="h-3.5 w-3.5 mr-1" />
                                 Delete
@@ -640,15 +869,26 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
 
             {/* Assigned Sections Strip */}
             {selectedClass?.sections?.length > 0 && (
-              <div className="px-4 py-3 border-t border-border bg-muted/20 flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-semibold text-muted-foreground">
-                  Assigned Sections:
+              <div className="px-5 py-3.5 border-t border-border/70 bg-gradient-to-r from-muted/35 via-muted/20 to-primary/[0.04] flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
+                  Sections ({selectedClass.sections.length}):
                 </span>
                 {selectedClass.sections.map((sec: any) => (
-                  <Badge key={sec.id} variant="outline" className="text-[10px] bg-card">
-                    {sec.name} • Max {sec.capacity}
-                    {sec.classTeacher?.user?.name ? ` (${sec.classTeacher.user.name})` : ""}
-                  </Badge>
+                  <div
+                    key={sec.id}
+                    className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl border border-border/80 bg-card shadow-2xs text-[11px]"
+                  >
+                    <span className="font-semibold text-foreground">{sec.name}</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-primary/10 text-primary font-semibold">
+                      Cap {sec.capacity}
+                    </span>
+                    {sec.classTeacher?.user?.name && (
+                      <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+                        <UserCheck className="h-3 w-3 text-chart-2" />
+                        {sec.classTeacher.user.name}
+                      </span>
+                    )}
+                  </div>
                 ))}
               </div>
             )}

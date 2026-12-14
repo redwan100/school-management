@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { hashPassword } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+function isAdminCaller(request: Request, fallbackRole?: string | null): boolean {
+  const role = String(request.headers.get("x-user-role") || fallbackRole || "")
+    .trim()
+    .toUpperCase();
+  return role === "SUPER_ADMIN" || role === "SCHOOL_ADMIN";
+}
 
 export async function GET(
   request: Request,
@@ -13,7 +21,18 @@ export async function GET(
     const student = await prisma.studentProfile.findUnique({
       where: { id },
       include: {
-        user: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            role: true,
+            isActive: true,
+            isDefaultPassword: true,
+            tenantId: true,
+          },
+        },
         gradeLevel: true,
         section: true,
         parent: true,
@@ -42,17 +61,33 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await request.json();
+
+    if (!isAdminCaller(request, body?.callerRole)) {
+      return NextResponse.json(
+        { success: false, message: "Only Administrators can modify student records." },
+        { status: 403 }
+      );
+    }
+
     const {
       firstName,
       lastName,
       name,
       email,
       phone,
+      isActive,
       fatherName,
       motherName,
       fatherPhone,
+      fatherOccupation,
+      motherPhone,
+      motherOccupation,
+      guardianName,
+      guardianPhone,
+      guardianRelation,
       admissionNumber,
       rollNumber,
+      admissionDate,
       gradeLevelId,
       sectionId,
       gender,
@@ -75,7 +110,44 @@ export async function PUT(
       return NextResponse.json({ success: false, message: "Student not found" }, { status: 404 });
     }
 
-    const fullName = (name || [firstName, lastName].filter(Boolean).join(" ")).trim() || existing.user.name;
+    const cleanEmail = email?.trim() ? email.toLowerCase().trim() : existing.user.email;
+    if (cleanEmail !== existing.user.email) {
+      const duplicateUser = await prisma.user.findFirst({
+        where: {
+          email: cleanEmail,
+          tenantId: existing.tenantId,
+          NOT: { id: existing.userId },
+        },
+        select: { id: true },
+      });
+      if (duplicateUser) {
+        return NextResponse.json(
+          { success: false, message: `Another user with email ${cleanEmail} already exists.` },
+          { status: 409 }
+        );
+      }
+    }
+
+    const cleanAdmNo = admissionNumber?.trim() || existing.admissionNumber;
+    if (cleanAdmNo !== existing.admissionNumber) {
+      const duplicateAdm = await prisma.studentProfile.findFirst({
+        where: {
+          admissionNumber: cleanAdmNo,
+          tenantId: existing.tenantId,
+          NOT: { id: existing.id },
+        },
+        select: { id: true },
+      });
+      if (duplicateAdm) {
+        return NextResponse.json(
+          { success: false, message: `Admission number ${cleanAdmNo} is already assigned.` },
+          { status: 409 }
+        );
+      }
+    }
+
+    const fullName =
+      (name || [firstName, lastName].filter(Boolean).join(" ")).trim() || existing.user.name;
 
     const hasAddressInputs =
       address !== undefined ||
@@ -97,7 +169,15 @@ export async function PUT(
 
     let parentConnectId = existing.parentId;
     const hasParentInputs =
-      fatherName !== undefined || motherName !== undefined || fatherPhone !== undefined;
+      fatherName !== undefined ||
+      motherName !== undefined ||
+      fatherPhone !== undefined ||
+      fatherOccupation !== undefined ||
+      motherPhone !== undefined ||
+      motherOccupation !== undefined ||
+      guardianName !== undefined ||
+      guardianPhone !== undefined ||
+      guardianRelation !== undefined;
 
     if (hasParentInputs) {
       if (existing.parentId) {
@@ -106,36 +186,82 @@ export async function PUT(
           data: {
             ...(fatherName !== undefined ? { fatherName: fatherName.trim() || null } : {}),
             ...(motherName !== undefined ? { motherName: motherName.trim() || null } : {}),
-            ...(fatherPhone !== undefined
-              ? {
-                  fatherPhone: fatherPhone.trim() || null,
-                  guardianPhone: fatherPhone.trim() || null,
-                }
+            ...(fatherPhone !== undefined ? { fatherPhone: fatherPhone.trim() || null } : {}),
+            ...(fatherOccupation !== undefined
+              ? { fatherOccupation: fatherOccupation.trim() || null }
               : {}),
-            ...(fatherName || motherName
+            ...(motherPhone !== undefined ? { motherPhone: motherPhone.trim() || null } : {}),
+            ...(motherOccupation !== undefined
+              ? { motherOccupation: motherOccupation.trim() || null }
+              : {}),
+            ...(guardianName !== undefined
+              ? {
+                  guardianName:
+                    guardianName.trim() ||
+                    fatherName?.trim() ||
+                    motherName?.trim() ||
+                    null,
+                }
+              : fatherName || motherName
               ? { guardianName: (fatherName || motherName || "").trim() || null }
+              : {}),
+            ...(guardianPhone !== undefined
+              ? { guardianPhone: guardianPhone.trim() || fatherPhone?.trim() || null }
+              : fatherPhone !== undefined
+              ? { guardianPhone: fatherPhone.trim() || null }
+              : {}),
+            ...(guardianRelation !== undefined
+              ? { guardianRelation: guardianRelation.trim() || null }
               : {}),
             ...(hasAddressInputs ? { residentialAddress: resolvedAddress || null } : {}),
           },
         });
-      } else if (fatherName?.trim() || motherName?.trim() || fatherPhone?.trim()) {
-        const parentEmail = `parent.${(admissionNumber || existing.admissionNumber).toLowerCase()}.${Date.now()}@ideal.edu`;
+      } else if (
+        fatherName?.trim() ||
+        motherName?.trim() ||
+        fatherPhone?.trim() ||
+        guardianName?.trim() ||
+        guardianPhone?.trim()
+      ) {
+        const parentEmail = `parent.${cleanAdmNo.toLowerCase()}.${Date.now()}@ideal.edu`;
+        const defaultPwHash = await hashPassword("student123");
         const parentUser = await prisma.user.create({
           data: {
-            name: fatherName?.trim() || motherName?.trim() || `${fullName}'s Guardian`,
+            name:
+              guardianName?.trim() ||
+              fatherName?.trim() ||
+              motherName?.trim() ||
+              `${fullName}'s Guardian`,
             email: parentEmail,
-            phone: fatherPhone?.trim() || phone?.trim() || null,
+            phone:
+              guardianPhone?.trim() ||
+              fatherPhone?.trim() ||
+              motherPhone?.trim() ||
+              phone?.trim() ||
+              null,
             role: "PARENT",
             tenantId: existing.tenantId,
-            passwordHash: "$2b$10$EpRnTzVlqHNP0.fUbXUwSOuDkGZ/vV2gGSmj7KovLg2oO32E4fR6W",
+            passwordHash: defaultPwHash,
             parentProfile: {
               create: {
                 tenantId: existing.tenantId,
                 fatherName: fatherName?.trim() || null,
                 motherName: motherName?.trim() || null,
                 fatherPhone: fatherPhone?.trim() || phone?.trim() || null,
-                guardianName: fatherName?.trim() || motherName?.trim() || null,
-                guardianPhone: fatherPhone?.trim() || phone?.trim() || null,
+                fatherOccupation: fatherOccupation?.trim() || null,
+                motherPhone: motherPhone?.trim() || null,
+                motherOccupation: motherOccupation?.trim() || null,
+                guardianName:
+                  guardianName?.trim() ||
+                  fatherName?.trim() ||
+                  motherName?.trim() ||
+                  null,
+                guardianPhone:
+                  guardianPhone?.trim() ||
+                  fatherPhone?.trim() ||
+                  phone?.trim() ||
+                  null,
+                guardianRelation: guardianRelation?.trim() || null,
                 residentialAddress: resolvedAddress || null,
               },
             },
@@ -149,12 +275,13 @@ export async function PUT(
     const updated = await prisma.studentProfile.update({
       where: { id },
       data: {
-        ...(admissionNumber ? { admissionNumber: admissionNumber.trim() } : {}),
-        ...(rollNumber ? { rollNumber: rollNumber.trim() } : {}),
+        admissionNumber: cleanAdmNo,
+        ...(rollNumber?.trim() ? { rollNumber: rollNumber.trim() } : {}),
+        ...(admissionDate ? { admissionDate: new Date(admissionDate) } : {}),
         ...(gender ? { gender } : {}),
         ...(dateOfBirth ? { dateOfBirth: new Date(dateOfBirth) } : {}),
         ...(bloodGroup ? { bloodGroup } : {}),
-        ...(religion !== undefined ? { religion: religion || null } : {}),
+        ...(religion !== undefined ? { religion: religion?.trim() || null } : {}),
         ...(hasAddressInputs ? { address: resolvedAddress || null } : {}),
         ...(gradeLevelId ? { gradeLevel: { connect: { id: gradeLevelId } } } : {}),
         ...(sectionId ? { section: { connect: { id: sectionId } } } : {}),
@@ -164,13 +291,23 @@ export async function PUT(
         user: {
           update: {
             name: fullName,
-            ...(email?.trim() ? { email: email.toLowerCase().trim() } : {}),
+            email: cleanEmail,
             ...(phone !== undefined ? { phone: phone?.trim() || null } : {}),
+            ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),
           },
         },
       },
       include: {
-        user: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            isActive: true,
+            isDefaultPassword: true,
+          },
+        },
         gradeLevel: true,
         section: true,
         parent: true,
@@ -199,6 +336,13 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!isAdminCaller(request)) {
+      return NextResponse.json(
+        { success: false, message: "Only Administrators can delete student records." },
+        { status: 403 }
+      );
+    }
+
     const { id } = await params;
 
     const student = await prisma.studentProfile.findUnique({

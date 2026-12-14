@@ -30,8 +30,6 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShadcnSelect } from "@/components/ui/form-field";
-import { MetricCard } from "@/components/common/MetricCard";
-import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
 import ClassSubjectManager from "@/components/modules/ClassSubjectManager";
@@ -248,87 +246,156 @@ export default function AcademicsModule() {
 
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
-      <DashboardBanner
-        badgeText="Curriculum & Timetable"
-        badgeSubtext={activeTenantName}
-        title="Classes, Sections & Routines"
-        description="Configuration of academic grade levels, student section capacity, subject curriculums, and lecture timetables."
-        actions={
-          isAdmin ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setShowAddRoutine(true)}
-                className="cursor-pointer border-primary/30 bg-card hover:bg-primary/10 hover:text-primary"
-              >
-                <Clock className="h-4 w-4 mr-1.5 text-primary" />
-                Add Period Routine
-              </Button>
-              <Button
-                onClick={() => setShowAddClass(true)}
-                className="cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
-              >
-                <Plus className="h-4 w-4 mr-1.5" />
-                Add New Grade Level
-              </Button>
+      {/* Modern Hero Banner */}
+      <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.08] via-card to-chart-2/[0.08] p-5 sm:p-6 shadow-xs">
+        <div className="pointer-events-none absolute -right-14 -top-14 h-44 w-44 rounded-full bg-primary/10 blur-2xl" />
+        <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-chart-2/10 blur-2xl" />
+
+        <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="flex items-start gap-4 max-w-2xl">
+            <div className="hidden sm:flex h-12 w-12 rounded-2xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground items-center justify-center shrink-0 shadow-sm ring-4 ring-primary/10">
+              <Layers className="h-6 w-6" />
             </div>
-          ) : (
-            <Badge
-              variant="outline"
-              className="text-xs py-1.5 px-3 font-semibold bg-primary/10 text-primary border-primary/25 gap-1.5"
-            >
-              <CalendarDays className="h-3.5 w-3.5" />
-              Read-Only Timetable
-            </Badge>
-          )
-        }
-      />
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge
+                  variant="outline"
+                  className="text-[11px] font-semibold bg-primary/12 text-primary border-primary/25 px-2.5 py-0.5 rounded-full gap-1.5"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  Curriculum &amp; Timetable
+                </Badge>
+                {activeTenantName && (
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    {activeTenantName}
+                  </span>
+                )}
+              </div>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+                Classes, Sections &amp; Routines
+              </h1>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Configuration of academic grade levels, student section capacity, subject curriculums, and lecture timetables.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
+            {isAdmin ? (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => setShowAddRoutine(true)}
+                  className="h-9.5 rounded-xl px-3.5 text-xs font-semibold cursor-pointer border-primary/30 bg-card/90 hover:bg-primary/10 hover:text-primary shadow-2xs transition-all"
+                >
+                  <Clock className="h-4 w-4 mr-1.5 text-primary" />
+                  Add Period Routine
+                </Button>
+                <Button
+                  onClick={() => setShowAddClass(true)}
+                  className="h-9.5 rounded-xl px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm transition-all"
+                >
+                  <Plus className="h-4 w-4 mr-1.5" />
+                  Add New Grade Level
+                </Button>
+              </>
+            ) : (
+              <Badge
+                variant="outline"
+                className="text-xs py-1.5 px-3 font-semibold bg-primary/10 text-primary border-primary/25 gap-1.5 rounded-xl"
+              >
+                <CalendarDays className="h-3.5 w-3.5" />
+                Read-Only Timetable
+              </Badge>
+            )}
+          </div>
+        </div>
+      </div>
 
       <CreateClassModal open={showAddClass} onOpenChange={setShowAddClass} />
 
       {/* Variable-Color Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <MetricCard
-          title="Active Classes"
-          value={classes.length}
-          subtitle={classRangeSubtitle}
-          icon={Layers}
-          iconColor="text-primary"
-          iconBg="bg-primary/15"
-          accentClass="border-t-2 border-t-primary bg-gradient-to-br from-primary/[0.06] via-card to-card"
-        />
-        <MetricCard
-          title="Total Sections & Subjects"
-          value={totalSectionsCount}
-          subtitle={`${totalSubjectsCount} configured curriculum subjects`}
-          icon={BookOpen}
-          iconColor="text-chart-2"
-          iconBg="bg-chart-2/15"
-          accentClass="border-t-2 border-t-chart-2 bg-gradient-to-br from-chart-2/[0.06] via-card to-card"
-        />
-        <MetricCard
-          title="Scheduled Routine Periods"
-          value={routines.length}
-          subtitle="Active weekly lecture slots"
-          icon={Clock}
-          iconColor="text-chart-5"
-          iconBg="bg-chart-5/15"
-          accentClass="border-t-2 border-t-chart-5 bg-gradient-to-br from-chart-5/[0.06] via-card to-card"
-        />
+        <div className="group relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-primary/[0.07] via-card to-card p-5 shadow-xs hover:border-primary/35 hover:shadow-sm transition-all">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-primary/75 to-transparent" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-muted-foreground">Active Classes</p>
+              <div className="text-3xl font-extrabold tracking-tight text-foreground">
+                {classes.length}
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary border border-primary/20 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Layers className="h-5 w-5" />
+            </div>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between gap-2">
+            <span className="text-[11px] text-muted-foreground truncate">{classRangeSubtitle}</span>
+            <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-primary/10 text-primary border-primary/20 font-semibold shrink-0">
+              Grade Levels
+            </Badge>
+          </div>
+        </div>
+
+        <div className="group relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-chart-2/[0.07] via-card to-card p-5 shadow-xs hover:border-chart-2/40 hover:shadow-sm transition-all">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-chart-2 via-chart-2/75 to-transparent" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-muted-foreground">Total Sections &amp; Subjects</p>
+              <div className="text-3xl font-extrabold tracking-tight text-foreground">
+                {totalSectionsCount}
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-chart-2/15 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <BookOpen className="h-5 w-5" />
+            </div>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between gap-2">
+            <span className="text-[11px] text-muted-foreground truncate">
+              {totalSubjectsCount} configured curriculum subjects
+            </span>
+            <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-chart-2/10 text-chart-2 border-chart-2/25 font-semibold shrink-0">
+              Curriculum
+            </Badge>
+          </div>
+        </div>
+
+        <div className="group relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-chart-5/[0.07] via-card to-card p-5 shadow-xs hover:border-chart-5/40 hover:shadow-sm transition-all">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-chart-5 via-chart-5/75 to-transparent" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-muted-foreground">Scheduled Routine Periods</p>
+              <div className="text-3xl font-extrabold tracking-tight text-foreground">
+                {routines.length}
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-chart-5/15 text-chart-5 border border-chart-5/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Clock className="h-5 w-5" />
+            </div>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between gap-2">
+            <span className="text-[11px] text-muted-foreground truncate">
+              Active weekly lecture slots
+            </span>
+            <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-chart-5/10 text-chart-5 border-chart-5/25 font-semibold shrink-0">
+              Timetable
+            </Badge>
+          </div>
+        </div>
       </div>
 
       {/* Modern Segmented Tab Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-xl border border-border/80 bg-muted/60 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card/80 p-2 shadow-2xs">
+        <div className="inline-flex flex-wrap items-center gap-1.5">
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={() => setActiveTab("curriculum")}
-            className={`h-9 rounded-lg px-3.5 text-xs font-semibold gap-2 cursor-pointer transition-all ${
+            className={`h-9 rounded-xl px-4 text-xs font-semibold gap-2 cursor-pointer transition-all ${
               activeTab === "curriculum"
-                ? "bg-primary text-primary-foreground hover:bg-primary/95 hover:text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/80"
+                ? "bg-primary text-primary-foreground hover:bg-primary/95 hover:text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/70"
             }`}
           >
             <Layers className="h-3.5 w-3.5" />
@@ -348,10 +415,10 @@ export default function AcademicsModule() {
             variant="ghost"
             size="sm"
             onClick={() => setActiveTab("routines")}
-            className={`h-9 rounded-lg px-3.5 text-xs font-semibold gap-2 cursor-pointer transition-all ${
+            className={`h-9 rounded-xl px-4 text-xs font-semibold gap-2 cursor-pointer transition-all ${
               activeTab === "routines"
-                ? "bg-primary text-primary-foreground hover:bg-primary/95 hover:text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground hover:bg-card/80"
+                ? "bg-primary text-primary-foreground hover:bg-primary/95 hover:text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/70"
             }`}
           >
             <Clock className="h-3.5 w-3.5" />
@@ -366,6 +433,17 @@ export default function AcademicsModule() {
               {routines.length}
             </span>
           </Button>
+        </div>
+
+        <div className="hidden md:flex items-center gap-2 pr-2 text-[11px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted/60 border border-border/70">
+            <BookOpen className="h-3 w-3 text-chart-2" />
+            <strong className="text-foreground">{totalSubjectsCount}</strong> Subjects
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted/60 border border-border/70">
+            <CalendarDays className="h-3 w-3 text-chart-5" />
+            <strong className="text-foreground">{routines.length}</strong> Periods
+          </span>
         </div>
       </div>
 

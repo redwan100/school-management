@@ -203,9 +203,10 @@ model User {
   name          String
   phone         String?
   avatarUrl     String?
-  role          UserRole  @default(STUDENT)
-  isActive      Boolean   @default(true)
-  lastLoginAt   DateTime?
+  role              UserRole  @default(STUDENT)
+  isActive          Boolean   @default(true)
+  isDefaultPassword Boolean   @default(false)
+  lastLoginAt       DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, sanitizeUser } from "@/lib/auth";
+import { hashPassword, sanitizeUser, verifyPassword } from "@/lib/auth";
 import { isClassFeePaid } from "@/lib/fee-matching";
 
 export const dynamic = "force-dynamic";
@@ -152,6 +152,7 @@ export async function PUT(request: Request) {
       emergencyContact,
       address,
       religion,
+      currentPassword,
       newPassword,
     } = body;
 
@@ -172,8 +173,56 @@ export async function PUT(request: Request) {
     const userUpdateData: any = {};
     if (name !== undefined && name.trim()) userUpdateData.name = name.trim();
     if (phone !== undefined) userUpdateData.phone = phone.trim();
-    if (newPassword && newPassword.trim().length >= 6) {
-      userUpdateData.passwordHash = await hashPassword(newPassword.trim());
+
+    if (newPassword !== undefined && newPassword.trim().length > 0) {
+      const cleanNewPw = newPassword.trim();
+      if (cleanNewPw.length < 6) {
+        return NextResponse.json(
+          { success: false, message: "New password must be at least 6 characters long." },
+          { status: 400 }
+        );
+      }
+
+      if (existingUser.role === "STUDENT") {
+        if (!existingUser.isDefaultPassword) {
+          return NextResponse.json(
+            {
+              success: false,
+              message:
+                "You can only change your password once while using the default password. Contact an Administrator to reset your password.",
+            },
+            { status: 403 }
+          );
+        }
+
+        if (cleanNewPw === "student123") {
+          return NextResponse.json(
+            {
+              success: false,
+              message: "Please choose a new password different from the default password ('student123').",
+            },
+            { status: 400 }
+          );
+        }
+
+        if (currentPassword !== undefined && existingUser.passwordHash) {
+          const validCurrent = await verifyPassword(
+            String(currentPassword),
+            existingUser.passwordHash
+          );
+          if (!validCurrent) {
+            return NextResponse.json(
+              { success: false, message: "Current default password is incorrect." },
+              { status: 400 }
+            );
+          }
+        }
+
+        userUpdateData.passwordHash = await hashPassword(cleanNewPw);
+        userUpdateData.isDefaultPassword = false;
+      } else {
+        userUpdateData.passwordHash = await hashPassword(cleanNewPw);
+      }
     }
 
     const updatedUser = await prisma.user.update({

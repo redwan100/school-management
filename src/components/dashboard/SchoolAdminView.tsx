@@ -47,6 +47,7 @@ import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 import { StudentAdmissionModal } from "@/components/modules/StudentAdmissionModal";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
+import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { currencyFormatter } from "@/utils/currencyFormatter";
 
 interface SchoolAdminViewProps {
@@ -75,6 +76,7 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
   const [createStudent, { isLoading: isEnrolling }] = useCreateStudentMutation();
 
   const [showEnrollModal, setShowEnrollModal] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<any | null>(null);
   const [showCreateClass, setShowCreateClass] = useState(false);
   const [studentName, setStudentName] = useState("");
   const [studentEmail, setStudentEmail] = useState("");
@@ -182,10 +184,16 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
         }
       />
 
-      {/* Enroll Student Form Dialog (Shared Complete Admission Modal) */}
+      {/* Enroll & Update Student Form Dialog (Shared Complete Admission Modal) */}
       <StudentAdmissionModal
-        open={showEnrollModal}
-        onOpenChange={setShowEnrollModal}
+        open={showEnrollModal || Boolean(editingStudent)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            setShowEnrollModal(false);
+            setEditingStudent(null);
+          }
+        }}
+        student={editingStudent}
       />
 
       <CreateClassModal
@@ -334,12 +342,13 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
                     <TableHead className="text-xs font-semibold h-10">Class / Section</TableHead>
                     <TableHead className="text-xs font-semibold h-10">Roll</TableHead>
                     <TableHead className="text-xs font-semibold h-10">Parent Contact</TableHead>
+                    <TableHead className="text-xs font-semibold h-10 text-right">Edit</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {students.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={5} className="text-center py-8 text-xs text-muted-foreground">
+                      <TableCell colSpan={6} className="text-center py-8 text-xs text-muted-foreground">
                         No students found matching your search.
                       </TableCell>
                     </TableRow>
@@ -364,7 +373,20 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
                           {st.rollNumber}
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground py-3">
-                          {st.parent?.fatherPhone || "+8801833445566"}
+                          {st.parent?.fatherPhone || st.parent?.guardianPhone || "+8801833445566"}
+                        </TableCell>
+                        <TableCell className="text-right py-3">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-sm"
+                            onClick={() => setEditingStudent(st)}
+                            title={`Edit ${st.user?.name || "student"}`}
+                            aria-label={`Edit ${st.user?.name || "student"}`}
+                            className="text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
+                          >
+                            <WithiconsEditDuo className="h-3.5 w-3.5" />
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))
