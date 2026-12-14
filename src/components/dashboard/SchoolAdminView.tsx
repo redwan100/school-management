@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetDashboardStatsQuery,
   useGetStudentsQuery,
+  useGetClassesQuery,
   useCreateStudentMutation,
 } from "@/redux/api/baseApi";
 import {
@@ -27,6 +28,8 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  Layers,
+  X,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -42,8 +45,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { MetricCard } from "@/components/common/MetricCard";
-import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 import { StudentAdmissionModal } from "@/components/modules/StudentAdmissionModal";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
@@ -63,12 +64,23 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
   });
 
   const [search, setSearch] = useState("");
+  const [classFilter, setClassFilter] = useState("ALL");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(8);
+
+  const { data: classesResponse } = useGetClassesQuery({
+    tenantId: activeTenantId,
+  });
+
+  const classes = useMemo(() => {
+    const raw = classesResponse?.data || [];
+    return [...raw].sort((a: any, b: any) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+  }, [classesResponse?.data]);
 
   const { data: studentsResponse, isFetching: isFetchingStudents } = useGetStudentsQuery({
     tenantId: activeTenantId,
     search,
+    gradeLevelId: classFilter,
     page,
     limit: pageSize,
   });
@@ -157,32 +169,61 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
 
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
-      {/* Banner */}
-      <DashboardBanner
-        badgeText="School Administration Portal"
-        badgeSubtext="Academic Year 2026-2027"
-        title={activeTenantName}
-        description="Comprehensive administration of campus admissions, faculty schedules, tuition invoicing, student attendance, and circulars."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
+      {/* Modern Institutional Hero Banner */}
+      <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.09] via-card to-chart-2/[0.08] p-5 sm:p-6 shadow-xs">
+        <div className="pointer-events-none absolute -right-14 -top-14 h-44 w-44 rounded-full bg-primary/12 blur-2xl" />
+        <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-chart-2/12 blur-2xl" />
+
+        <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="flex items-start gap-4 max-w-2xl">
+            <div className="hidden sm:flex h-12 w-12 rounded-2xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground items-center justify-center shrink-0 shadow-sm ring-4 ring-primary/10">
+              <GraduationCap className="h-6 w-6" />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge
+                  variant="outline"
+                  className="text-[11px] font-semibold bg-primary/12 text-primary border-primary/25 px-2.5 py-0.5 rounded-full gap-1.5"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  School Administration Portal
+                </Badge>
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-muted/70 text-muted-foreground border border-border/70">
+                  <Calendar className="h-3 w-3 text-primary" />
+                  Academic Year 2026-2027
+                </span>
+              </div>
+
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+                {activeTenantName}
+              </h1>
+
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Comprehensive administration of campus admissions, faculty schedules, tuition invoicing, student attendance, and circulars.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
             <Button
               variant="outline"
               onClick={() => setShowCreateClass(true)}
-              className="shadow-xs cursor-pointer"
+              className="h-9.5 rounded-xl px-3.5 text-xs font-semibold cursor-pointer border-primary/30 bg-card/90 hover:bg-primary/10 hover:text-primary shadow-2xs transition-all"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 mr-1 text-primary" />
               Create Class
             </Button>
             <Button
               onClick={() => setShowEnrollModal(!showEnrollModal)}
-              className="shadow-xs cursor-pointer"
+              className="h-9.5 rounded-xl px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm transition-all"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 mr-1" />
               Enroll New Student
             </Button>
           </div>
-        }
-      />
+        </div>
+      </div>
 
       {/* Enroll & Update Student Form Dialog (Shared Complete Admission Modal) */}
       <StudentAdmissionModal
@@ -201,107 +242,184 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
         onOpenChange={setShowCreateClass}
       />
 
-      {/* 4 Standardized Metric Cards */}
+      {/* 4 Variable-Color KPI Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard
-          title="Enrolled Students"
-          value={stats.totalStudents}
-          subtitle="Across Class 9 & Class 10"
-          icon={GraduationCap}
-          trend="+8%"
-          trendPositive={true}
-        />
-        <MetricCard
-          title="Faculty & Staff"
-          value={stats.totalStaff}
-          subtitle="Active departments"
-          icon={Users}
-        />
-        <MetricCard
-          title="Daily Attendance Rate"
-          value={`${stats.dailyAttendanceRate}%`}
-          subtitle="Campus average today"
-          icon={CheckCircle}
-          trend="+2.1%"
-          trendPositive={true}
-          iconColor="text-emerald-600 dark:text-emerald-400"
-          iconBg="bg-emerald-500/10"
-        />
-        <MetricCard
-          title="Fee Collections"
-          value={currencyFormatter(stats.collectedRevenue)}
-          subtitle={`Due: ${currencyFormatter(stats.pendingDues)}`}
-          icon={Receipt}
-          trend="+14%"
-          trendPositive={true}
-          iconColor="text-amber-600 dark:text-amber-400"
-          iconBg="bg-amber-500/10"
-        />
+        <div className="group relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-primary/[0.07] via-card to-card p-5 shadow-xs hover:border-primary/40 hover:shadow-sm transition-all">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-primary/70 to-transparent" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-muted-foreground">Enrolled Students</p>
+              <div className="text-3xl font-extrabold tracking-tight text-foreground">
+                {stats.totalStudents}
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary border border-primary/20 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <GraduationCap className="h-5 w-5" />
+            </div>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center gap-2">
+            <Badge
+              variant="outline"
+              className="text-[10px] font-bold px-1.5 py-0 bg-chart-2/15 text-chart-2 border-chart-2/30"
+            >
+              +8%
+            </Badge>
+            <span className="text-[11px] text-muted-foreground truncate">
+              Across {stats.totalClasses || 10} configured classes
+            </span>
+          </div>
+        </div>
+
+        <div className="group relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-chart-5/[0.07] via-card to-card p-5 shadow-xs hover:border-chart-5/40 hover:shadow-sm transition-all">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-chart-5 via-chart-5/70 to-transparent" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-muted-foreground">Faculty &amp; Staff</p>
+              <div className="text-3xl font-extrabold tracking-tight text-foreground">
+                {stats.totalStaff}
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-chart-5/15 text-chart-5 border border-chart-5/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Users className="h-5 w-5" />
+            </div>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between gap-2">
+            <span className="text-[11px] text-muted-foreground truncate">
+              Active academic departments
+            </span>
+            <Badge
+              variant="outline"
+              className="text-[10px] font-semibold px-1.5 py-0 bg-chart-5/10 text-chart-5 border-chart-5/25 shrink-0"
+            >
+              Staff
+            </Badge>
+          </div>
+        </div>
+
+        <div className="group relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-chart-2/[0.07] via-card to-card p-5 shadow-xs hover:border-chart-2/40 hover:shadow-sm transition-all">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-chart-2 via-chart-2/70 to-transparent" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-muted-foreground">Daily Attendance Rate</p>
+              <div className="text-3xl font-extrabold tracking-tight text-foreground">
+                {stats.dailyAttendanceRate}%
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-chart-2/15 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <CheckCircle className="h-5 w-5" />
+            </div>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center gap-2">
+            <Badge
+              variant="outline"
+              className="text-[10px] font-bold px-1.5 py-0 bg-chart-2/15 text-chart-2 border-chart-2/30"
+            >
+              +2.1%
+            </Badge>
+            <span className="text-[11px] text-muted-foreground truncate">
+              Campus average today
+            </span>
+          </div>
+        </div>
+
+        <div className="group relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-chart-4/[0.08] via-card to-card p-5 shadow-xs hover:border-chart-4/40 hover:shadow-sm transition-all">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-chart-4 via-chart-4/70 to-transparent" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-muted-foreground">Fee Collections</p>
+              <div className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+                {currencyFormatter(stats.collectedRevenue)}
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-chart-4/15 text-chart-4 border border-chart-4/30 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Receipt className="h-5 w-5" />
+            </div>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center gap-2">
+            <Badge
+              variant="outline"
+              className="text-[10px] font-bold px-1.5 py-0 bg-chart-2/15 text-chart-2 border-chart-2/30"
+            >
+              +14%
+            </Badge>
+            <span className="text-[11px] text-muted-foreground truncate">
+              Due: {currencyFormatter(stats.pendingDues)}
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Quick Operations Launchpad */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <button
           onClick={() => onNavigate?.("attendance")}
-          className="flex items-center gap-3 p-3.5 rounded-xl border border-border bg-card hover:bg-accent/50 hover:border-primary/40 transition-all text-left group cursor-pointer shadow-2xs"
+          className="group relative overflow-hidden flex items-center gap-3.5 p-4 rounded-2xl border border-border/80 bg-gradient-to-br from-chart-2/[0.05] via-card to-card hover:border-chart-2/40 hover:shadow-sm hover:-translate-y-0.5 transition-all text-left cursor-pointer"
         >
-          <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform">
+          <div className="h-10 w-10 rounded-xl bg-chart-2/15 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
             <CheckCircle className="h-5 w-5" />
           </div>
-          <div>
-            <div className="text-xs font-semibold text-foreground flex items-center gap-1">
-              Roll Call Sheet
-              <ArrowRight className="h-3 w-3 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-primary" />
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-bold text-foreground flex items-center justify-between gap-1">
+              <span className="truncate">Roll Call Sheet</span>
+              <ArrowRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-chart-2 shrink-0" />
             </div>
-            <div className="text-[11px] text-muted-foreground">Daily attendance logs</div>
+            <div className="text-[11px] text-muted-foreground truncate mt-0.5">
+              Daily attendance logs
+            </div>
           </div>
         </button>
 
         <button
           onClick={() => onNavigate?.("finance")}
-          className="flex items-center gap-3 p-3.5 rounded-xl border border-border bg-card hover:bg-accent/50 hover:border-primary/40 transition-all text-left group cursor-pointer shadow-2xs"
+          className="group relative overflow-hidden flex items-center gap-3.5 p-4 rounded-2xl border border-border/80 bg-gradient-to-br from-chart-4/[0.06] via-card to-card hover:border-chart-4/40 hover:shadow-sm hover:-translate-y-0.5 transition-all text-left cursor-pointer"
         >
-          <div className="p-2.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:scale-105 transition-transform">
+          <div className="h-10 w-10 rounded-xl bg-chart-4/15 text-chart-4 border border-chart-4/30 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
             <DollarSign className="h-5 w-5" />
           </div>
-          <div>
-            <div className="text-xs font-semibold text-foreground flex items-center gap-1">
-              Fee Collections
-              <ArrowRight className="h-3 w-3 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-primary" />
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-bold text-foreground flex items-center justify-between gap-1">
+              <span className="truncate">Fee Collections</span>
+              <ArrowRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-chart-4 shrink-0" />
             </div>
-            <div className="text-[11px] text-muted-foreground">Invoicing & bKash pay</div>
+            <div className="text-[11px] text-muted-foreground truncate mt-0.5">
+              Invoicing &amp; bKash pay
+            </div>
           </div>
         </button>
 
         <button
           onClick={() => onNavigate?.("academics")}
-          className="flex items-center gap-3 p-3.5 rounded-xl border border-border bg-card hover:bg-accent/50 hover:border-primary/40 transition-all text-left group cursor-pointer shadow-2xs"
+          className="group relative overflow-hidden flex items-center gap-3.5 p-4 rounded-2xl border border-border/80 bg-gradient-to-br from-primary/[0.06] via-card to-card hover:border-primary/40 hover:shadow-sm hover:-translate-y-0.5 transition-all text-left cursor-pointer"
         >
-          <div className="p-2.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform">
+          <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary border border-primary/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
             <BookOpen className="h-5 w-5" />
           </div>
-          <div>
-            <div className="text-xs font-semibold text-foreground flex items-center gap-1">
-              Classes & Routine
-              <ArrowRight className="h-3 w-3 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-primary" />
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-bold text-foreground flex items-center justify-between gap-1">
+              <span className="truncate">Classes &amp; Routine</span>
+              <ArrowRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-primary shrink-0" />
             </div>
-            <div className="text-[11px] text-muted-foreground">Timetable & subjects</div>
+            <div className="text-[11px] text-muted-foreground truncate mt-0.5">
+              Timetable &amp; subjects
+            </div>
           </div>
         </button>
 
         <button
           onClick={() => onNavigate?.("exams")}
-          className="flex items-center gap-3 p-3.5 rounded-xl border border-border bg-card hover:bg-accent/50 hover:border-primary/40 transition-all text-left group cursor-pointer shadow-2xs"
+          className="group relative overflow-hidden flex items-center gap-3.5 p-4 rounded-2xl border border-border/80 bg-gradient-to-br from-chart-5/[0.06] via-card to-card hover:border-chart-5/40 hover:shadow-sm hover:-translate-y-0.5 transition-all text-left cursor-pointer"
         >
-          <div className="p-2.5 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 group-hover:scale-105 transition-transform">
+          <div className="h-10 w-10 rounded-xl bg-chart-5/15 text-chart-5 border border-chart-5/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
             <FileCheck2 className="h-5 w-5" />
           </div>
-          <div>
-            <div className="text-xs font-semibold text-foreground flex items-center gap-1">
-              Exams & Marksheet
-              <ArrowRight className="h-3 w-3 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-primary" />
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-bold text-foreground flex items-center justify-between gap-1">
+              <span className="truncate">Exams &amp; Marksheet</span>
+              <ArrowRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-chart-5 shrink-0" />
             </div>
-            <div className="text-[11px] text-muted-foreground">GPA & report cards</div>
+            <div className="text-[11px] text-muted-foreground truncate mt-0.5">
+              GPA &amp; report cards
+            </div>
           </div>
         </button>
       </div>
@@ -310,25 +428,85 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Student Directory Table */}
         <Card className="lg:col-span-2 rounded-xl border border-border bg-card text-card-foreground shadow-xs">
-          <CardHeader className="p-5 pb-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <CardHeader className="p-5 pb-3.5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
-                <CardTitle className="text-sm font-semibold">Active Student Directory</CardTitle>
-                <CardDescription className="text-xs">
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-sm font-semibold">Active Student Directory</CardTitle>
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] font-semibold bg-primary/10 text-primary border-primary/25"
+                  >
+                    {pagination.total} students
+                  </Badge>
+                </div>
+                <CardDescription className="text-xs mt-0.5">
                   Filtered directly from PostgreSQL for <code className="text-xs text-primary">{activeTenantName}</code>
                 </CardDescription>
               </div>
-              <div className="relative w-full sm:w-60">
+              {(search.trim() !== "" || classFilter !== "ALL") && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setSearch("");
+                    setClassFilter("ALL");
+                    setPage(1);
+                  }}
+                  className="h-8 px-2.5 text-xs gap-1 bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 cursor-pointer self-start sm:self-center"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Reset
+                </Button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+              <div className="sm:col-span-5 flex items-center gap-2">
+                <div className="h-8 w-8 rounded-lg bg-primary/12 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+                  <Layers className="h-3.5 w-3.5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <ShadcnSelect
+                    value={classFilter}
+                    onValueChange={(val) => {
+                      setClassFilter(val);
+                      setPage(1);
+                    }}
+                    className="bg-muted/50 border-border/80"
+                    options={[
+                      { value: "ALL", label: "All Classes" },
+                      ...classes.map((c: any) => ({ value: c.id, label: c.name })),
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="relative sm:col-span-7">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <Input
-                  placeholder="Search students..."
+                  placeholder="Search students by name, roll, admission no..."
                   value={search}
                   onChange={(e) => {
                     setSearch(e.target.value);
                     setPage(1);
                   }}
-                  className="h-8 pl-8 text-xs bg-muted/50"
+                  className="h-9 pl-8 pr-7 text-xs bg-muted/50 border-border/80"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setPage(1);
+                    }}
+                    aria-label="Clear student search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           </CardHeader>
@@ -427,21 +605,19 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
                     </span>
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px]">Rows:</span>
-                      <select
-                        aria-label="Students per page"
-                        value={pageSize}
-                        onChange={(e) => {
-                          setPageSize(Number(e.target.value));
+                      <ShadcnSelect
+                        size="sm"
+                        value={String(pageSize)}
+                        onValueChange={(val) => {
+                          setPageSize(Number(val));
                           setPage(1);
                         }}
-                        className="h-7 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground cursor-pointer outline-none focus:ring-1 focus:ring-primary"
-                      >
-                        {[8, 10, 20, 50].map((size) => (
-                          <option key={size} value={size}>
-                            {size}
-                          </option>
-                        ))}
-                      </select>
+                        className="w-[68px] text-xs font-medium bg-background border-border/80 rounded-lg"
+                        options={[8, 10, 20, 50].map((size) => ({
+                          value: String(size),
+                          label: String(size),
+                        }))}
+                      />
                     </div>
                   </div>
 

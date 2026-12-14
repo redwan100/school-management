@@ -648,21 +648,19 @@ export default function StudentsModule() {
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px]">Rows:</span>
-                    <select
-                      aria-label="Students per page"
-                      value={pageSize}
-                      onChange={(e) => {
-                        setPageSize(Number(e.target.value));
+                    <ShadcnSelect
+                      size="sm"
+                      value={String(pageSize)}
+                      onValueChange={(val) => {
+                        setPageSize(Number(val));
                         setPage(1);
                       }}
-                      className="h-7 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground cursor-pointer outline-none focus:ring-1 focus:ring-primary"
-                    >
-                      {[10, 20, 50].map((size) => (
-                        <option key={size} value={size}>
-                          {size}
-                        </option>
-                      ))}
-                    </select>
+                      className="w-[68px] text-xs font-medium bg-background border-border/80 rounded-lg"
+                      options={[10, 20, 50].map((size) => ({
+                        value: String(size),
+                        label: String(size),
+                      }))}
+                    />
                   </div>
                 </div>
 

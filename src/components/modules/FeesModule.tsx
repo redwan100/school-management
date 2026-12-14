@@ -163,9 +163,10 @@ function PaginationFooter({
         <div className="flex items-center gap-1.5">
           <span className="text-[11px]">Rows:</span>
           <ShadcnSelect
+            size="sm"
             value={String(limit)}
             onValueChange={(val) => onPageSizeChange(Number(val))}
-            className="h-7 w-18 text-[11px] bg-background border-border/80"
+            className="w-[68px] text-xs font-medium bg-background border-border/80 rounded-lg"
             options={pageSizeOptions.map((n) => ({
               value: String(n),
               label: String(n),
