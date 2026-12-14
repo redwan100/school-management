@@ -794,6 +794,21 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["Notice", "Stats"],
     }),
+    updateNotice: builder.mutation<any, any>({
+      query: (notice) => ({
+        url: "/notices",
+        method: "PUT",
+        body: notice,
+      }),
+      invalidatesTags: ["Notice", "Stats"],
+    }),
+    deleteNotice: builder.mutation<any, { id: string }>({
+      query: ({ id }) => ({
+        url: `/notices?id=${encodeURIComponent(id)}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Notice", "Stats"],
+    }),
 
     // Institutional Blogs (Rich Text + Approval Workflow)
     getBlogs: builder.query<
@@ -977,6 +992,8 @@ export const {
   useCreateTransportRouteMutation,
   useGetNoticesQuery,
   useCreateNoticeMutation,
+  useUpdateNoticeMutation,
+  useDeleteNoticeMutation,
   useGetBlogsQuery,
   useGetBlogByIdQuery,
   useGetBlogCategoriesQuery,

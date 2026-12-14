@@ -79,6 +79,39 @@ export async function POST(request: Request) {
   }
 }
 
+export async function PUT(request: Request) {
+  try {
+    const body = await request.json();
+    const { id, title, content, targetAudience, isPinned, attachmentUrl } = body;
+
+    if (!id) {
+      return NextResponse.json({ success: false, message: "Notice ID is required" }, { status: 400 });
+    }
+
+    const updateData: any = {};
+    if (title !== undefined) updateData.title = title;
+    if (content !== undefined) updateData.content = content;
+    if (targetAudience !== undefined) updateData.targetAudience = targetAudience;
+    if (isPinned !== undefined) updateData.isPinned = Boolean(isPinned);
+    if (attachmentUrl !== undefined) updateData.attachmentUrl = attachmentUrl || null;
+
+    const updated = await prisma.notice.update({
+      where: { id },
+      data: updateData,
+      include: {
+        createdBy: { select: { name: true, role: true } },
+      },
+    });
+
+    return NextResponse.json({ success: true, data: updated, message: "Notice updated successfully!" });
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: "Failed to update notice", error: String(error) },
+      { status: 500 }
+    );
+  }
+}
+
 export async function DELETE(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
