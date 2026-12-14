@@ -181,8 +181,8 @@ export function DashboardAnalyticsCharts({ charts }: DashboardAnalyticsChartsPro
 
   const classSvgW = 440;
   const classSvgH = 192;
-  const classPadL = 32;
-  const classPadR = 18;
+  const classPadL = 24;
+  const classPadR = 8;
   const classPadT = 34;
   const classPadB = 28;
   const classUsableW = classSvgW - classPadL - classPadR;
@@ -241,8 +241,8 @@ export function DashboardAnalyticsCharts({ charts }: DashboardAnalyticsChartsPro
 
   const svgWidth = 440;
   const svgHeight = 192;
-  const padLeft = 36;
-  const padRight = 18;
+  const padLeft = 42;
+  const padRight = 8;
   const padTop = 34;
   const padBottom = 28;
   const usableW = svgWidth - padLeft - padRight;
@@ -348,7 +348,7 @@ export function DashboardAnalyticsCharts({ charts }: DashboardAnalyticsChartsPro
           </div>
         </CardHeader>
 
-        <CardContent className="p-4 sm:p-5 pt-1 flex-1 flex flex-col justify-between">
+        <CardContent className="px-2 pb-4 pt-1 sm:px-3 flex-1 flex flex-col justify-between">
           {classCoords.length === 0 ? (
             <div className="h-48 flex items-center justify-center text-xs text-muted-foreground">
               No classes configured yet.
@@ -357,7 +357,7 @@ export function DashboardAnalyticsCharts({ charts }: DashboardAnalyticsChartsPro
             <div className="relative w-full">
               <svg
                 viewBox={`0 0 ${classSvgW} ${classSvgH}`}
-                className="w-full h-48 overflow-visible select-none"
+                className="w-full h-auto overflow-visible select-none"
               >
                 <defs>
                   <filter id="classSplineGlow" x="-20%" y="-20%" width="140%" height="140%">
@@ -605,11 +605,11 @@ export function DashboardAnalyticsCharts({ charts }: DashboardAnalyticsChartsPro
           </div>
         </CardHeader>
 
-        <CardContent className="p-4 sm:p-5 pt-1 flex-1 flex flex-col justify-between">
+        <CardContent className="px-2 pb-4 pt-1 sm:px-3 flex-1 flex flex-col justify-between">
           <div className="relative w-full">
             <svg
               viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-              className="w-full h-48 overflow-visible select-none"
+              className="w-full h-auto overflow-visible select-none"
             >
               <defs>
                 <filter id="dashLineGlow" x="-20%" y="-20%" width="140%" height="140%">
