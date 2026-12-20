@@ -9,6 +9,8 @@ import {
   isWeekendIsoDate,
   normalizeWeekendDates,
   normalizeWeekendDays,
+  normalizeWeekendMonths,
+  normalizeWeekendWeeks,
 } from "@/lib/attendance-helpers";
 import {
   useGetInvoicesQuery,
@@ -103,11 +105,19 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
   const exams = examsResponse?.data || [];
   const weekendDays = normalizeWeekendDays(attendanceResponse?.weekendDays);
   const weekendDates = normalizeWeekendDates(attendanceResponse?.weekendDates);
+  const weekendMonths = normalizeWeekendMonths(attendanceResponse?.weekendMonths);
+  const weekendWeeks = normalizeWeekendWeeks(attendanceResponse?.weekendWeeks);
   const rawAttendanceLogs = attendanceResponse?.data || [];
   const attendanceLogs = rawAttendanceLogs.filter(
     (a: any) =>
       !a.date ||
-      !isWeekendIsoDate(getIsoDateFromDbDate(a.date), weekendDays, weekendDates)
+      !isWeekendIsoDate(
+        getIsoDateFromDbDate(a.date),
+        weekendDays,
+        weekendDates,
+        weekendMonths,
+        weekendWeeks
+      )
   );
   const weekdayStats = attendanceResponse?.weekdayStats;
   const elapsedWeekdays = Number(weekdayStats?.elapsedWeekdays || 0);
@@ -576,7 +586,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
             </div>
             <div className="p-3 rounded-lg bg-chart-4/15 border border-chart-4/25 text-center">
               <span className="text-[11px] text-muted-foreground block">
-                Weekends Off ({formatWeekendSummary(weekendDays, weekendDates)})
+                Weekends Off ({formatWeekendSummary(weekendDays, weekendDates, weekendMonths, weekendWeeks)})
               </span>
               <span className="text-lg font-bold text-chart-4">{lateDays} Late</span>
             </div>

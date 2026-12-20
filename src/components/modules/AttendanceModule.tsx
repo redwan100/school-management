@@ -54,15 +54,22 @@ import { CreateClassModal } from "@/components/modules/CreateClassModal";
 import {
   WEEKDAY_OPTIONS,
   countWeekdaysInMonth,
+  formatMonthLabel,
   formatSpecificDateLabel,
+  formatWeekRangeLabel,
+  formatWeekendDayList,
   formatWeekendSummary,
+  getEffectiveWeekendDaysForDate,
   getIsoDateFromDbDate,
   getMostRecentWeekdayIso,
+  getWeekStartIso,
   getWeekdayName,
   getDayOfWeekFromIsoDate,
   isWeekendIsoDate,
   normalizeWeekendDates,
   normalizeWeekendDays,
+  normalizeWeekendMonths,
+  normalizeWeekendWeeks,
 } from "@/lib/attendance-helpers";
 
 type TabType = "STUDENTS" | "STAFF" | "HISTORY" | "ANALYTICS";
@@ -116,8 +123,15 @@ export default function AttendanceModule() {
   const [showCreateClass, setShowCreateClass] = useState(false);
   const [staffSearchQuery, setStaffSearchQuery] = useState("");
   const [showWeekendModal, setShowWeekendModal] = useState(false);
+  const [weekendConfigTab, setWeekendConfigTab] = useState<"WEEKLY" | "MONTH" | "WEEK" | "DATE">("WEEKLY");
   const [draftWeekends, setDraftWeekends] = useState<number[]>([5, 6]);
   const [draftWeekendDates, setDraftWeekendDates] = useState<string[]>([]);
+  const [draftWeekendMonths, setDraftWeekendMonths] = useState<Record<string, number[]>>({});
+  const [draftWeekendWeeks, setDraftWeekendWeeks] = useState<Record<string, number[]>>({});
+  const [targetMonthKey, setTargetMonthKey] = useState(() => todayStr.slice(0, 7));
+  const [targetMonthDays, setTargetMonthDays] = useState<number[]>([5, 6]);
+  const [targetWeekAnchorDate, setTargetWeekAnchorDate] = useState(todayStr);
+  const [targetWeekDays, setTargetWeekDays] = useState<number[]>([5, 6]);
   const [newWeekendDateInput, setNewWeekendDateInput] = useState("");
   const [weekendError, setWeekendError] = useState("");
 
@@ -200,40 +214,78 @@ export default function AttendanceModule() {
   const weekendDates = normalizeWeekendDates(
     studentAttendanceResponse?.weekendDates ?? staffAttendanceResponse?.weekendDates
   );
+  const weekendMonths = normalizeWeekendMonths(
+    studentAttendanceResponse?.weekendMonths ?? staffAttendanceResponse?.weekendMonths
+  );
+  const weekendWeeks = normalizeWeekendWeeks(
+    studentAttendanceResponse?.weekendWeeks ?? staffAttendanceResponse?.weekendWeeks
+  );
   const weekdayStats = studentAttendanceResponse?.weekdayStats || {
     month: selectedMonth,
     weekendDays,
     weekendDates,
-    ...countWeekdaysInMonth(selectedMonth, weekendDays, todayStr, weekendDates),
+    weekendMonths,
+    weekendWeeks,
+    ...countWeekdaysInMonth(selectedMonth, weekendDays, todayStr, weekendDates, weekendMonths, weekendWeeks),
     byStudent: {},
   };
 
-  // Filter out logs falling on configured weekend days or specific weekend dates for student display
+  // Filter out logs falling on configured weekend days/months/weeks/dates
   const studentLogs = rawStudentLogs.filter(
     (log: any) =>
-      !log.date || !isWeekendIsoDate(getIsoDateFromDbDate(log.date), weekendDays, weekendDates)
+      !log.date ||
+      !isWeekendIsoDate(
+        getIsoDateFromDbDate(log.date),
+        weekendDays,
+        weekendDates,
+        weekendMonths,
+        weekendWeeks
+      )
   );
 
-  const isSelectedDateWeekend = isWeekendIsoDate(selectedDate, weekendDays, weekendDates);
+  const isDateWeekend = (iso: string) =>
+    isWeekendIsoDate(iso, weekendDays, weekendDates, weekendMonths, weekendWeeks);
 
-  // Automatically snap selectedDate off configured weekly or specific weekend dates
+  const isSelectedDateWeekend = isDateWeekend(selectedDate);
+  const effectiveForSelectedDate = getEffectiveWeekendDaysForDate(
+    selectedDate,
+    weekendDays,
+    weekendMonths,
+    weekendWeeks
+  );
+
+  // Automatically snap selectedDate off configured weekly, month-wise, week-wise, or specific weekend dates
   useEffect(() => {
-    if (isWeekendIsoDate(selectedDate, weekendDays, weekendDates)) {
-      const snapped = getMostRecentWeekdayIso(selectedDate, weekendDays, weekendDates);
+    if (isWeekendIsoDate(selectedDate, weekendDays, weekendDates, weekendMonths, weekendWeeks)) {
+      const snapped = getMostRecentWeekdayIso(
+        selectedDate,
+        weekendDays,
+        weekendDates,
+        weekendMonths,
+        weekendWeeks
+      );
       if (snapped !== selectedDate) {
         setSelectedDate(snapped);
       }
     }
-  }, [weekendDays.join(","), weekendDates.join(","), selectedDate]);
+  }, [
+    weekendDays.join(","),
+    weekendDates.join(","),
+    JSON.stringify(weekendMonths),
+    JSON.stringify(weekendWeeks),
+    selectedDate,
+  ]);
 
-  // Date Validation Handler (Prevent future dates AND configured weekly/specific weekend dates)
+  // Date Validation Handler (Prevent future dates AND configured weekend dates)
   const handleDateChange = (nextDate: string, allowEmpty = false, setter = setSelectedDate) => {
     if (!nextDate) {
       if (allowEmpty) {
         setDateError("");
         setter("");
       } else {
-        setter(getMostRecentWeekdayIso(todayStr, weekendDays, weekendDates));
+        setter(
+          getMostRecentWeekdayIso(todayStr, weekendDays, weekendDates, weekendMonths, weekendWeeks)
+        );
       }
       return;
     }
@@ -242,16 +294,25 @@ export default function AttendanceModule() {
       setDateError(
         `Advanced / future date (${nextDate}) is not allowed. Date has been kept within today (${todayStr}).`
       );
-      setter(allowEmpty ? "" : getMostRecentWeekdayIso(todayStr, weekendDays, weekendDates));
+      setter(
+        allowEmpty
+          ? ""
+          : getMostRecentWeekdayIso(todayStr, weekendDays, weekendDates, weekendMonths, weekendWeeks)
+      );
       return;
     }
 
-    if (isWeekendIsoDate(nextDate, weekendDays, weekendDates)) {
+    if (isWeekendIsoDate(nextDate, weekendDays, weekendDates, weekendMonths, weekendWeeks)) {
       const dow = getDayOfWeekFromIsoDate(nextDate);
       const isSpecific = weekendDates.includes(nextDate);
+      const eff = getEffectiveWeekendDaysForDate(nextDate, weekendDays, weekendMonths, weekendWeeks);
       setDateError(
         isSpecific
           ? `${nextDate} (${getWeekdayName(dow)}) is configured as a specific weekend/off-date and cannot be selected.`
+          : eff.source === "WEEK"
+          ? `${getWeekdayName(dow)} (${nextDate}) is configured as a weekend for that week and cannot be selected.`
+          : eff.source === "MONTH"
+          ? `${getWeekdayName(dow)} (${nextDate}) is configured as a weekend for ${nextDate.slice(0, 7)} and cannot be selected.`
           : `${getWeekdayName(dow)} (${nextDate}) is configured as a weekend and cannot be selected for attendance.`
       );
       return;
@@ -264,6 +325,15 @@ export default function AttendanceModule() {
   const handleOpenWeekendModal = () => {
     setDraftWeekends([...weekendDays]);
     setDraftWeekendDates([...weekendDates]);
+    setDraftWeekendMonths({ ...weekendMonths });
+    setDraftWeekendWeeks({ ...weekendWeeks });
+    const initMonth = selectedDate.slice(0, 7);
+    setTargetMonthKey(initMonth);
+    setTargetMonthDays(weekendMonths[initMonth] ? [...weekendMonths[initMonth]] : [...weekendDays]);
+    setTargetWeekAnchorDate(selectedDate);
+    const initWk = getWeekStartIso(selectedDate);
+    setTargetWeekDays(weekendWeeks[initWk] ? [...weekendWeeks[initWk]] : [...weekendDays]);
+    setWeekendConfigTab("WEEKLY");
     setNewWeekendDateInput("");
     setWeekendError("");
     setShowWeekendModal(true);
@@ -288,9 +358,12 @@ export default function AttendanceModule() {
     setDraftWeekendDates((prev) => prev.filter((d) => d !== isoDate));
   };
 
-  const toggleDraftWeekendDay = (dayIndex: number) => {
+  const toggleDayInList = (
+    dayIndex: number,
+    setter: React.Dispatch<React.SetStateAction<number[]>>
+  ) => {
     setWeekendError("");
-    setDraftWeekends((prev) => {
+    setter((prev) => {
       if (prev.includes(dayIndex)) {
         return prev.filter((d) => d !== dayIndex);
       }
@@ -299,6 +372,57 @@ export default function AttendanceModule() {
         return prev;
       }
       return [...prev, dayIndex].sort((a, b) => a - b);
+    });
+  };
+
+  const toggleDraftWeekendDay = (dayIndex: number) => toggleDayInList(dayIndex, setDraftWeekends);
+
+  const handleApplyMonthRule = () => {
+    setWeekendError("");
+    if (!/^\d{4}-\d{2}$/.test(targetMonthKey)) {
+      setWeekendError("Please select a valid month.");
+      return;
+    }
+    if (targetMonthDays.length >= 7) {
+      setWeekendError("At least 1 active weekday is required for the month.");
+      return;
+    }
+    setDraftWeekendMonths((prev) => ({
+      ...prev,
+      [targetMonthKey]: [...targetMonthDays].sort((a, b) => a - b),
+    }));
+  };
+
+  const handleRemoveMonthRule = (monthKey: string) => {
+    setDraftWeekendMonths((prev) => {
+      const next = { ...prev };
+      delete next[monthKey];
+      return next;
+    });
+  };
+
+  const handleApplyWeekRule = () => {
+    setWeekendError("");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(targetWeekAnchorDate)) {
+      setWeekendError("Please pick a date inside the target week.");
+      return;
+    }
+    if (targetWeekDays.length >= 7) {
+      setWeekendError("At least 1 active weekday is required for the week.");
+      return;
+    }
+    const wkStart = getWeekStartIso(targetWeekAnchorDate);
+    setDraftWeekendWeeks((prev) => ({
+      ...prev,
+      [wkStart]: [...targetWeekDays].sort((a, b) => a - b),
+    }));
+  };
+
+  const handleRemoveWeekRule = (weekStartIso: string) => {
+    setDraftWeekendWeeks((prev) => {
+      const next = { ...prev };
+      delete next[weekStartIso];
+      return next;
     });
   };
 
@@ -315,6 +439,8 @@ export default function AttendanceModule() {
         tenantId: activeTenantId || "ideal-school",
         weekendDays: draftWeekends,
         weekendDates: draftWeekendDates,
+        weekendMonths: draftWeekendMonths,
+        weekendWeeks: draftWeekendWeeks,
         role: activeRole,
       }).unwrap();
       if (res?.success) {
@@ -680,7 +806,9 @@ export default function AttendanceModule() {
               variant="outline"
               className="text-xs py-1 px-2.5 bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25"
             >
-              Weekend: {formatWeekendSummary(weekendDays, weekendDates)}
+              Weekend: {formatWeekendSummary(weekendDays, weekendDates, weekendMonths, weekendWeeks)}
+              {effectiveForSelectedDate.source !== "GLOBAL" &&
+                ` (${effectiveForSelectedDate.source === "WEEK" ? "Week Rule" : "Month Rule"}: ${formatWeekendDayList(effectiveForSelectedDate.days)})`}
             </Badge>
             <Badge
               variant="outline"
@@ -961,8 +1089,7 @@ export default function AttendanceModule() {
                   <DatePicker
                     value={selectedDate}
                     maxDate={todayStr}
-                    disabledDays={weekendDays}
-                    disabledDates={weekendDates}
+                    isDateDisabled={isDateWeekend}
                     onChange={(val) => handleDateChange(val)}
                     placeholder="Select weekday"
                     className={
@@ -970,7 +1097,12 @@ export default function AttendanceModule() {
                     }
                   />
                   <p className="text-[10px] text-muted-foreground">
-                    Weekends disabled ({formatWeekendSummary(weekendDays, weekendDates)})
+                    Weekends disabled ({formatWeekendDayList(effectiveForSelectedDate.days)}
+                    {effectiveForSelectedDate.source === "WEEK"
+                      ? " • Week Rule"
+                      : effectiveForSelectedDate.source === "MONTH"
+                      ? " • Month Rule"
+                      : ""})
                   </p>
                 </div>
 
@@ -1367,8 +1499,7 @@ export default function AttendanceModule() {
                   <DatePicker
                     value={selectedDate}
                     maxDate={todayStr}
-                    disabledDays={weekendDays}
-                    disabledDates={weekendDates}
+                    isDateDisabled={isDateWeekend}
                     onChange={(val) => handleDateChange(val)}
                     placeholder="Select weekday"
                     className={
@@ -2174,7 +2305,7 @@ export default function AttendanceModule() {
         </form>
       </FormDialog>
 
-      {/* Configure Institutional Weekend Days & Specific Dates Modal (Teacher / Admin / Super Admin) */}
+      {/* Configure Institutional Weekend Days, Month-Wise, Week-Wise & Specific Dates Modal */}
       <FormDialog
         open={showWeekendModal}
         onOpenChange={(open) => {
@@ -2182,16 +2313,25 @@ export default function AttendanceModule() {
           if (!open) setWeekendError("");
         }}
         title="Configure Institutional Weekends & Off-Dates"
-        description="Set weekly recurring off-days and specific calendar dates as weekends. Disabled dates cannot be selected for roll call and are excluded from working weekday counts."
+        description="Set default weekly off-days, override weekends for a specific month or specific week, or block individual dates. Weekend dates cannot be selected and are excluded from working weekday counts."
         icon={UimCalender}
         badgeText="Attendance Schedule"
-        maxWidth="xl"
+        maxWidth="2xl"
         footer={
           <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 w-full">
             <span className="text-[11px] text-muted-foreground text-center sm:text-left">
-              {7 - draftWeekends.length} active weekdays/week &bull;{" "}
-              {countWeekdaysInMonth(selectedMonth, draftWeekends, todayStr, draftWeekendDates).totalMonthWeekdays} working days in {selectedMonth}
-              {draftWeekendDates.length > 0 ? ` (${draftWeekendDates.length} specific date off)` : ""}
+              {countWeekdaysInMonth(
+                selectedMonth,
+                draftWeekends,
+                todayStr,
+                draftWeekendDates,
+                draftWeekendMonths,
+                draftWeekendWeeks
+              ).totalMonthWeekdays}{" "}
+              working days in {formatMonthLabel(selectedMonth)} &bull;{" "}
+              {Object.keys(draftWeekendMonths).length} month rule(s) &bull;{" "}
+              {Object.keys(draftWeekendWeeks).length} week rule(s) &bull;{" "}
+              {draftWeekendDates.length} date(s)
             </span>
             <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
               <Button
@@ -2222,158 +2362,451 @@ export default function AttendanceModule() {
             </div>
           )}
 
-          {/* Section 1: Weekly Recurring Weekends */}
-          <div className="rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/[0.03] via-card to-chart-5/[0.02] p-3.5 sm:p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                1. Weekly Recurring Off-Days
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Button
+          {/* 4-Scope Segmented Switcher */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-muted/60 border border-border/70">
+            {[
+              { id: "WEEKLY", label: "Weekly Default" },
+              { id: "MONTH", label: `Month-Wise (${Object.keys(draftWeekendMonths).length})` },
+              { id: "WEEK", label: `Week-Wise (${Object.keys(draftWeekendWeeks).length})` },
+              { id: "DATE", label: `Specific Dates (${draftWeekendDates.length})` },
+            ].map((tab) => {
+              const active = weekendConfigTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
                   type="button"
-                  size="sm"
-                  variant="outline"
                   onClick={() => {
                     setWeekendError("");
-                    setDraftWeekends([5, 6]);
+                    setWeekendConfigTab(tab.id as any);
                   }}
-                  className="h-7 px-2.5 rounded-lg text-[11px] cursor-pointer"
+                  className={`px-3 py-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? "bg-card text-primary shadow-2xs border border-primary/25"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
                 >
-                  Fri &amp; Sat (BD)
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setWeekendError("");
-                    setDraftWeekends([0, 6]);
-                  }}
-                  className="h-7 px-2.5 rounded-lg text-[11px] cursor-pointer"
-                >
-                  Sat &amp; Sun (Intl)
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setWeekendError("");
-                    setDraftWeekends([5]);
-                  }}
-                  className="h-7 px-2.5 rounded-lg text-[11px] cursor-pointer"
-                >
-                  Friday Only
-                </Button>
-              </div>
-            </div>
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {WEEKDAY_OPTIONS.map((item) => {
-                const isWeekend = draftWeekends.includes(item.day);
-                return (
-                  <button
-                    key={item.day}
+          {/* TAB 1: WEEKLY RECURRING DEFAULT */}
+          {weekendConfigTab === "WEEKLY" && (
+            <div className="rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/[0.03] via-card to-chart-5/[0.02] p-3.5 sm:p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-primary">
+                    Default Weekly Off-Days
+                  </h4>
+                  <p className="text-[11px] text-muted-foreground">
+                    Applies to all months &amp; weeks unless overridden by a Month-Wise or Week-Wise rule.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
                     type="button"
-                    onClick={() => toggleDraftWeekendDay(item.day)}
-                    className={`p-3 rounded-xl border text-left transition-colors cursor-pointer space-y-1.5 ${
-                      isWeekend
-                        ? "border-destructive/40 bg-destructive/[0.06] ring-1 ring-destructive/20"
-                        : "border-chart-2/30 bg-chart-2/[0.05] hover:border-chart-2/50"
-                    }`}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setWeekendError("");
+                      setDraftWeekends([5, 6]);
+                    }}
+                    className="h-7 px-2.5 rounded-lg text-[11px] cursor-pointer"
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-bold text-foreground">{item.label}</span>
-                      <span
-                        className={`h-2 w-2 rounded-full ${
-                          isWeekend ? "bg-destructive" : "bg-chart-2"
-                        }`}
-                      />
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className={`text-[9px] font-semibold px-1.5 py-0 ${
+                    Fri &amp; Sat (BD)
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setWeekendError("");
+                      setDraftWeekends([0, 6]);
+                    }}
+                    className="h-7 px-2.5 rounded-lg text-[11px] cursor-pointer"
+                  >
+                    Sat &amp; Sun (Intl)
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setWeekendError("");
+                      setDraftWeekends([5]);
+                    }}
+                    className="h-7 px-2.5 rounded-lg text-[11px] cursor-pointer"
+                  >
+                    Friday Only
+                  </Button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {WEEKDAY_OPTIONS.map((item) => {
+                  const isWeekend = draftWeekends.includes(item.day);
+                  return (
+                    <button
+                      key={item.day}
+                      type="button"
+                      onClick={() => toggleDraftWeekendDay(item.day)}
+                      className={`p-3 rounded-xl border text-left transition-colors cursor-pointer space-y-1.5 ${
                         isWeekend
-                          ? "bg-destructive/12 text-destructive border-destructive/25"
-                          : "bg-chart-2/12 text-chart-2 border-chart-2/25"
+                          ? "border-destructive/40 bg-destructive/[0.06] ring-1 ring-destructive/20"
+                          : "border-chart-2/30 bg-chart-2/[0.05] hover:border-chart-2/50"
                       }`}
                     >
-                      {isWeekend ? "Weekend (Off)" : "Weekday"}
-                    </Badge>
-                  </button>
-                );
-              })}
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold text-foreground">{item.label}</span>
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            isWeekend ? "bg-destructive" : "bg-chart-2"
+                          }`}
+                        />
+                      </div>
+                      <Badge
+                        variant="outline"
+                        className={`text-[9px] font-semibold px-1.5 py-0 ${
+                          isWeekend
+                            ? "bg-destructive/12 text-destructive border-destructive/25"
+                            : "bg-chart-2/12 text-chart-2 border-chart-2/25"
+                        }`}
+                      >
+                        {isWeekend ? "Weekend (Off)" : "Weekday"}
+                      </Badge>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* Section 2: Specific Date Weekends / Custom Off-Dates */}
-          <div className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.03] p-3.5 sm:p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* TAB 2: MONTH-WISE WEEKEND OVERRIDE */}
+          {weekendConfigTab === "MONTH" && (
+            <div className="rounded-2xl border border-chart-5/20 bg-chart-5/[0.03] p-3.5 sm:p-4 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-chart-5">
+                    Month-Wise Weekend Override
+                  </h4>
+                  <p className="text-[11px] text-muted-foreground">
+                    Set custom weekly off-days for a specific month (e.g. Friday Only during Ramadan/Exam month).
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                <div className="sm:col-span-5 space-y-1.5">
+                  <Label className="text-[11px] font-semibold">Select Month</Label>
+                  <ShadcnSelect
+                    value={targetMonthKey.slice(5, 7)}
+                    onValueChange={(m) => {
+                      const nextKey = `${targetMonthKey.slice(0, 4)}-${m}`;
+                      setTargetMonthKey(nextKey);
+                      setTargetMonthDays(
+                        draftWeekendMonths[nextKey]
+                          ? [...draftWeekendMonths[nextKey]]
+                          : [...draftWeekends]
+                      );
+                    }}
+                    className="w-full h-9 bg-card"
+                    options={[
+                      { value: "01", label: "January" },
+                      { value: "02", label: "February" },
+                      { value: "03", label: "March" },
+                      { value: "04", label: "April" },
+                      { value: "05", label: "May" },
+                      { value: "06", label: "June" },
+                      { value: "07", label: "July" },
+                      { value: "08", label: "August" },
+                      { value: "09", label: "September" },
+                      { value: "10", label: "October" },
+                      { value: "11", label: "November" },
+                      { value: "12", label: "December" },
+                    ]}
+                  />
+                </div>
+                <div className="sm:col-span-3 space-y-1.5">
+                  <Label className="text-[11px] font-semibold">Year</Label>
+                  <ShadcnSelect
+                    value={targetMonthKey.slice(0, 4)}
+                    onValueChange={(y) => {
+                      const nextKey = `${y}-${targetMonthKey.slice(5, 7)}`;
+                      setTargetMonthKey(nextKey);
+                      setTargetMonthDays(
+                        draftWeekendMonths[nextKey]
+                          ? [...draftWeekendMonths[nextKey]]
+                          : [...draftWeekends]
+                      );
+                    }}
+                    className="w-full h-9 bg-card"
+                    options={[
+                      { value: "2025", label: "2025" },
+                      { value: "2026", label: "2026" },
+                      { value: "2027", label: "2027" },
+                      { value: "2028", label: "2028" },
+                    ]}
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <Button
+                    type="button"
+                    onClick={handleApplyMonthRule}
+                    className="w-full h-9 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Apply to {formatMonthLabel(targetMonthKey)}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                {WEEKDAY_OPTIONS.map((item) => {
+                  const isOff = targetMonthDays.includes(item.day);
+                  return (
+                    <button
+                      key={item.day}
+                      type="button"
+                      onClick={() => toggleDayInList(item.day, setTargetMonthDays)}
+                      className={`p-2 rounded-xl border text-center transition-colors cursor-pointer space-y-1 ${
+                        isOff
+                          ? "border-destructive/40 bg-destructive/10 text-destructive"
+                          : "border-chart-2/30 bg-card text-foreground hover:border-chart-2/60"
+                      }`}
+                    >
+                      <span className="block text-xs font-bold">{item.short}</span>
+                      <span className="block text-[9px] font-semibold">
+                        {isOff ? "Off" : "Work"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-2 pt-1 border-t border-border/60">
+                <span className="text-[11px] font-semibold text-muted-foreground block">
+                  Configured Month-Wise Rules ({Object.keys(draftWeekendMonths).length})
+                </span>
+                {Object.keys(draftWeekendMonths).length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground italic">
+                    No month-wise overrides configured. All months use the Weekly Default.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {Object.entries(draftWeekendMonths)
+                      .sort(([a], [b]) => a.localeCompare(b))
+                      .map(([mKey, days]) => (
+                        <div
+                          key={mKey}
+                          className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-xl border border-chart-5/30 bg-card text-xs"
+                        >
+                          <span className="font-bold text-foreground">{formatMonthLabel(mKey)}:</span>
+                          <span className="text-chart-5 font-semibold">
+                            {formatWeekendDayList(days)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveMonthRule(mKey)}
+                            aria-label={`Remove ${mKey}`}
+                            className="h-5 w-5 rounded-lg flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: WEEK-WISE WEEKEND OVERRIDE */}
+          {weekendConfigTab === "WEEK" && (
+            <div className="rounded-2xl border border-chart-3/25 bg-chart-3/[0.03] p-3.5 sm:p-4 space-y-3.5">
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                  2. Specific Date Weekends / Custom Off-Dates
+                <h4 className="text-xs font-bold uppercase tracking-wider text-chart-3">
+                  Week-Wise Weekend Override
                 </h4>
                 <p className="text-[11px] text-muted-foreground">
-                  Pick any specific calendar date (e.g. national holiday or campus off-day) to mark it as weekend.
+                  Pick any date inside a week to configure custom weekend days for that exact Sunday–Saturday week.
                 </p>
               </div>
-              <Badge
-                variant="outline"
-                className="text-[10px] font-semibold bg-card text-amber-700 dark:text-amber-300 border-amber-500/30"
-              >
-                {draftWeekendDates.length} date(s)
-              </Badge>
-            </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <div className="flex-1">
-                <DatePicker
-                  value={newWeekendDateInput}
-                  onChange={setNewWeekendDateInput}
-                  disabledDays={draftWeekends}
-                  disabledDates={draftWeekendDates}
-                  placeholder="Pick specific date to mark as weekend"
-                  className="bg-card"
-                />
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleAddSpecificWeekendDate}
-                disabled={!newWeekendDateInput}
-                className="h-9 px-3.5 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer border-amber-500/35 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add Date
-              </Button>
-            </div>
-
-            {draftWeekendDates.length === 0 ? (
-              <p className="text-[11px] text-muted-foreground italic">
-                No specific weekend dates added yet.
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {draftWeekendDates.map((iso) => (
-                  <div
-                    key={iso}
-                    className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl border border-destructive/25 bg-card text-xs font-medium text-foreground shadow-2xs"
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                <div className="sm:col-span-7 space-y-1.5">
+                  <Label className="text-[11px] font-semibold">
+                    Pick Any Date in Target Week ({formatWeekRangeLabel(targetWeekAnchorDate)})
+                  </Label>
+                  <DatePicker
+                    value={targetWeekAnchorDate}
+                    onChange={(val) => {
+                      if (!val) return;
+                      setTargetWeekAnchorDate(val);
+                      const wkKey = getWeekStartIso(val);
+                      const monthKey = val.slice(0, 7);
+                      setTargetWeekDays(
+                        draftWeekendWeeks[wkKey]
+                          ? [...draftWeekendWeeks[wkKey]]
+                          : draftWeekendMonths[monthKey]
+                          ? [...draftWeekendMonths[monthKey]]
+                          : [...draftWeekends]
+                      );
+                    }}
+                    className="bg-card"
+                  />
+                </div>
+                <div className="sm:col-span-5">
+                  <Button
+                    type="button"
+                    onClick={handleApplyWeekRule}
+                    className="w-full h-9 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer"
                   >
-                    <UimCalender className="h-3.5 w-3.5 text-destructive shrink-0" />
-                    <span>{formatSpecificDateLabel(iso)}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveSpecificWeekendDate(iso)}
-                      aria-label={`Remove ${iso}`}
-                      className="h-5 w-5 rounded-lg flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
+                    <Plus className="h-3.5 w-3.5" />
+                    Apply to This Week
+                  </Button>
+                </div>
               </div>
-            )}
-          </div>
+
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                {WEEKDAY_OPTIONS.map((item) => {
+                  const isOff = targetWeekDays.includes(item.day);
+                  return (
+                    <button
+                      key={item.day}
+                      type="button"
+                      onClick={() => toggleDayInList(item.day, setTargetWeekDays)}
+                      className={`p-2 rounded-xl border text-center transition-colors cursor-pointer space-y-1 ${
+                        isOff
+                          ? "border-destructive/40 bg-destructive/10 text-destructive"
+                          : "border-chart-2/30 bg-card text-foreground hover:border-chart-2/60"
+                      }`}
+                    >
+                      <span className="block text-xs font-bold">{item.short}</span>
+                      <span className="block text-[9px] font-semibold">
+                        {isOff ? "Off" : "Work"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-2 pt-1 border-t border-border/60">
+                <span className="text-[11px] font-semibold text-muted-foreground block">
+                  Configured Week-Wise Rules ({Object.keys(draftWeekendWeeks).length})
+                </span>
+                {Object.keys(draftWeekendWeeks).length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground italic">
+                    No week-wise overrides configured yet.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {Object.entries(draftWeekendWeeks)
+                      .sort(([a], [b]) => a.localeCompare(b))
+                      .map(([wkStart, days]) => (
+                        <div
+                          key={wkStart}
+                          className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-xl border border-chart-3/30 bg-card text-xs"
+                        >
+                          <span className="font-bold text-foreground">
+                            {formatWeekRangeLabel(wkStart)}:
+                          </span>
+                          <span className="text-chart-3 font-semibold">
+                            {formatWeekendDayList(days)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveWeekRule(wkStart)}
+                            aria-label={`Remove week ${wkStart}`}
+                            className="h-5 w-5 rounded-lg flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: SPECIFIC DATE WEEKENDS / CUSTOM OFF-DATES */}
+          {weekendConfigTab === "DATE" && (
+            <div className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.03] p-3.5 sm:p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                    Specific Date Weekends / Custom Off-Dates
+                  </h4>
+                  <p className="text-[11px] text-muted-foreground">
+                    Pick any specific calendar date (e.g. national holiday or campus off-day) to mark it as weekend.
+                  </p>
+                </div>
+                <Badge
+                  variant="outline"
+                  className="text-[10px] font-semibold bg-card text-amber-700 dark:text-amber-300 border-amber-500/30"
+                >
+                  {draftWeekendDates.length} date(s)
+                </Badge>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div className="flex-1">
+                  <DatePicker
+                    value={newWeekendDateInput}
+                    onChange={setNewWeekendDateInput}
+                    isDateDisabled={(iso) =>
+                      isWeekendIsoDate(
+                        iso,
+                        draftWeekends,
+                        draftWeekendDates,
+                        draftWeekendMonths,
+                        draftWeekendWeeks
+                      )
+                    }
+                    placeholder="Pick specific date to mark as weekend"
+                    className="bg-card"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleAddSpecificWeekendDate}
+                  disabled={!newWeekendDateInput}
+                  className="h-9 px-3.5 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer border-amber-500/35 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 shrink-0"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Date
+                </Button>
+              </div>
+
+              {draftWeekendDates.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground italic">
+                  No specific weekend dates added yet.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {draftWeekendDates.map((iso) => (
+                    <div
+                      key={iso}
+                      className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl border border-destructive/25 bg-card text-xs font-medium text-foreground shadow-2xs"
+                    >
+                      <UimCalender className="h-3.5 w-3.5 text-destructive shrink-0" />
+                      <span>{formatSpecificDateLabel(iso)}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSpecificWeekendDate(iso)}
+                        aria-label={`Remove ${iso}`}
+                        className="h-5 w-5 rounded-lg flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </form>
       </FormDialog>
 

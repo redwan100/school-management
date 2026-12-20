@@ -3,30 +3,42 @@ import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
 import { getCallerStudentScope } from "@/lib/student-scope";
 import {
+  WeekendMonthsMap,
+  WeekendWeeksMap,
   countWeekdaysInMonth,
   formatWeekendSummary,
   getDayOfWeekFromIsoDate,
+  getEffectiveWeekendDaysForDate,
   getIsoDateFromDbDate,
   getLocalTodayIso,
   getWeekdayName,
   isWeekendIsoDate,
   normalizeWeekendDates,
   normalizeWeekendDays,
+  normalizeWeekendMonths,
+  normalizeWeekendWeeks,
 } from "@/lib/attendance-helpers";
 
 export const dynamic = "force-dynamic";
 
-async function getTenantWeekendConfig(
-  tenantId?: string | null
-): Promise<{ weekendDays: number[]; weekendDates: string[] }> {
-  if (!tenantId) return { weekendDays: [5, 6], weekendDates: [] };
+async function getTenantWeekendConfig(tenantId?: string | null): Promise<{
+  weekendDays: number[];
+  weekendDates: string[];
+  weekendMonths: WeekendMonthsMap;
+  weekendWeeks: WeekendWeeksMap;
+}> {
+  if (!tenantId) {
+    return { weekendDays: [5, 6], weekendDates: [], weekendMonths: {}, weekendWeeks: {} };
+  }
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    select: { weekendDays: true, weekendDates: true },
+    select: { weekendDays: true, weekendDates: true, weekendMonths: true, weekendWeeks: true },
   });
   return {
     weekendDays: normalizeWeekendDays(tenant?.weekendDays),
     weekendDates: normalizeWeekendDates(tenant?.weekendDates),
+    weekendMonths: normalizeWeekendMonths(tenant?.weekendMonths),
+    weekendWeeks: normalizeWeekendWeeks(tenant?.weekendWeeks),
   };
 }
 
@@ -50,12 +62,20 @@ export async function GET(request: Request) {
       getCallerStudentScope(request, tenantId),
       getTenantWeekendConfig(tenantId),
     ]);
-    const { weekendDays, weekendDates } = weekendConfig;
+    const { weekendDays, weekendDates, weekendMonths, weekendWeeks } = weekendConfig;
 
     // 1. Staff / Teacher Attendance Query
     if (target === "STAFF" || staffId) {
       if (scope.isScoped) {
-        return NextResponse.json({ success: true, target: "STAFF", data: [], weekendDays, weekendDates });
+        return NextResponse.json({
+          success: true,
+          target: "STAFF",
+          data: [],
+          weekendDays,
+          weekendDates,
+          weekendMonths,
+          weekendWeeks,
+        });
       }
       const staffWhere: any = {};
       if (tenantId) staffWhere.tenantId = tenantId;
@@ -76,7 +96,15 @@ export async function GET(request: Request) {
         take: 100,
       });
 
-      return NextResponse.json({ success: true, target: "STAFF", data: staffAttendances, weekendDays, weekendDates });
+      return NextResponse.json({
+        success: true,
+        target: "STAFF",
+        data: staffAttendances,
+        weekendDays,
+        weekendDates,
+        weekendMonths,
+        weekendWeeks,
+      });
     }
 
     // 2. Student Attendance Query
@@ -129,7 +157,9 @@ export async function GET(request: Request) {
       `${mYear}-${String(mIndex + 1).padStart(2, "0")}`,
       weekendDays,
       todayIso,
-      weekendDates
+      weekendDates,
+      weekendMonths,
+      weekendWeeks
     );
 
     const byStudent: Record<
@@ -150,7 +180,7 @@ export async function GET(request: Request) {
 
     for (const log of rawMonthlyLogs) {
       const iso = getIsoDateFromDbDate(log.date);
-      if (isWeekendIsoDate(iso, weekendDays, weekendDates)) continue;
+      if (isWeekendIsoDate(iso, weekendDays, weekendDates, weekendMonths, weekendWeeks)) continue;
 
       if (!byStudent[log.studentId]) {
         byStudent[log.studentId] = {
@@ -196,10 +226,14 @@ export async function GET(request: Request) {
       data: attendances,
       weekendDays,
       weekendDates,
+      weekendMonths,
+      weekendWeeks,
       weekdayStats: {
         month: `${mYear}-${String(mIndex + 1).padStart(2, "0")}`,
         weekendDays,
         weekendDates,
+        weekendMonths,
+        weekendWeeks,
         totalMonthWeekdays,
         elapsedWeekdays,
         byStudent,
@@ -278,11 +312,51 @@ export async function POST(request: Request) {
         nextWeekendDates = normalizeWeekendDates(body.weekendDates);
       }
 
+      let nextWeekendMonths = currentCfg.weekendMonths;
+      if (body.weekendMonths !== undefined) {
+        if (typeof body.weekendMonths !== "object" || Array.isArray(body.weekendMonths) || body.weekendMonths === null) {
+          return NextResponse.json(
+            { success: false, message: "weekendMonths must be a map of YYYY-MM -> weekday numbers." },
+            { status: 400 }
+          );
+        }
+        for (const [, val] of Object.entries(body.weekendMonths)) {
+          if (Array.isArray(val) && new Set(val.map(Number).filter((n) => n >= 0 && n <= 6)).size >= 7) {
+            return NextResponse.json(
+              { success: false, message: "Every month must retain at least 1 active weekday." },
+              { status: 400 }
+            );
+          }
+        }
+        nextWeekendMonths = normalizeWeekendMonths(body.weekendMonths);
+      }
+
+      let nextWeekendWeeks = currentCfg.weekendWeeks;
+      if (body.weekendWeeks !== undefined) {
+        if (typeof body.weekendWeeks !== "object" || Array.isArray(body.weekendWeeks) || body.weekendWeeks === null) {
+          return NextResponse.json(
+            { success: false, message: "weekendWeeks must be a map of weekStart YYYY-MM-DD -> weekday numbers." },
+            { status: 400 }
+          );
+        }
+        for (const [, val] of Object.entries(body.weekendWeeks)) {
+          if (Array.isArray(val) && new Set(val.map(Number).filter((n) => n >= 0 && n <= 6)).size >= 7) {
+            return NextResponse.json(
+              { success: false, message: "Every week must retain at least 1 active weekday." },
+              { status: 400 }
+            );
+          }
+        }
+        nextWeekendWeeks = normalizeWeekendWeeks(body.weekendWeeks);
+      }
+
       await prisma.tenant.update({
         where: { id: tenantId },
         data: {
           weekendDays: nextWeekendDays,
           weekendDates: nextWeekendDates,
+          weekendMonths: nextWeekendMonths,
+          weekendWeeks: nextWeekendWeeks,
         },
       });
 
@@ -290,11 +364,13 @@ export async function POST(request: Request) {
         success: true,
         weekendDays: nextWeekendDays,
         weekendDates: nextWeekendDates,
-        message: `Weekend updated (${formatWeekendSummary(nextWeekendDays, nextWeekendDates)}). Attendance counts active weekdays only.`,
+        weekendMonths: nextWeekendMonths,
+        weekendWeeks: nextWeekendWeeks,
+        message: `Weekend updated (${formatWeekendSummary(nextWeekendDays, nextWeekendDates, nextWeekendMonths, nextWeekendWeeks)}). Attendance counts active weekdays only.`,
       });
     }
 
-    const { weekendDays, weekendDates } = await getTenantWeekendConfig(tenantId);
+    const { weekendDays, weekendDates, weekendMonths, weekendWeeks } = await getTenantWeekendConfig(tenantId);
     const targetDateIso = date ? String(date).slice(0, 10) : getLocalTodayIso();
 
     if (date) {
@@ -319,15 +395,25 @@ export async function POST(request: Request) {
       }
     }
 
-    // Block marking attendance on configured weekend dates (weekly or specific date)
-    if (isWeekendIsoDate(targetDateIso, weekendDays, weekendDates)) {
+    // Block marking attendance on configured weekend dates (specific, week-wise, month-wise, or weekly default)
+    if (isWeekendIsoDate(targetDateIso, weekendDays, weekendDates, weekendMonths, weekendWeeks)) {
       const dow = getDayOfWeekFromIsoDate(targetDateIso);
       const isSpecific = weekendDates.includes(targetDateIso);
+      const { source } = getEffectiveWeekendDaysForDate(
+        targetDateIso,
+        weekendDays,
+        weekendMonths,
+        weekendWeeks
+      );
       return NextResponse.json(
         {
           success: false,
           message: isSpecific
             ? `Cannot mark attendance on ${targetDateIso} (${getWeekdayName(dow)}) because it is configured as a specific weekend/off-date.`
+            : source === "WEEK"
+            ? `Cannot mark attendance on ${getWeekdayName(dow)} (${targetDateIso}) because it is configured as a weekend for this week.`
+            : source === "MONTH"
+            ? `Cannot mark attendance on ${getWeekdayName(dow)} (${targetDateIso}) because it is configured as a weekend for ${targetDateIso.slice(0, 7)}.`
             : `Cannot mark attendance on ${getWeekdayName(dow)} (${targetDateIso}) because it is configured as a weekend.`,
         },
         { status: 400 }

@@ -164,6 +164,8 @@ model Tenant {
   timezone         String             @default("Asia/Dhaka")
   weekendDays      Int[]              @default([5, 6]) // 0=Sun..6=Sat (default Fri & Sat)
   weekendDates     String[]           @default([]) // Specific ISO dates YYYY-MM-DD marked as weekend/off-day
+  weekendMonths    Json?              // Month-wise overrides: { "YYYY-MM": number[] }
+  weekendWeeks     Json?              // Week-wise overrides: { "YYYY-MM-DD" (Sunday week start): number[] }
   subscriptionPlan String             @default("BASIC") // BASIC, PRO, ENTERPRISE
   subscriptionStatus SubscriptionStatus @default(TRIALING)
   trialEndsAt      DateTime?

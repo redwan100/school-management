@@ -6,6 +6,8 @@ import {
   isWeekendIsoDate,
   normalizeWeekendDates,
   normalizeWeekendDays,
+  normalizeWeekendMonths,
+  normalizeWeekendWeeks,
 } from "@/lib/attendance-helpers";
 
 export const dynamic = "force-dynamic";
@@ -167,13 +169,21 @@ export async function GET(request: Request) {
     const collectedRevenue = Number(feeSummary._sum.paidAmount || 0);
     const pendingDues = Math.max(0, totalRevenue - collectedRevenue);
 
-    // Real Attendance Breakdown & Rate (excluding configured tenant weekends & specific off-dates)
+    // Real Attendance Breakdown & Rate (excluding configured tenant weekends, month/week overrides & specific off-dates)
     const weekendDays = normalizeWeekendDays((tenant as any)?.weekendDays);
     const weekendDates = normalizeWeekendDates((tenant as any)?.weekendDates);
+    const weekendMonths = normalizeWeekendMonths((tenant as any)?.weekendMonths);
+    const weekendWeeks = normalizeWeekendWeeks((tenant as any)?.weekendWeeks);
     const weekdayAttendanceLogs = allAttendance.filter(
       (att) =>
         !att.date ||
-        !isWeekendIsoDate(getIsoDateFromDbDate(att.date), weekendDays, weekendDates)
+        !isWeekendIsoDate(
+          getIsoDateFromDbDate(att.date),
+          weekendDays,
+          weekendDates,
+          weekendMonths,
+          weekendWeeks
+        )
     );
     let presentCount = 0;
     let lateCount = 0;
