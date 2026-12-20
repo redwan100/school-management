@@ -875,34 +875,46 @@ export default function ExamRoutineModule() {
                 key={groupCard.gradeLevelId}
                 className={`rounded-2xl border border-border/80 ${stripeTone} bg-card shadow-xs overflow-hidden`}
               >
-                <CardHeader className="p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-primary/[0.05] via-card to-chart-2/[0.05] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline" className={`text-xs font-bold px-2.5 py-0.5 ${classTone}`}>
-                        {groupCard.className}
-                      </Badge>
-                      <CardTitle className="text-base font-bold text-foreground">
-                        {activeGroup?.name} — Exam Routine
-                      </CardTitle>
-                      <Badge
-                        variant="outline"
-                        className="text-[10px] font-semibold bg-primary/10 text-primary border-primary/25"
-                      >
-                        {groupCard.schedules.length} Paper{groupCard.schedules.length === 1 ? "" : "s"}
-                      </Badge>
+                <CardHeader className="p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-primary/[0.06] via-card to-chart-2/[0.06] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-primary/20 to-chart-5/20 border border-primary/25 text-primary flex items-center justify-center shrink-0 shadow-2xs mt-0.5">
+                      <UimCalender className="h-5 w-5" />
                     </div>
-                    <CardDescription className="text-xs text-muted-foreground flex flex-wrap items-center gap-2">
-                      <span>
-                        Official subject-by-subject timetable for {groupCard.className}
-                      </span>
-                      {activeGroup && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/60 border border-border/70 text-[11px] text-foreground/80">
-                          <UimClock className="h-3 w-3 text-primary" />
-                          {new Date(activeGroup.startDate).toLocaleDateString()} &ndash;{" "}
-                          {new Date(activeGroup.endDate).toLocaleDateString()}
-                        </span>
-                      )}
-                    </CardDescription>
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline" className={`text-xs font-bold px-2.5 py-0.5 ${classTone}`}>
+                          {groupCard.className}
+                        </Badge>
+                        <CardTitle className="text-base font-bold text-foreground">
+                          {activeGroup?.name} — Exam Routine
+                        </CardTitle>
+                      </div>
+                      <CardDescription className="text-xs text-muted-foreground flex flex-wrap items-center gap-2">
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] font-semibold bg-primary/10 text-primary border-primary/25"
+                        >
+                          {groupCard.schedules.length} Paper{groupCard.schedules.length === 1 ? "" : "s"}
+                        </Badge>
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] font-semibold bg-chart-2/12 text-chart-2 border-chart-2/30"
+                        >
+                          {groupCard.schedules.reduce(
+                            (sum: number, s: any) => sum + Number(s.totalMarks || 100),
+                            0
+                          )}{" "}
+                          Total Marks
+                        </Badge>
+                        {activeGroup && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-card border border-border/80 text-[11px] font-medium text-foreground/80">
+                            <UimClock className="h-3 w-3 text-primary" />
+                            {new Date(activeGroup.startDate).toLocaleDateString()} &ndash;{" "}
+                            {new Date(activeGroup.endDate).toLocaleDateString()}
+                          </span>
+                        )}
+                      </CardDescription>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
@@ -913,7 +925,7 @@ export default function ExamRoutineModule() {
                       onClick={() =>
                         handleOpenPrintPreview(groupCard.schedules, groupCard.className, false)
                       }
-                      className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-chart-2/35 text-chart-2 bg-chart-2/8 hover:bg-chart-2/15"
+                      className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-chart-2/35 text-chart-2 bg-chart-2/10 hover:bg-chart-2/15 shadow-2xs"
                     >
                       <KubaiDuotonePrinter className="h-4 w-4" />
                       Print {groupCard.className} Routine
@@ -927,7 +939,7 @@ export default function ExamRoutineModule() {
                           onClick={() =>
                             openClassRoutineBuilder(groupCard.gradeLevelId, activeGroup?.id)
                           }
-                          className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 text-primary bg-card hover:bg-primary hover:text-primary-foreground"
+                          className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 text-primary bg-card hover:bg-primary hover:text-primary-foreground shadow-2xs"
                         >
                           <WithiconsEditDuo className="h-3.5 w-3.5" />
                           Edit Routine
@@ -946,7 +958,7 @@ export default function ExamRoutineModule() {
                               })
                             }
                             title={`Delete all papers for ${groupCard.className}`}
-                            className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1 cursor-pointer border-destructive/30 text-destructive bg-destructive/8 hover:bg-destructive/15"
+                            className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1 cursor-pointer border-destructive/30 text-destructive bg-destructive/8 hover:bg-destructive/15 shadow-2xs"
                           >
                             <IcTwotoneDelete className="h-3.5 w-3.5" />
                             Delete
@@ -966,8 +978,10 @@ export default function ExamRoutineModule() {
                         sch.startTime,
                         sch.durationMinutes || 120
                       );
+                      const examDateObj = new Date(sch.examDate);
+
                       return (
-                        <div key={`mob-${sch.id}`} className="p-4 space-y-2.5">
+                        <div key={`mob-${sch.id}`} className="p-4 space-y-3 hover:bg-primary/[0.02]">
                           <div className="flex items-start gap-2.5">
                             {canCreateOrEditExams && (
                               <div className="shrink-0 pt-0.5">
@@ -979,11 +993,13 @@ export default function ExamRoutineModule() {
                                 />
                               </div>
                             )}
+
+                            <div className="h-8 w-8 rounded-lg bg-primary/10 border border-primary/20 text-primary flex items-center justify-center shrink-0 mt-0.5">
+                              <UimCalender className="h-4 w-4" />
+                            </div>
+
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
-                                <span className="h-5 w-5 rounded-full bg-primary/12 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">
-                                  {idx + 1}
-                                </span>
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="text-xs font-bold text-foreground truncate">
                                   {sch.subject?.name || "Subject"}
                                 </span>
@@ -994,20 +1010,21 @@ export default function ExamRoutineModule() {
                                   {sch.subject?.code || "SUB"}
                                 </Badge>
                               </div>
-                              <p className="text-[11px] text-muted-foreground mt-1">
-                                {new Date(sch.examDate).toLocaleDateString("en-GB", {
+                              <p className="text-[11px] text-muted-foreground mt-0.5">
+                                {formatDayName(sch.examDate)} &bull;{" "}
+                                {examDateObj.toLocaleDateString("en-GB", {
                                   day: "2-digit",
                                   month: "short",
                                   year: "numeric",
-                                })}{" "}
-                                &bull; {formatDayName(sch.examDate)}
+                                })}
                               </p>
                             </div>
                           </div>
+
                           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                             <Badge
                               variant="outline"
-                              className="bg-chart-2/12 text-chart-2 border-chart-2/30 gap-1"
+                              className="bg-chart-2/10 text-chart-2 border-chart-2/30 gap-1 rounded-lg py-0.5"
                             >
                               <UimClock className="h-3 w-3" />
                               {sch.startTime || "10:00 AM"}
@@ -1015,16 +1032,16 @@ export default function ExamRoutineModule() {
                             </Badge>
                             <Badge
                               variant="outline"
-                              className="bg-chart-3/10 text-chart-3 border-chart-3/25 gap-1"
+                              className="bg-chart-3/10 text-chart-3 border-chart-3/25 gap-1 rounded-lg py-0.5"
                             >
                               <DoorOpen className="h-3 w-3" />
                               {sch.roomNumber || "Main Hall"}
                             </Badge>
                             <Badge
                               variant="outline"
-                              className="bg-primary/10 text-primary border-primary/20"
+                              className="bg-primary/10 text-primary border-primary/20 rounded-lg py-0.5"
                             >
-                              {Number(sch.totalMarks || 100)} / Pass {Number(sch.passMarks || 33)}
+                              Max {Number(sch.totalMarks || 100)} &bull; Pass {Number(sch.passMarks || 33)}
                             </Badge>
                           </div>
                         </div>
@@ -1032,36 +1049,33 @@ export default function ExamRoutineModule() {
                     })}
                   </div>
 
-                  {/* Desktop Table */}
+                  {/* Desktop Modern Timetable Table */}
                   <div className="hidden md:block overflow-x-auto">
                     <Table>
-                      <TableHeader className="bg-gradient-to-r from-primary/[0.06] via-muted/60 to-chart-5/[0.06]">
-                        <TableRow className="border-b border-border hover:bg-transparent">
+                      <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-chart-2/[0.05] to-chart-5/[0.08]">
+                        <TableRow className="border-b border-border/80 hover:bg-transparent">
                           {canCreateOrEditExams && (
-                            <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-14">
+                            <TableHead className="py-3.5 text-[10.5px] font-bold uppercase tracking-wider text-foreground/75 pl-5 w-16">
                               Actions
                             </TableHead>
                           )}
                           <TableHead
-                            className={`text-[11px] font-bold uppercase tracking-wider text-foreground/80 w-12 ${
+                            className={`py-3.5 text-[10.5px] font-bold uppercase tracking-wider text-foreground/75 ${
                               canCreateOrEditExams ? "" : "pl-5"
                             }`}
                           >
-                            SL
-                          </TableHead>
-                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                             Date &amp; Day
                           </TableHead>
-                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          <TableHead className="py-3.5 text-[10.5px] font-bold uppercase tracking-wider text-foreground/75">
                             Subject &amp; Code
                           </TableHead>
-                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          <TableHead className="py-3.5 text-[10.5px] font-bold uppercase tracking-wider text-foreground/75">
                             Exam Time Slot
                           </TableHead>
-                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          <TableHead className="py-3.5 text-[10.5px] font-bold uppercase tracking-wider text-foreground/75">
                             Room / Hall
                           </TableHead>
-                          <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
+                          <TableHead className="py-3.5 text-[10.5px] font-bold uppercase tracking-wider text-foreground/75 text-right pr-5">
                             Max / Pass
                           </TableHead>
                         </TableRow>
@@ -1075,15 +1089,17 @@ export default function ExamRoutineModule() {
                             sch.startTime,
                             sch.durationMinutes || 120
                           );
+                          const examDateObj = new Date(sch.examDate);
+
                           return (
                             <TableRow
                               key={sch.id}
-                              className={`border-b border-border/50 last:border-none transition-colors hover:bg-primary/[0.04] ${
-                                idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                              className={`group border-b border-border/50 last:border-none transition-colors hover:bg-primary/[0.04] ${
+                                idx % 2 === 1 ? "bg-muted/[0.18]" : "bg-card"
                               }`}
                             >
                               {canCreateOrEditExams && (
-                                <TableCell className="py-3.5 pl-5 w-14">
+                                <TableCell className="py-3.5 pl-5 w-16">
                                   <PaperActionPopover
                                     subjectName={sch.subject?.name || "Subject"}
                                     subjectCode={sch.subject?.code || ""}
@@ -1092,77 +1108,83 @@ export default function ExamRoutineModule() {
                                   />
                                 </TableCell>
                               )}
-                              <TableCell
-                                className={`py-3.5 font-bold text-xs text-muted-foreground ${
-                                  canCreateOrEditExams ? "" : "pl-5"
-                                }`}
-                              >
-                                {idx + 1}
-                              </TableCell>
-                              <TableCell className="py-3.5">
-                                <div className="font-semibold text-xs text-foreground">
-                                  {new Date(sch.examDate).toLocaleDateString("en-GB", {
-                                    day: "2-digit",
-                                    month: "short",
-                                    year: "numeric",
-                                  })}
-                                </div>
-                                <span className="text-[11px] text-muted-foreground">
-                                  {formatDayName(sch.examDate)}
-                                </span>
-                              </TableCell>
-                              <TableCell className="py-3.5">
-                                <div className="font-semibold text-xs text-foreground">
-                                  {sch.subject?.name || "Subject"}
-                                </div>
-                                <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                                  <Badge
-                                    variant="outline"
-                                    className="text-[10px] px-1.5 py-0 bg-primary/10 text-primary border-primary/25"
-                                  >
-                                    {sch.subject?.code || "SUB"}
-                                  </Badge>
-                                  {sch.instructions && (
-                                    <span className="text-[10px] text-muted-foreground truncate max-w-[200px]">
-                                      {sch.instructions}
+                              <TableCell className={`py-3.5 ${canCreateOrEditExams ? "" : "pl-5"}`}>
+                                <div className="flex items-center gap-2.5">
+                                  <div className="h-8 w-8 rounded-lg bg-primary/10 border border-primary/20 text-primary flex items-center justify-center shrink-0">
+                                    <UimCalender className="h-4 w-4" />
+                                  </div>
+                                  <div>
+                                    <div className="font-bold text-xs text-foreground">
+                                      {examDateObj.toLocaleDateString("en-GB", {
+                                        day: "2-digit",
+                                        month: "short",
+                                        year: "numeric",
+                                      })}
+                                    </div>
+                                    <span className="text-[11px] text-muted-foreground">
+                                      {formatDayName(sch.examDate)}
                                     </span>
-                                  )}
+                                  </div>
                                 </div>
                               </TableCell>
                               <TableCell className="py-3.5">
-                                <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                                <div className="flex items-center gap-2.5">
+                                  <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary/15 to-chart-5/15 border border-primary/20 text-primary flex items-center justify-center shrink-0">
+                                    <BookOpen className="h-3.5 w-3.5" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="font-bold text-xs text-foreground truncate">
+                                      {sch.subject?.name || "Subject"}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                      <Badge
+                                        variant="outline"
+                                        className="text-[10px] font-semibold px-1.5 py-0 bg-primary/10 text-primary border-primary/25"
+                                      >
+                                        {sch.subject?.code || "SUB"}
+                                      </Badge>
+                                      {sch.instructions && (
+                                        <span
+                                          className="text-[10px] text-muted-foreground truncate max-w-[190px]"
+                                          title={sch.instructions}
+                                        >
+                                          &bull; {sch.instructions}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              </TableCell>
+                              <TableCell className="py-3.5">
+                                <div className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-chart-2/25 bg-chart-2/[0.06]">
                                   <UimClock className="h-3.5 w-3.5 text-chart-2 shrink-0" />
-                                  <span>
+                                  <span className="text-xs font-semibold text-foreground whitespace-nowrap">
                                     {sch.startTime || "10:00 AM"}
                                     {endTimeLabel ? ` – ${endTimeLabel}` : ""}
                                   </span>
-                                </div>
-                                <Badge
-                                  variant="outline"
-                                  className="mt-1 text-[10px] font-semibold px-1.5 py-0 bg-chart-5/12 text-chart-5 border-chart-5/25"
-                                >
-                                  {durationLabel}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="py-3.5">
-                                {sch.roomNumber ? (
                                   <Badge
                                     variant="outline"
-                                    className="text-[11px] font-medium bg-chart-3/10 text-chart-3 border-chart-3/25 gap-1"
+                                    className="text-[10px] font-bold px-1.5 py-0 bg-chart-5/12 text-chart-5 border-chart-5/30"
                                   >
-                                    <DoorOpen className="h-3 w-3" />
-                                    {sch.roomNumber}
+                                    {durationLabel}
                                   </Badge>
-                                ) : (
-                                  <span className="text-xs text-muted-foreground">Main Hall</span>
-                                )}
+                                </div>
+                              </TableCell>
+                              <TableCell className="py-3.5">
+                                <Badge
+                                  variant="outline"
+                                  className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-chart-3/10 text-chart-3 border-chart-3/25 gap-1.5"
+                                >
+                                  <DoorOpen className="h-3.5 w-3.5" />
+                                  {sch.roomNumber || "Main Hall"}
+                                </Badge>
                               </TableCell>
                               <TableCell className="py-3.5 text-right pr-5">
-                                <div className="inline-flex items-center justify-end gap-1.5 text-[11px]">
-                                  <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20 font-bold">
+                                <div className="inline-flex items-center justify-end gap-1 rounded-xl border border-border/70 bg-muted/30 p-1 text-[11px]">
+                                  <span className="px-2 py-0.5 rounded-lg bg-primary/12 text-primary font-bold">
                                     {Number(sch.totalMarks || 100)}
                                   </span>
-                                  <span className="px-2 py-0.5 rounded-md bg-chart-2/12 text-chart-2 border border-chart-2/25 font-bold">
+                                  <span className="px-2 py-0.5 rounded-lg bg-chart-2/15 text-chart-2 font-bold">
                                     Pass {Number(sch.passMarks || 33)}
                                   </span>
                                 </div>
@@ -1172,6 +1194,24 @@ export default function ExamRoutineModule() {
                         })}
                       </TableBody>
                     </Table>
+                  </div>
+
+                  {/* Card Footer Summary */}
+                  <div className="px-5 py-2.5 border-t border-border/60 bg-gradient-to-r from-muted/30 via-card to-primary/[0.03] flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span>
+                      Chronological schedule for{" "}
+                      <strong className="text-foreground">{groupCard.className}</strong>
+                    </span>
+                    <span className="font-medium text-foreground/80">
+                      {groupCard.schedules.length} Subject{groupCard.schedules.length === 1 ? "" : "s"}{" "}
+                      &bull; Aggregate Marks:{" "}
+                      <strong className="text-primary">
+                        {groupCard.schedules.reduce(
+                          (sum: number, s: any) => sum + Number(s.totalMarks || 100),
+                          0
+                        )}
+                      </strong>
+                    </span>
                   </div>
                 </CardContent>
               </Card>
