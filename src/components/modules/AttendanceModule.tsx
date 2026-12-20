@@ -27,6 +27,10 @@ import {
   Filter,
   History,
   Plus,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  X,
 } from "lucide-react";
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
@@ -149,10 +153,12 @@ export default function AttendanceModule() {
   const [editCheckOut, setEditCheckOut] = useState("");
   const [deletingRecord, setDeletingRecord] = useState<any | null>(null);
 
-  // History Tab Filter States
+  // History Tab Filter & Pagination States
   const [historyTarget, setHistoryTarget] = useState<"STUDENT" | "STAFF">("STUDENT");
   const [historyDate, setHistoryDate] = useState("");
   const [historySearch, setHistorySearch] = useState("");
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyLimit, setHistoryLimit] = useState(10);
 
   // Queries
   const { data: classesResponse } = useGetClassesQuery({
@@ -187,11 +193,18 @@ export default function AttendanceModule() {
     { skip: isStudentOrParent }
   );
 
-  const { data: historyAttendanceResponse, refetch: refetchHistoryAtt } = useGetAttendanceQuery(
+  const {
+    data: historyAttendanceResponse,
+    isFetching: isFetchingHistory,
+    refetch: refetchHistoryAtt,
+  } = useGetAttendanceQuery(
     {
       tenantId: activeTenantId,
       target: historyTarget,
       date: historyDate || undefined,
+      page: historyPage,
+      limit: historyLimit,
+      search: historySearch.trim() || undefined,
     },
     { skip: isStudentOrParent }
   );
@@ -859,13 +872,7 @@ export default function AttendanceModule() {
             className="gap-2 text-xs font-semibold h-9 rounded-lg cursor-pointer"
           >
             <History className="h-4 w-4" />
-            {canDelete ? "Attendance Logs (Edit / Delete)" : "Attendance Logs (Edit)"}
-            <Badge
-              variant={activeTab === "HISTORY" ? "ghost" : "outline"}
-              className={getTabBadgeClass(activeTab === "HISTORY")}
-            >
-              {canDelete ? "Admin CRUD" : "Edit Only"}
-            </Badge>
+            Attendance Logs
           </Button>
         )}
 
@@ -1732,129 +1739,168 @@ export default function AttendanceModule() {
         </div>
       )}
 
-      {/* TAB 3: ATTENDANCE HISTORY & ADMIN EDIT / DELETE */}
+      {/* TAB 3: ATTENDANCE HISTORY LOGS */}
       {activeTab === "HISTORY" && (() => {
-        const rawHistoryRows = historyAttendanceResponse?.data || [];
-        const hq = historySearch.trim().toLowerCase();
-        const filteredHistoryRows = hq
-          ? rawHistoryRows.filter((row: any) => {
-              const name = (
-                historyTarget === "STUDENT"
-                  ? row.student?.user?.name
-                  : row.staff?.user?.name
-              )?.toLowerCase() || "";
-              const email = (
-                historyTarget === "STUDENT"
-                  ? row.student?.user?.email
-                  : row.staff?.user?.email
-              )?.toLowerCase() || "";
-              const meta = (
-                historyTarget === "STUDENT"
-                  ? `${row.student?.rollNumber || ""} ${row.student?.admissionNumber || ""}`
-                  : `${row.staff?.department?.name || ""} ${row.staff?.employeeId || ""}`
-              ).toLowerCase();
-              return name.includes(hq) || email.includes(hq) || meta.includes(hq);
-            })
-          : rawHistoryRows;
+        const historyRows = historyAttendanceResponse?.data || [];
+        const historyPagination = historyAttendanceResponse?.pagination || {
+          page: historyPage,
+          limit: historyLimit,
+          total: historyRows.length,
+          totalPages: 1,
+          hasPrevPage: false,
+          hasNextPage: false,
+        };
+        const safeTotalPages = Math.max(1, historyPagination.totalPages || 1);
+        const startIdx =
+          historyPagination.total === 0
+            ? 0
+            : (historyPagination.page - 1) * historyPagination.limit + 1;
+        const endIdx = Math.min(
+          historyPagination.total,
+          historyPagination.page * historyPagination.limit
+        );
+        const visiblePages: Array<number | "ellipsis"> = [];
+        for (let p = 1; p <= safeTotalPages; p++) {
+          if (
+            p === 1 ||
+            p === safeTotalPages ||
+            (p >= historyPagination.page - 1 && p <= historyPagination.page + 1)
+          ) {
+            visiblePages.push(p);
+          } else if (visiblePages[visiblePages.length - 1] !== "ellipsis") {
+            visiblePages.push("ellipsis");
+          }
+        }
 
         return (
         <div className="space-y-6">
           <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
-            <div className="px-4 py-2.5 bg-gradient-to-r from-primary/[0.06] via-muted/25 to-chart-5/[0.04] border-b border-border/60 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[11px]">
-                <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
+            <div className="px-5 py-3 bg-gradient-to-r from-primary/[0.07] via-muted/30 to-chart-5/[0.05] border-b border-border/60 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="h-2 w-2 rounded-full bg-primary ring-4 ring-primary/15 shrink-0" />
                 <span className="font-semibold text-foreground">
                   {historyTarget === "STUDENT" ? "Student Attendance Audit Logs" : "Faculty & Staff Attendance Logs"}
                 </span>
-                <span className="text-muted-foreground">&bull;</span>
-                <span className="text-muted-foreground">
+                <span className="text-muted-foreground/70">&bull;</span>
+                <span className="text-muted-foreground text-[11px] font-medium">
                   {historyDate ? `Filtered: ${formatSpecificDateLabel(historyDate)}` : "Showing all recorded dates"}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 <Badge
                   variant="outline"
-                  className="text-[10px] font-semibold py-0.5 px-2 bg-card text-foreground border-border"
+                  className="text-[11px] font-semibold py-0.5 px-2.5 rounded-full bg-card/90 text-foreground border-border/80 shadow-2xs"
                 >
-                  {filteredHistoryRows.length} Record(s)
+                  {historyPagination.total} Record(s)
                 </Badge>
                 <Badge
                   variant="outline"
-                  className="text-[10px] font-semibold py-0.5 px-2 bg-primary/10 text-primary border-primary/25"
+                  className="text-[11px] font-semibold py-0.5 px-2.5 rounded-full bg-primary/10 text-primary border-primary/20"
                 >
                   Max Date: Today
                 </Badge>
               </div>
             </div>
 
-            <div className="p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:items-end gap-3 flex-1">
-                <div className="space-y-1.5 lg:w-56">
-                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <UserCheck className="h-3.5 w-3.5 text-primary" />
-                    Roster Target
-                  </Label>
+            <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
+              <div className="lg:col-span-3 flex flex-col gap-1.5 min-w-0">
+                <Label className="h-4 text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 leading-none">
+                  <UserCheck className="h-3.5 w-3.5 text-primary shrink-0" />
+                  <span>Roster Target</span>
+                </Label>
+                <div className="w-full">
                   <ShadcnSelect
                     value={historyTarget}
-                    onValueChange={(val) => setHistoryTarget(val as "STUDENT" | "STAFF")}
-                    className="w-full h-10 rounded-xl bg-background/80 border-border/80 font-medium shadow-2xs"
+                    onValueChange={(val) => {
+                      setHistoryTarget(val as "STUDENT" | "STAFF");
+                      setHistoryPage(1);
+                    }}
+                    className="w-full data-[size=default]:h-10 h-10 rounded-xl bg-background/70 border-border/80 text-xs font-medium shadow-2xs hover:border-primary/40 transition-colors"
                     options={[
                       { value: "STUDENT", label: "Students Attendance" },
                       { value: "STAFF", label: "Teachers & Staff Attendance" },
                     ]}
                   />
                 </div>
+              </div>
 
-                <div className="space-y-1.5 lg:w-52">
-                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <UimCalender className="h-3.5 w-3.5 text-primary" />
-                    Filter by Date
-                  </Label>
-                  <DatePicker
-                    value={historyDate}
-                    maxDate={todayStr}
-                    isDateDisabled={isDateWeekend}
-                    clearable
-                    placeholder="All dates (optional)"
-                    onChange={(val) => handleDateChange(val, true, setHistoryDate)}
-                    className="h-10 rounded-xl bg-background/80 border-border/80 font-medium shadow-2xs hover:border-primary/40 transition-colors"
+              <div className="lg:col-span-3 flex flex-col gap-1.5 min-w-0">
+                <Label className="h-4 text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 leading-none">
+                  <UimCalender className="h-3.5 w-3.5 text-primary shrink-0" />
+                  <span>Filter by Date</span>
+                </Label>
+                <DatePicker
+                  value={historyDate}
+                  maxDate={todayStr}
+                  isDateDisabled={isDateWeekend}
+                  clearable
+                  placeholder="All dates (optional)"
+                  onChange={(val) => {
+                    handleDateChange(val, true, setHistoryDate);
+                    setHistoryPage(1);
+                  }}
+                  className="h-10 rounded-xl bg-background/70 border-border/80 text-xs font-medium shadow-2xs hover:border-primary/40 transition-colors"
+                />
+              </div>
+
+              <div className="lg:col-span-4 flex flex-col gap-1.5 min-w-0">
+                <Label className="h-4 text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 leading-none">
+                  <Search className="h-3.5 w-3.5 text-primary shrink-0" />
+                  <span>Search Logs</span>
+                </Label>
+                <div className="relative w-full">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary/75 pointer-events-none" />
+                  <Input
+                    type="text"
+                    placeholder={
+                      historyTarget === "STUDENT"
+                        ? "Name, roll, admission ID..."
+                        : "Name, Emp ID, department..."
+                    }
+                    value={historySearch}
+                    onChange={(e) => {
+                      setHistorySearch(e.target.value);
+                      setHistoryPage(1);
+                    }}
+                    className={`h-10 rounded-xl text-xs pl-8.5 w-full bg-background/70 border-border/80 font-medium shadow-2xs hover:border-primary/40 focus-visible:border-primary/50 transition-colors ${
+                      historySearch ? "pr-8" : "pr-3"
+                    }`}
                   />
-                </div>
-
-                <div className="space-y-1.5 lg:flex-1 lg:max-w-xs">
-                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Search className="h-3.5 w-3.5 text-primary" />
-                    Search Logs
-                  </Label>
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary/75" />
-                    <Input
-                      type="text"
-                      placeholder={
-                        historyTarget === "STUDENT"
-                          ? "Name, roll, admission ID..."
-                          : "Name, Emp ID, department..."
-                      }
-                      value={historySearch}
-                      onChange={(e) => setHistorySearch(e.target.value)}
-                      className="h-10 rounded-xl text-xs pl-8 w-full bg-background/80 border-border/80 shadow-2xs"
-                    />
-                  </div>
+                  {historySearch && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHistorySearch("");
+                        setHistoryPage(1);
+                      }}
+                      aria-label="Clear search"
+                      title="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer transition-colors"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="lg:col-span-2 flex items-end">
                 <Button
+                  type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => {
                     setHistoryDate("");
                     setHistorySearch("");
+                    setHistoryPage(1);
                     refetchHistoryAtt();
                   }}
-                  className="h-10 rounded-xl px-4 text-xs font-semibold cursor-pointer bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30"
+                  className={`h-10 w-full rounded-xl px-4 text-xs font-semibold cursor-pointer shadow-2xs transition-all ${
+                    historyDate || historySearch
+                      ? "bg-primary/5 border-primary/30 text-primary hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30"
+                      : "bg-background/70 border-border/80 text-foreground hover:bg-muted/60 hover:border-border"
+                  }`}
                 >
-                  <Filter className="h-3.5 w-3.5 mr-1.5" />
+                  <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
                   Reset Filter
                 </Button>
               </div>
@@ -1877,7 +1923,7 @@ export default function AttendanceModule() {
                 variant="outline"
                 className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
               >
-                {filteredHistoryRows.length} Records Found
+                {historyPagination.total} Records Found
               </Badge>
             </CardHeader>
             <CardContent className="p-0">
@@ -1906,7 +1952,7 @@ export default function AttendanceModule() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredHistoryRows.length === 0 ? (
+                    {historyRows.length === 0 ? (
                       <TableRow>
                         <TableCell
                           colSpan={6}
@@ -1916,7 +1962,7 @@ export default function AttendanceModule() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredHistoryRows.map((row: any, idx: number) => {
+                      historyRows.map((row: any, idx: number) => {
                         const dateDisplay = row.date
                           ? new Date(row.date).toLocaleDateString("en-GB")
                           : "-";
@@ -1930,7 +1976,7 @@ export default function AttendanceModule() {
                             : row.staff?.user?.email;
                         const subtext =
                           historyTarget === "STUDENT"
-                            ? `Roll #${row.student?.rollNumber || "-"} · Adm: ${
+                            ? `${row.student?.gradeLevel?.name ? `${row.student.gradeLevel.name} · ` : ""}Roll #${row.student?.rollNumber || "-"} · Adm: ${
                                 row.student?.admissionNumber || "-"
                               }`
                             : `${row.staff?.department?.name || "Academics"} · ${
@@ -2030,6 +2076,102 @@ export default function AttendanceModule() {
                     )}
                   </TableBody>
                 </Table>
+              </div>
+
+              {/* Backend Pagination Footer */}
+              <div className="px-5 py-3.5 border-t border-border/70 bg-gradient-to-r from-muted/30 via-card to-primary/[0.03] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                  <span>
+                    Showing{" "}
+                    <strong className="text-foreground font-semibold">
+                      {startIdx}–{endIdx}
+                    </strong>{" "}
+                    of{" "}
+                    <strong className="text-foreground font-semibold">
+                      {historyPagination.total}
+                    </strong>{" "}
+                    logs
+                  </span>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px]">Rows:</span>
+                    <ShadcnSelect
+                      size="sm"
+                      value={String(historyLimit)}
+                      onValueChange={(val) => {
+                        setHistoryLimit(Number(val));
+                        setHistoryPage(1);
+                      }}
+                      className="w-[68px] text-xs font-medium bg-background border-border/80 rounded-lg"
+                      options={[
+                        { value: "10", label: "10" },
+                        { value: "20", label: "20" },
+                        { value: "50", label: "50" },
+                      ]}
+                    />
+                  </div>
+
+                  {isFetchingHistory && (
+                    <span className="text-[11px] text-primary font-medium animate-pulse">
+                      Syncing...
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1 self-end sm:self-auto">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!historyPagination.hasPrevPage || isFetchingHistory}
+                    onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                    className="h-8 px-2.5 text-xs gap-1 rounded-lg bg-card border-border/80 cursor-pointer disabled:opacity-45"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </Button>
+
+                  <div className="hidden xs:flex sm:flex items-center gap-1">
+                    {visiblePages.map((item, i) =>
+                      item === "ellipsis" ? (
+                        <span
+                          key={`el-${i}`}
+                          className="px-1.5 text-xs text-muted-foreground select-none"
+                        >
+                          …
+                        </span>
+                      ) : (
+                        <Button
+                          key={item}
+                          type="button"
+                          size="sm"
+                          variant={item === historyPagination.page ? "default" : "outline"}
+                          disabled={isFetchingHistory}
+                          onClick={() => setHistoryPage(item)}
+                          className={`h-8 min-w-8 px-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                            item === historyPagination.page
+                              ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                              : "bg-card text-foreground border-border/80 hover:bg-primary/10 hover:text-primary"
+                          }`}
+                        >
+                          {item}
+                        </Button>
+                      )
+                    )}
+                  </div>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!historyPagination.hasNextPage || isFetchingHistory}
+                    onClick={() => setHistoryPage((p) => Math.min(safeTotalPages, p + 1))}
+                    className="h-8 px-2.5 text-xs gap-1 rounded-lg bg-card border-border/80 cursor-pointer disabled:opacity-45"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>

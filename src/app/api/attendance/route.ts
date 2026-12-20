@@ -51,6 +51,10 @@ export async function GET(request: Request) {
     const studentId = searchParams.get("studentId");
     const staffId = searchParams.get("staffId");
     const dateStr = searchParams.get("date");
+    const search = (searchParams.get("search") || "").trim();
+    const hasPageParam = searchParams.has("page") || searchParams.has("limit");
+    const requestedPage = Math.max(1, Number(searchParams.get("page")) || 1);
+    const requestedLimit = Math.min(100, Math.max(1, Number(searchParams.get("limit")) || 10));
     const monthParam =
       searchParams.get("month") ||
       (dateStr && /^\d{4}-\d{2}/.test(dateStr)
@@ -81,6 +85,18 @@ export async function GET(request: Request) {
       if (tenantId) staffWhere.tenantId = tenantId;
       if (staffId) staffWhere.staffId = staffId;
       if (dateStr) staffWhere.date = new Date(dateStr);
+      if (search) {
+        staffWhere.OR = [
+          { staff: { employeeId: { contains: search, mode: "insensitive" } } },
+          { staff: { user: { name: { contains: search, mode: "insensitive" } } } },
+          { staff: { user: { email: { contains: search, mode: "insensitive" } } } },
+          { staff: { department: { name: { contains: search, mode: "insensitive" } } } },
+        ];
+      }
+
+      const staffTotal = hasPageParam ? await prisma.staffAttendance.count({ where: staffWhere }) : 0;
+      const staffTotalPages = hasPageParam ? Math.max(1, Math.ceil(staffTotal / requestedLimit)) : 1;
+      const safeStaffPage = hasPageParam ? Math.min(requestedPage, staffTotalPages) : 1;
 
       const staffAttendances = await prisma.staffAttendance.findMany({
         where: staffWhere,
@@ -92,14 +108,25 @@ export async function GET(request: Request) {
             },
           },
         },
-        orderBy: { date: "desc" },
-        take: 100,
+        orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+        skip: hasPageParam ? (safeStaffPage - 1) * requestedLimit : undefined,
+        take: hasPageParam ? requestedLimit : 100,
       });
 
       return NextResponse.json({
         success: true,
         target: "STAFF",
         data: staffAttendances,
+        pagination: hasPageParam
+          ? {
+              page: safeStaffPage,
+              limit: requestedLimit,
+              total: staffTotal,
+              totalPages: staffTotalPages,
+              hasPrevPage: safeStaffPage > 1,
+              hasNextPage: safeStaffPage < staffTotalPages,
+            }
+          : undefined,
         weekendDays,
         weekendDates,
         weekendMonths,
@@ -115,6 +142,15 @@ export async function GET(request: Request) {
     if (dateStr) where.date = new Date(dateStr);
     if (scope.isScoped) {
       where.studentId = { in: scope.studentIds };
+    }
+    if (search) {
+      where.OR = [
+        { student: { rollNumber: { contains: search, mode: "insensitive" } } },
+        { student: { admissionNumber: { contains: search, mode: "insensitive" } } },
+        { student: { user: { name: { contains: search, mode: "insensitive" } } } },
+        { student: { user: { email: { contains: search, mode: "insensitive" } } } },
+        { section: { name: { contains: search, mode: "insensitive" } } },
+      ];
     }
 
     // Monthly range for weekday-based student present calculation
@@ -134,17 +170,25 @@ export async function GET(request: Request) {
       monthlyWhere.studentId = { in: scope.studentIds };
     }
 
+    const totalCount = hasPageParam ? await prisma.studentAttendance.count({ where }) : 0;
+    const totalPages = hasPageParam ? Math.max(1, Math.ceil(totalCount / requestedLimit)) : 1;
+    const safePage = hasPageParam ? Math.min(requestedPage, totalPages) : 1;
+
     const [attendances, rawMonthlyLogs] = await Promise.all([
       prisma.studentAttendance.findMany({
         where,
         include: {
           student: {
-            include: { user: { select: { name: true, email: true } } },
+            include: {
+              user: { select: { name: true, email: true } },
+              gradeLevel: { select: { name: true } },
+            },
           },
           section: true,
         },
-        orderBy: { date: "desc" },
-        take: 200,
+        orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+        skip: hasPageParam ? (safePage - 1) * requestedLimit : undefined,
+        take: hasPageParam ? requestedLimit : 200,
       }),
       prisma.studentAttendance.findMany({
         where: monthlyWhere,
@@ -224,6 +268,16 @@ export async function GET(request: Request) {
       success: true,
       target: "STUDENT",
       data: attendances,
+      pagination: hasPageParam
+        ? {
+            page: safePage,
+            limit: requestedLimit,
+            total: totalCount,
+            totalPages,
+            hasPrevPage: safePage > 1,
+            hasNextPage: safePage < totalPages,
+          }
+        : undefined,
       weekendDays,
       weekendDates,
       weekendMonths,

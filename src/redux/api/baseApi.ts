@@ -742,8 +742,22 @@ export const baseApi = createApi({
     }),
 
     // Attendance
-    getAttendance: builder.query<any, { tenantId?: string | null; sectionId?: string; date?: string; month?: string; studentId?: string; staffId?: string; target?: string }>({
-      query: ({ tenantId, sectionId, date, month, studentId, staffId, target }) => {
+    getAttendance: builder.query<
+      any,
+      {
+        tenantId?: string | null;
+        sectionId?: string;
+        date?: string;
+        month?: string;
+        studentId?: string;
+        staffId?: string;
+        target?: string;
+        page?: number;
+        limit?: number;
+        search?: string;
+      }
+    >({
+      query: ({ tenantId, sectionId, date, month, studentId, staffId, target, page, limit, search }) => {
         const params = new URLSearchParams();
         if (tenantId) params.append("tenantId", tenantId);
         if (sectionId) params.append("sectionId", sectionId);
@@ -752,6 +766,9 @@ export const baseApi = createApi({
         if (studentId) params.append("studentId", studentId);
         if (staffId) params.append("staffId", staffId);
         if (target) params.append("target", target);
+        if (page !== undefined) params.append("page", String(page));
+        if (limit !== undefined) params.append("limit", String(limit));
+        if (search) params.append("search", search);
         return `/attendance?${params.toString()}`;
       },
       providesTags: ["Attendance"],
