@@ -526,6 +526,8 @@ export default function ExpenseTrackerModule() {
     "INCOME_EXPENDITURE"
   );
   const [auditSearch, setAuditSearch] = useState("");
+  const [hoveredCatIdx, setHoveredCatIdx] = useState<number | null>(null);
+  const [hoveredSessionIdx, setHoveredSessionIdx] = useState<number | null>(null);
 
   if (isStudentOrParent) {
     return (
@@ -1004,6 +1006,24 @@ export default function ExpenseTrackerModule() {
     [summary.sessionComparison]
   );
 
+  const totalCatAmount = useMemo(
+    () =>
+      (summary.categoryBreakdown || []).reduce(
+        (acc: number, c: any) => acc + Number(c.amount || 0),
+        0
+      ),
+    [summary.categoryBreakdown]
+  );
+
+  const totalSessionAmount = useMemo(
+    () =>
+      (summary.sessionComparison || []).reduce(
+        (acc: number, s: any) => acc + Number(s.amount || 0),
+        0
+      ),
+    [summary.sessionComparison]
+  );
+
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
       <DashboardBanner
@@ -1199,67 +1219,158 @@ export default function ExpenseTrackerModule() {
       {/* TAB 1: OVERVIEW, FUNDS, DEPT BUDGETS & ANALYTICS */}
       {activeTab === "overview" && (
         <div className="space-y-6">
-          {!isTeacher && (
-            <Card className="rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/[0.04] via-card to-chart-2/[0.04] p-5 shadow-xs space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-bold text-foreground">
-                    Fee Collection vs Operational Expenditure Reconciliation
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Live institutional cashflow health comparing student fee inflows against paid expenses
-                  </p>
-                </div>
-                <Badge
-                  variant="outline"
-                  className={`text-xs font-bold px-3 py-1 ${
-                    summary.surplusDeficit >= 0
-                      ? "bg-chart-2/12 text-chart-2 border-chart-2/30"
-                      : "bg-destructive/12 text-destructive border-destructive/30"
-                  }`}
-                >
-                  {summary.surplusDeficit >= 0 ? "Surplus: " : "Deficit: "}
-                  {currencyFormatter(Math.abs(summary.surplusDeficit))}
-                </Badge>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="p-3.5 rounded-xl bg-card border border-border/70">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
-                    Fee Revenue Collected
-                  </span>
-                  <p className="text-lg font-extrabold text-chart-2 mt-1">
-                    {currencyFormatter(summary.feeCollectedTotal)}
-                  </p>
-                </div>
-                <div className="p-3.5 rounded-xl bg-card border border-border/70">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
-                    Total Expenses Paid
-                  </span>
-                  <p className="text-lg font-extrabold text-primary mt-1">
-                    {currencyFormatter(summary.totalPaidOutflow)}
-                  </p>
-                </div>
-                <div className="p-3.5 rounded-xl bg-card border border-border/70">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
-                    Expense-to-Income Ratio
-                  </span>
-                  <p className="text-lg font-extrabold text-chart-5 mt-1">
-                    {summary.feeCollectedTotal > 0
-                      ? `${Math.round((summary.totalPaidOutflow / summary.feeCollectedTotal) * 100)}%`
-                      : "0%"}
-                  </p>
-                </div>
-              </div>
-            </Card>
-          )}
+          {!isTeacher && (() => {
+            const feeRev = Number(summary.feeCollectedTotal || 0);
+            const paidOut = Number(summary.totalPaidOutflow || 0);
+            const totalFlow = Math.max(1, feeRev + paidOut);
+            const inflowShare = Math.round((feeRev / totalFlow) * 100);
+            const outflowShare = Math.round((paidOut / totalFlow) * 100);
+            const expenseRatio = feeRev > 0 ? Math.round((paidOut / feeRev) * 100) : 0;
+            const isSurplus = summary.surplusDeficit >= 0;
+
+            return (
+              <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+                <div className={`h-1 w-full ${isSurplus ? "bg-gradient-to-r from-chart-2 via-primary to-chart-5" : "bg-gradient-to-r from-destructive via-amber-500 to-primary"}`} />
+                <CardContent className="p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="h-10 w-10 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+                        {isSurplus ? (
+                          <TrendingUp className="h-5 w-5 text-chart-2" />
+                        ) : (
+                          <TrendingDown className="h-5 w-5 text-destructive" />
+                        )}
+                      </span>
+                      <div>
+                        <h3 className="text-sm sm:text-base font-bold text-foreground">
+                          Fee Collection vs Operational Expenditure Reconciliation
+                        </h3>
+                        <p className="text-xs text-muted-foreground">
+                          Live institutional cashflow health comparing student fee inflows against paid expenses
+                        </p>
+                      </div>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={`text-xs font-bold px-3.5 py-1.5 rounded-xl shrink-0 ${
+                        isSurplus
+                          ? "bg-chart-2/12 text-chart-2 border-chart-2/30"
+                          : "bg-destructive/12 text-destructive border-destructive/30"
+                      }`}
+                    >
+                      {isSurplus ? "Net Surplus: " : "Net Deficit: "}
+                      {currencyFormatter(Math.abs(summary.surplusDeficit))}
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                    <div className="p-4 rounded-xl bg-chart-2/[0.04] border border-chart-2/20 flex items-start justify-between gap-3">
+                      <div className="space-y-1 min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-chart-2">
+                          Fee Revenue Collected
+                        </span>
+                        <p className="text-xl font-extrabold text-foreground truncate">
+                          {currencyFormatter(feeRev)}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Reconciled tuition &amp; fee inflows
+                        </p>
+                      </div>
+                      <span className="h-8 w-8 rounded-lg bg-chart-2/12 text-chart-2 flex items-center justify-center shrink-0">
+                        <TrendingUp className="h-4 w-4" />
+                      </span>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-primary/[0.04] border border-primary/20 flex items-start justify-between gap-3">
+                      <div className="space-y-1 min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                          Total Expenses Paid
+                        </span>
+                        <p className="text-xl font-extrabold text-foreground truncate">
+                          {currencyFormatter(paidOut)}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Disbursed &amp; approved vouchers
+                        </p>
+                      </div>
+                      <span className="h-8 w-8 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0">
+                        <Receipt className="h-4 w-4" />
+                      </span>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-chart-5/[0.04] border border-chart-5/20 flex items-start justify-between gap-3">
+                      <div className="space-y-1 min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-chart-5">
+                          Expense-to-Income Ratio
+                        </span>
+                        <p className="text-xl font-extrabold text-foreground truncate">
+                          {expenseRatio}%
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {expenseRatio > 100
+                            ? "Spending exceeds fee revenue"
+                            : "Within collected fee revenue"}
+                        </p>
+                      </div>
+                      <span className="h-8 w-8 rounded-lg bg-chart-5/12 text-chart-5 flex items-center justify-center shrink-0">
+                        <BarChart3 className="h-4 w-4" />
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Proportional Cashflow Split Bar */}
+                  <div className="p-3 rounded-xl bg-muted/30 border border-border/60 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-foreground">
+                        Cashflow Mix ({inflowShare}% Inflow vs {outflowShare}% Outflow)
+                      </span>
+                      <div className="flex items-center gap-3 text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full bg-chart-2" />
+                          Fees ({currencyFormatter(feeRev)})
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full bg-primary" />
+                          Expenses ({currencyFormatter(paidOut)})
+                        </span>
+                      </div>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden flex gap-0.5">
+                      <div
+                        className="h-full bg-chart-2 transition-all duration-500 rounded-l-full"
+                        style={{ width: `${Math.max(2, inflowShare)}%` }}
+                      />
+                      <div
+                        className={`h-full transition-all duration-500 rounded-r-full ${isSurplus ? "bg-primary" : "bg-destructive"}`}
+                        style={{ width: `${Math.max(2, outflowShare)}%` }}
+                      />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })()}
 
           {/* Fund Ledgers (Admin / Accountant) */}
           {!isTeacher && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-foreground">
-                  Fund-Based Accounting Ledgers ({funds.length})
-                </h3>
+            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+              <CardHeader className="p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-primary/[0.04] via-card to-chart-5/[0.03] flex flex-row flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-8 w-8 rounded-xl bg-primary/12 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+                    <Wallet className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <CardTitle className="text-sm font-bold flex items-center gap-2">
+                      Fund-Based Accounting Ledgers
+                      <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/25">
+                        {funds.length} Funds
+                      </Badge>
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Segregated institutional reserves tracking remaining balances &amp; disbursement utilization
+                    </CardDescription>
+                  </div>
+                </div>
                 {isFinanceStaff && (
                   <Button
                     type="button"
@@ -1271,70 +1382,105 @@ export default function ExpenseTrackerModule() {
                       setBAmount("100000");
                       setShowBudgetModal("FUND");
                     }}
-                    className="h-8 px-3 text-xs gap-1 cursor-pointer border-primary/25 text-primary"
+                    className="h-8 px-3 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer border-primary/25 text-primary hover:bg-primary/8"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add Fund
                   </Button>
                 )}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-                {funds.map((fund: any) => {
-                  const pct =
-                    fund.allocatedBalance > 0
-                      ? Math.min(100, Math.round((fund.spent / fund.allocatedBalance) * 100))
-                      : 0;
-                  return (
-                    <Card
-                      key={fund.id}
-                      className="rounded-xl border border-border/80 bg-card p-4 space-y-2.5 shadow-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] font-bold bg-primary/10 text-primary border-primary/25"
-                        >
-                          {fund.code}
-                        </Badge>
-                        <span className="text-[10px] font-semibold text-muted-foreground">
-                          {pct}% used
-                        </span>
+              </CardHeader>
+              <CardContent className="p-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {funds.map((fund: any, idx: number) => {
+                    const pct =
+                      fund.allocatedBalance > 0
+                        ? Math.min(100, Math.round((fund.spent / fund.allocatedBalance) * 100))
+                        : 0;
+                    const accentStrips = [
+                      "bg-primary",
+                      "bg-chart-2",
+                      "bg-chart-5",
+                      "bg-chart-3",
+                      "bg-chart-4",
+                    ];
+                    const stripCls = accentStrips[idx % accentStrips.length];
+                    return (
+                      <div
+                        key={fund.id}
+                        className="rounded-xl border border-border/80 bg-gradient-to-b from-card to-muted/15 overflow-hidden shadow-2xs hover:border-primary/35 transition-colors flex flex-col justify-between"
+                      >
+                        <div className={`h-1 w-full ${stripCls}`} />
+                        <div className="p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] font-bold bg-primary/10 text-primary border-primary/25 rounded-md"
+                            >
+                              {fund.code}
+                            </Badge>
+                            <Badge
+                              variant="outline"
+                              className={`text-[10px] font-semibold rounded-md ${
+                                pct >= 100
+                                  ? "bg-destructive/10 text-destructive border-destructive/25"
+                                  : pct >= 80
+                                  ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                  : "bg-muted text-muted-foreground border-border/70"
+                              }`}
+                            >
+                              {pct}% used
+                            </Badge>
+                          </div>
+
+                          <div>
+                            <p className="text-xs font-bold text-foreground truncate">{fund.name}</p>
+                            <p className="text-lg font-extrabold text-chart-2 mt-0.5 tracking-tight">
+                              {currencyFormatter(fund.remaining)}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground">
+                              Remaining balance
+                            </p>
+                          </div>
+
+                          <div className="space-y-1.5 pt-1">
+                            <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  pct >= 100 ? "bg-destructive" : pct >= 80 ? "bg-amber-500" : stripCls
+                                }`}
+                                style={{ width: `${Math.max(pct > 0 ? 4 : 0, pct)}%` }}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                              <span>Allocated: <strong className="text-foreground">{currencyFormatter(fund.allocatedBalance)}</strong></span>
+                              <span>Spent: <strong className="text-foreground">{currencyFormatter(fund.spent || 0)}</strong></span>
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-xs font-bold text-foreground truncate">{fund.name}</p>
-                        <p className="text-sm font-extrabold text-chart-2 mt-0.5">
-                          {currencyFormatter(fund.remaining)}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground">
-                          of {currencyFormatter(fund.allocatedBalance)}
-                        </p>
-                      </div>
-                      <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            pct >= 100 ? "bg-destructive" : pct >= 80 ? "bg-amber-500" : "bg-primary"
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </Card>
-                  );
-                })}
-              </div>
-            </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
           )}
 
-          {/* Departmental Budget Utilization (80% & 100% Warnings) */}
+          {/* Departmental Budget Utilization & Event Tracking */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs">
-              <CardHeader className="pb-3 border-b border-border/70 flex flex-row items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-sm font-bold">
-                    Departmental Budget Utilization
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    Automatic threshold alerts at 80% (Amber) and 100% (Red)
-                  </CardDescription>
+            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+              <CardHeader className="p-5 pb-3.5 border-b border-border/70 bg-gradient-to-r from-primary/[0.04] via-card to-transparent flex flex-row flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-8 w-8 rounded-xl bg-primary/12 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+                    <Building2 className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <CardTitle className="text-sm font-bold">
+                      Departmental Budget Utilization
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Automatic threshold alerts at 80% (Amber) and 100% (Red)
+                    </CardDescription>
+                  </div>
                 </div>
                 {isFinanceStaff && (
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1348,7 +1494,7 @@ export default function ExpenseTrackerModule() {
                         setDeptError("");
                         setShowNewDeptModal(true);
                       }}
-                      className="h-8 px-2.5 text-xs gap-1 cursor-pointer border-border hover:border-primary/35 hover:text-primary"
+                      className="h-8 px-2.5 rounded-xl text-xs font-medium gap-1 cursor-pointer border-border hover:border-primary/35 hover:text-primary"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Add Department
@@ -1365,7 +1511,7 @@ export default function ExpenseTrackerModule() {
                         setBAmount("120000");
                         setShowBudgetModal("DEPT");
                       }}
-                      className="h-8 px-3 text-xs gap-1 cursor-pointer border-primary/25 text-primary"
+                      className="h-8 px-3 rounded-xl text-xs font-semibold gap-1 cursor-pointer border-primary/25 text-primary hover:bg-primary/8"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Set Budget
@@ -1373,70 +1519,104 @@ export default function ExpenseTrackerModule() {
                   </div>
                 )}
               </CardHeader>
-              <CardContent className="pt-4 space-y-3">
+              <CardContent className="p-4 sm:p-5 space-y-3">
                 {departmentBudgets.length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-6 text-center">
+                  <p className="text-xs text-muted-foreground py-8 text-center">
                     No departmental budgets configured yet. Click &ldquo;Set Budget&rdquo; to allocate limits.
                   </p>
                 ) : (
-                  departmentBudgets.map((db: any) => (
-                    <div
-                      key={db.id}
-                      className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-foreground">
-                          {db.department?.name || "Department"} ({db.fiscalYear})
-                        </span>
-                        <Badge
-                          variant="outline"
-                          className={`text-[10px] font-bold ${
-                            db.alertLevel === "EXCEEDED_100"
-                              ? "bg-destructive/12 text-destructive border-destructive/30"
+                  departmentBudgets.map((db: any) => {
+                    const remaining = Math.max(0, Number(db.annualLimit || 0) - Number(db.spent || 0));
+                    return (
+                      <div
+                        key={db.id}
+                        className="p-3.5 rounded-xl border border-border/75 bg-muted/15 hover:bg-card hover:border-primary/30 transition-colors space-y-2.5 shadow-2xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="h-7 w-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                              <Building2 className="h-3.5 w-3.5" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-foreground truncate">
+                                {db.department?.name || "Department"}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground">
+                                Session {db.fiscalYear}
+                              </p>
+                            </div>
+                          </div>
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] font-bold shrink-0 ${
+                              db.alertLevel === "EXCEEDED_100"
+                                ? "bg-destructive/12 text-destructive border-destructive/30"
+                                : db.alertLevel === "WARNING_80"
+                                ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                : "bg-chart-2/12 text-chart-2 border-chart-2/30"
+                            }`}
+                          >
+                            {db.alertLevel === "EXCEEDED_100"
+                              ? `100%+ Exceeded (${db.usagePercent}%)`
                               : db.alertLevel === "WARNING_80"
-                              ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30"
-                              : "bg-chart-2/12 text-chart-2 border-chart-2/30"
-                          }`}
-                        >
-                          {db.alertLevel === "EXCEEDED_100"
-                            ? `100%+ Exceeded (${db.usagePercent}%)`
-                            : db.alertLevel === "WARNING_80"
-                            ? `80%+ Warning (${db.usagePercent}%)`
-                            : `${db.usagePercent}% Used`}
-                        </Badge>
+                              ? `80%+ Warning (${db.usagePercent}%)`
+                              : `${db.usagePercent}% Used`}
+                          </Badge>
+                        </div>
+
+                        <div className="relative h-2.5 w-full rounded-full bg-muted overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              db.alertLevel === "EXCEEDED_100"
+                                ? "bg-destructive"
+                                : db.alertLevel === "WARNING_80"
+                                ? "bg-amber-500"
+                                : "bg-chart-2"
+                            }`}
+                            style={{ width: `${Math.min(100, db.usagePercent)}%` }}
+                          />
+                          <div
+                            title="80% Alert Threshold"
+                            className="absolute top-0 bottom-0 left-[80%] w-0.5 bg-amber-500/60"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 pt-0.5 text-[10px]">
+                          <div>
+                            <span className="text-muted-foreground block">Spent</span>
+                            <span className="font-bold text-foreground">{currencyFormatter(db.spent)}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Remaining</span>
+                            <span className="font-bold text-chart-2">{currencyFormatter(remaining)}</span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-muted-foreground block">Annual Limit</span>
+                            <span className="font-bold text-foreground">{currencyFormatter(db.annualLimit)}</span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            db.alertLevel === "EXCEEDED_100"
-                              ? "bg-destructive"
-                              : db.alertLevel === "WARNING_80"
-                              ? "bg-amber-500"
-                              : "bg-chart-2"
-                          }`}
-                          style={{ width: `${Math.min(100, db.usagePercent)}%` }}
-                        />
-                      </div>
-                      <div className="flex justify-between text-[11px] text-muted-foreground">
-                        <span>Spent: {currencyFormatter(db.spent)}</span>
-                        <span>Limit: {currencyFormatter(db.annualLimit)}</span>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </CardContent>
             </Card>
 
             {/* Event & Project Budgets vs Actual */}
-            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs">
-              <CardHeader className="pb-3 border-b border-border/70 flex flex-row items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-sm font-bold">
-                    Event &amp; Project Spend Tracking
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    Budget vs. Actual comparison across tagged campus events
-                  </CardDescription>
+            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+              <CardHeader className="p-5 pb-3.5 border-b border-border/70 bg-gradient-to-r from-chart-5/[0.05] via-card to-transparent flex flex-row flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-8 w-8 rounded-xl bg-chart-5/12 text-chart-5 border border-chart-5/20 flex items-center justify-center shrink-0">
+                    <Sparkles className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <CardTitle className="text-sm font-bold">
+                      Event &amp; Project Spend Tracking
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Budget vs. Actual comparison across tagged campus events
+                    </CardDescription>
+                  </div>
                 </div>
                 {isFinanceStaff && (
                   <Button
@@ -1448,134 +1628,358 @@ export default function ExpenseTrackerModule() {
                       setBAmount("50000");
                       setShowBudgetModal("EVENT");
                     }}
-                    className="h-8 px-3 text-xs gap-1 cursor-pointer border-chart-5/30 text-chart-5"
+                    className="h-8 px-3 rounded-xl text-xs font-semibold gap-1 cursor-pointer border-chart-5/30 text-chart-5 hover:bg-chart-5/10"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     New Event
                   </Button>
                 )}
               </CardHeader>
-              <CardContent className="pt-4 space-y-3">
+              <CardContent className="p-4 sm:p-5 space-y-3">
                 {eventBudgets.length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-6 text-center">
+                  <p className="text-xs text-muted-foreground py-8 text-center">
                     No event budgets created yet.
                   </p>
                 ) : (
-                  eventBudgets.map((ev: any) => (
-                    <div
-                      key={ev.id}
-                      className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-foreground">{ev.name}</span>
-                        <Badge variant="outline" className="text-[10px] bg-chart-5/12 text-chart-5 border-chart-5/30">
-                          {ev.usagePercent}% Utilized
-                        </Badge>
+                  eventBudgets.map((ev: any) => {
+                    const remaining = Math.max(
+                      0,
+                      Number(ev.allocatedBudget || 0) - Number(ev.actualSpend || 0)
+                    );
+                    return (
+                      <div
+                        key={ev.id}
+                        className="p-3.5 rounded-xl border border-border/75 bg-muted/15 hover:bg-card hover:border-chart-5/35 transition-colors space-y-2.5 shadow-2xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="h-7 w-7 rounded-lg bg-chart-5/12 text-chart-5 flex items-center justify-center shrink-0">
+                              <Sparkles className="h-3.5 w-3.5" />
+                            </span>
+                            <p className="text-xs font-bold text-foreground truncate">{ev.name}</p>
+                          </div>
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] font-bold shrink-0 ${
+                              ev.usagePercent >= 100
+                                ? "bg-destructive/12 text-destructive border-destructive/30"
+                                : ev.usagePercent >= 80
+                                ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                : "bg-chart-5/12 text-chart-5 border-chart-5/30"
+                            }`}
+                          >
+                            {ev.usagePercent}% Utilized
+                          </Badge>
+                        </div>
+
+                        <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              ev.usagePercent >= 100
+                                ? "bg-destructive"
+                                : ev.usagePercent >= 80
+                                ? "bg-amber-500"
+                                : "bg-chart-5"
+                            }`}
+                            style={{ width: `${Math.min(100, ev.usagePercent)}%` }}
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 pt-0.5 text-[10px]">
+                          <div>
+                            <span className="text-muted-foreground block">Actual Spend</span>
+                            <span className="font-bold text-foreground">{currencyFormatter(ev.actualSpend)}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Remaining</span>
+                            <span className="font-bold text-chart-2">{currencyFormatter(remaining)}</span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-muted-foreground block">Allocated</span>
+                            <span className="font-bold text-foreground">{currencyFormatter(ev.allocatedBudget)}</span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            ev.usagePercent >= 100
-                              ? "bg-destructive"
-                              : ev.usagePercent >= 80
-                              ? "bg-amber-500"
-                              : "bg-chart-5"
-                          }`}
-                          style={{ width: `${Math.min(100, ev.usagePercent)}%` }}
-                        />
-                      </div>
-                      <div className="flex justify-between text-[11px] text-muted-foreground">
-                        <span>Actual: {currencyFormatter(ev.actualSpend)}</span>
-                        <span>Allocated: {currencyFormatter(ev.allocatedBudget)}</span>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </CardContent>
             </Card>
           </div>
 
-          {/* Analytics Charts: Category Breakdown & Academic Session Comparison */}
+          {/* Interactive Analytics Charts: Category Breakdown Donut & Academic Session Comparison */}
           {!isTeacher && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              <Card className="rounded-2xl border border-border/80 bg-card shadow-xs">
-                <CardHeader className="pb-3 border-b border-border/70">
-                  <CardTitle className="text-sm font-bold">Category-Wise Expense Breakdown</CardTitle>
-                  <CardDescription className="text-xs">
-                    Live distribution from approved &amp; paid PostgreSQL vouchers
-                  </CardDescription>
+              {/* LEFT CHART: Category-Wise Interactive Donut + Breakdown */}
+              <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden flex flex-col">
+                <CardHeader className="p-5 pb-3.5 border-b border-border/70 bg-gradient-to-r from-primary/[0.04] via-card to-transparent flex flex-row items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="h-8 w-8 rounded-xl bg-primary/12 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+                      <Layers className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <CardTitle className="text-sm font-bold">Category-Wise Expense Breakdown</CardTitle>
+                      <CardDescription className="text-xs">
+                        Interactive share from approved &amp; paid PostgreSQL vouchers
+                      </CardDescription>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="text-[10px] font-semibold bg-card text-primary border-primary/25">
+                    {(summary.categoryBreakdown || []).length} Categories
+                  </Badge>
                 </CardHeader>
-                <CardContent className="pt-4 space-y-3">
+                <CardContent className="p-5 flex-1 flex flex-col justify-center">
                   {(summary.categoryBreakdown || []).length === 0 ? (
-                    <p className="text-xs text-muted-foreground text-center py-6">
+                    <p className="text-xs text-muted-foreground text-center py-8">
                       No approved/paid expenses recorded yet.
                     </p>
-                  ) : (
-                    summary.categoryBreakdown.map((cat: any, idx: number) => {
-                      const w = Math.max(4, Math.round((cat.amount / maxCatAmount) * 100));
-                      const barColors = [
-                        "bg-primary",
-                        "bg-chart-2",
-                        "bg-chart-3",
-                        "bg-chart-4",
-                        "bg-chart-5",
-                      ];
-                      return (
-                        <div key={cat.name} className="space-y-1">
-                          <div className="flex justify-between text-xs">
-                            <span className="font-semibold text-foreground">{cat.name}</span>
-                            <span className="font-bold text-primary">
-                              {currencyFormatter(cat.amount)}
-                            </span>
-                          </div>
-                          <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${barColors[idx % barColors.length]}`}
-                              style={{ width: `${w}%` }}
-                            />
+                  ) : (() => {
+                    const cats: any[] = summary.categoryBreakdown || [];
+                    const palette = [
+                      { stroke: "var(--primary)", dot: "bg-primary", text: "text-primary" },
+                      { stroke: "var(--chart-2)", dot: "bg-chart-2", text: "text-chart-2" },
+                      { stroke: "var(--chart-3)", dot: "bg-chart-3", text: "text-chart-3" },
+                      { stroke: "var(--chart-4)", dot: "bg-chart-4", text: "text-chart-4" },
+                      { stroke: "var(--chart-5)", dot: "bg-chart-5", text: "text-chart-5" },
+                    ];
+                    const r = 64;
+                    const c = 2 * Math.PI * r;
+                    let cumulative = 0;
+                    const activeItem =
+                      hoveredCatIdx !== null && cats[hoveredCatIdx] ? cats[hoveredCatIdx] : null;
+
+                    return (
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+                        {/* Interactive SVG Donut */}
+                        <div className="sm:col-span-5 flex items-center justify-center">
+                          <div className="relative h-44 w-44">
+                            <svg viewBox="0 0 180 180" className="h-full w-full -rotate-90">
+                              <circle
+                                cx="90"
+                                cy="90"
+                                r={r}
+                                fill="none"
+                                stroke="var(--muted)"
+                                strokeWidth="22"
+                              />
+                              {cats.map((cat: any, idx: number) => {
+                                const amt = Number(cat.amount || 0);
+                                const frac = totalCatAmount > 0 ? amt / totalCatAmount : 0;
+                                const dash = Math.max(2, frac * c);
+                                const offset = -cumulative * c;
+                                cumulative += frac;
+                                const color = palette[idx % palette.length];
+                                const isActive = hoveredCatIdx === idx;
+                                return (
+                                  <circle
+                                    key={cat.name}
+                                    cx="90"
+                                    cy="90"
+                                    r={r}
+                                    fill="none"
+                                    stroke={color.stroke}
+                                    strokeWidth={isActive ? 26 : 22}
+                                    strokeDasharray={`${dash} ${c - dash}`}
+                                    strokeDashoffset={offset}
+                                    strokeLinecap="butt"
+                                    className="transition-all duration-200 cursor-pointer"
+                                    opacity={hoveredCatIdx === null || isActive ? 1 : 0.35}
+                                    onMouseEnter={() => setHoveredCatIdx(idx)}
+                                    onMouseLeave={() => setHoveredCatIdx(null)}
+                                  />
+                                );
+                              })}
+                            </svg>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-5 pointer-events-none">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate max-w-full">
+                                {activeItem ? activeItem.name : "Total Spend"}
+                              </span>
+                              <span className="text-sm font-extrabold text-foreground mt-0.5">
+                                {currencyFormatter(activeItem ? activeItem.amount : totalCatAmount)}
+                              </span>
+                              {activeItem && (
+                                <span className="text-[10px] font-bold text-primary mt-0.5">
+                                  {totalCatAmount > 0
+                                    ? Math.round((Number(activeItem.amount) / totalCatAmount) * 100)
+                                    : 0}
+                                  % share
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      );
-                    })
-                  )}
+
+                        {/* Interactive Legend & Progress Bars */}
+                        <div className="sm:col-span-7 space-y-2.5">
+                          {cats.map((cat: any, idx: number) => {
+                            const amt = Number(cat.amount || 0);
+                            const sharePct =
+                              totalCatAmount > 0 ? Math.round((amt / totalCatAmount) * 100) : 0;
+                            const barPct = Math.max(4, Math.round((amt / maxCatAmount) * 100));
+                            const color = palette[idx % palette.length];
+                            const isActive = hoveredCatIdx === idx;
+                            return (
+                              <div
+                                key={cat.name}
+                                onMouseEnter={() => setHoveredCatIdx(idx)}
+                                onMouseLeave={() => setHoveredCatIdx(null)}
+                                className={`p-2.5 rounded-xl border transition-colors cursor-pointer space-y-1.5 ${
+                                  isActive
+                                    ? "border-primary/35 bg-primary/[0.04]"
+                                    : "border-border/60 bg-muted/15 hover:border-border"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${color.dot}`} />
+                                    <span className="font-semibold text-foreground truncate">{cat.name}</span>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className="text-[10px] font-semibold text-muted-foreground">
+                                      {sharePct}%
+                                    </span>
+                                    <span className={`font-bold ${color.text}`}>
+                                      {currencyFormatter(amt)}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all duration-300 ${color.dot}`}
+                                    style={{ width: `${barPct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </CardContent>
               </Card>
 
-              <Card className="rounded-2xl border border-border/80 bg-card shadow-xs">
-                <CardHeader className="pb-3 border-b border-border/70">
-                  <CardTitle className="text-sm font-bold">Academic Session Comparison</CardTitle>
-                  <CardDescription className="text-xs">
-                    Year-over-year institutional expenditure trend
-                  </CardDescription>
+              {/* RIGHT CHART: Academic Session Comparison Interactive Bar Chart */}
+              <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden flex flex-col">
+                <CardHeader className="p-5 pb-3.5 border-b border-border/70 bg-gradient-to-r from-chart-2/[0.05] via-card to-transparent flex flex-row items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="h-8 w-8 rounded-xl bg-chart-2/12 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0">
+                      <BarChart3 className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <CardTitle className="text-sm font-bold">Academic Session Comparison</CardTitle>
+                      <CardDescription className="text-xs">
+                        Year-over-year institutional expenditure comparison
+                      </CardDescription>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="text-[10px] font-semibold bg-card text-chart-2 border-chart-2/30">
+                    {(summary.sessionComparison || []).length} Session(s)
+                  </Badge>
                 </CardHeader>
-                <CardContent className="pt-4 space-y-3">
+                <CardContent className="p-5 flex-1 flex flex-col justify-between space-y-4">
                   {(summary.sessionComparison || []).length === 0 ? (
-                    <p className="text-xs text-muted-foreground text-center py-6">
+                    <p className="text-xs text-muted-foreground text-center py-8">
                       No session expenditure records yet.
                     </p>
-                  ) : (
-                    summary.sessionComparison.map((row: any) => {
-                      const w = Math.max(6, Math.round((row.amount / maxSessionAmount) * 100));
-                      return (
-                        <div key={row.session} className="space-y-1">
-                          <div className="flex justify-between text-xs">
-                            <span className="font-semibold text-foreground">
-                              Session {row.session}
+                  ) : (() => {
+                    const sessions: any[] = summary.sessionComparison || [];
+                    const activeIdx =
+                      hoveredSessionIdx !== null && sessions[hoveredSessionIdx]
+                        ? hoveredSessionIdx
+                        : sessions.length - 1;
+                    const activeSession = sessions[activeIdx];
+                    const peakSession = [...sessions].sort(
+                      (a, b) => Number(b.amount || 0) - Number(a.amount || 0)
+                    )[0];
+
+                    return (
+                      <>
+                        {/* Interactive Vertical Column Visualization */}
+                        <div className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-muted-foreground">
+                              Session {activeSession?.session}
                             </span>
-                            <span className="font-bold text-chart-2">
-                              {currencyFormatter(row.amount)}
-                            </span>
+                            <Badge className="bg-primary text-primary-foreground border-0 text-[11px] font-bold">
+                              {currencyFormatter(Number(activeSession?.amount || 0))}
+                            </Badge>
                           </div>
-                          <div className="h-3 w-full rounded-lg bg-muted overflow-hidden">
-                            <div
-                              className="h-full rounded-lg bg-gradient-to-r from-primary to-chart-2"
-                              style={{ width: `${w}%` }}
-                            />
+
+                          <div className="h-44 flex items-end justify-around gap-3 pt-6 px-2 border-b border-border/80 relative">
+                            {/* Grid lines */}
+                            <div className="absolute inset-x-0 top-6 border-t border-dashed border-border/60 pointer-events-none" />
+                            <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-border/60 pointer-events-none" />
+
+                            {sessions.map((row: any, idx: number) => {
+                              const amt = Number(row.amount || 0);
+                              const hPct = Math.max(12, Math.round((amt / maxSessionAmount) * 100));
+                              const isActive = idx === activeIdx;
+                              return (
+                                <div
+                                  key={row.session}
+                                  onMouseEnter={() => setHoveredSessionIdx(idx)}
+                                  onMouseLeave={() => setHoveredSessionIdx(null)}
+                                  className="flex-1 max-w-[96px] h-full flex flex-col items-center justify-end gap-2 cursor-pointer group"
+                                >
+                                  <span
+                                    className={`text-[10px] font-bold transition-colors ${
+                                      isActive ? "text-primary" : "text-muted-foreground"
+                                    }`}
+                                  >
+                                    {currencyFormatter(amt)}
+                                  </span>
+                                  <div className="w-full flex-1 flex items-end">
+                                    <div
+                                      className={`w-full rounded-t-xl transition-all duration-300 ${
+                                        isActive
+                                          ? "bg-gradient-to-t from-primary to-chart-2 shadow-sm ring-2 ring-primary/20"
+                                          : "bg-gradient-to-t from-primary/60 to-chart-2/60 hover:from-primary/85 hover:to-chart-2/85"
+                                      }`}
+                                      style={{ height: `${hPct}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          <div className="flex items-center justify-around gap-3 px-2">
+                            {sessions.map((row: any, idx: number) => (
+                              <span
+                                key={row.session}
+                                className={`flex-1 max-w-[96px] text-center text-[11px] font-semibold truncate ${
+                                  idx === activeIdx ? "text-foreground" : "text-muted-foreground"
+                                }`}
+                              >
+                                {row.session}
+                              </span>
+                            ))}
                           </div>
                         </div>
-                      );
-                    })
-                  )}
+
+                        {/* Session Summary Footer */}
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                          <div className="p-3 rounded-xl bg-muted/25 border border-border/60">
+                            <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                              Peak Session Spend
+                            </span>
+                            <span className="font-bold text-foreground block mt-0.5 truncate">
+                              {peakSession?.session} &bull; {currencyFormatter(Number(peakSession?.amount || 0))}
+                            </span>
+                          </div>
+                          <div className="p-3 rounded-xl bg-chart-2/[0.06] border border-chart-2/20">
+                            <span className="text-[10px] font-bold uppercase text-chart-2 block">
+                              Cumulative Multi-Session
+                            </span>
+                            <span className="font-extrabold text-chart-2 block mt-0.5">
+                              {currencyFormatter(totalSessionAmount)}
+                            </span>
+                          </div>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </CardContent>
               </Card>
             </div>
