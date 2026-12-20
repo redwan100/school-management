@@ -796,6 +796,34 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["Attendance", "Stats"],
     }),
+    getAttendanceAnalytics: builder.query<
+      any,
+      {
+        tenantId?: string | null;
+        period?: string;
+        gradeLevelId?: string;
+        threshold?: number;
+        search?: string;
+      }
+    >({
+      query: ({ tenantId, period, gradeLevelId, threshold, search }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (period) params.append("period", period);
+        if (gradeLevelId && gradeLevelId !== "ALL") params.append("gradeLevelId", gradeLevelId);
+        if (threshold !== undefined) params.append("threshold", String(threshold));
+        if (search) params.append("search", search);
+        return `/attendance/analytics?${params.toString()}`;
+      },
+      providesTags: ["Attendance"],
+    }),
+    notifyAttendanceAlert: builder.mutation<any, any>({
+      query: (payload) => ({
+        url: "/attendance/notify",
+        method: "POST",
+        body: payload,
+      }),
+    }),
 
     // Homework
     getHomework: builder.query<any, { tenantId?: string | null; sectionId?: string; teacherId?: string }>({
@@ -1122,6 +1150,8 @@ export const {
   useSubmitAttendanceMutation,
   useUpdateAttendanceMutation,
   useDeleteAttendanceMutation,
+  useGetAttendanceAnalyticsQuery,
+  useNotifyAttendanceAlertMutation,
   useGetHomeworkQuery,
   useAssignHomeworkMutation,
   useSubmitHomeworkMutation,

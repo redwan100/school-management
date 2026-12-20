@@ -8,6 +8,8 @@ import {
   useSubmitAttendanceMutation,
   useUpdateAttendanceMutation,
   useDeleteAttendanceMutation,
+  useGetAttendanceAnalyticsQuery,
+  useNotifyAttendanceAlertMutation,
   useGetClassesQuery,
   useGetStudentsQuery,
   useGetStaffQuery,
@@ -31,6 +33,9 @@ import {
   ChevronRight,
   RotateCcw,
   X,
+  Mail,
+  Send,
+  Loader2,
 } from "lucide-react";
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
@@ -160,6 +165,14 @@ export default function AttendanceModule() {
   const [historyPage, setHistoryPage] = useState(1);
   const [historyLimit, setHistoryLimit] = useState(10);
 
+  // Analytics Tab States
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<string>("LAST_30_DAYS");
+  const [analyticsClassId, setAnalyticsClassId] = useState<string>("ALL");
+  const [analyticsSearch, setAnalyticsSearch] = useState<string>("");
+  const [notifyingStudentId, setNotifyingStudentId] = useState<string | null>(null);
+  const [isSendingAllNotifications, setIsSendingAllNotifications] = useState(false);
+  const [notifiedStudents, setNotifiedStudents] = useState<Record<string, string>>({});
+
   // Queries
   const { data: classesResponse } = useGetClassesQuery({
     tenantId: activeTenantId,
@@ -212,6 +225,22 @@ export default function AttendanceModule() {
   const [submitAttendance, { isLoading: isSubmitting }] = useSubmitAttendanceMutation();
   const [updateAttendance, { isLoading: isUpdating }] = useUpdateAttendanceMutation();
   const [deleteAttendance, { isLoading: isDeleting }] = useDeleteAttendanceMutation();
+  const [notifyAttendanceAlert] = useNotifyAttendanceAlertMutation();
+
+  const {
+    data: analyticsResponse,
+    isFetching: isFetchingAnalytics,
+    refetch: refetchAnalytics,
+  } = useGetAttendanceAnalyticsQuery(
+    {
+      tenantId: activeTenantId,
+      period: analyticsPeriod,
+      gradeLevelId: analyticsClassId,
+      threshold: 75,
+      search: analyticsSearch.trim() || undefined,
+    },
+    { skip: isStudentOrParent }
+  );
 
   const classes = classesResponse?.data || [];
   const students = studentsResponse?.data || [];
@@ -2180,35 +2209,168 @@ export default function AttendanceModule() {
       })()}
 
       {/* TAB 4: MONTHLY ATTENDANCE ANALYTICS & ALERTS */}
-      {activeTab === "ANALYTICS" && (
+      {activeTab === "ANALYTICS" && (() => {
+        const analyticsData = analyticsResponse;
+        const analyticsClasses: any[] = analyticsData?.classes || classes || [];
+        const studentSummary = analyticsData?.summary?.student || {
+          rate: 0,
+          presentCount: 0,
+          absentCount: 0,
+          lateCount: 0,
+          excusedCount: 0,
+          totalLogs: 0,
+          trackedStudents: 0,
+          atRiskCount: 0,
+          compliantCount: 0,
+        };
+        const staffSummary = analyticsData?.summary?.staff || {
+          rate: 0,
+          presentCount: 0,
+          absentCount: 0,
+          lateCount: 0,
+          excusedCount: 0,
+          totalLogs: 0,
+        };
+        const watchlist: any[] = analyticsData?.watchlist || [];
+        const emailConfig = analyticsData?.emailConfig || {
+          provider: "Resend",
+          configured: false,
+          fromEmail: "onboarding@resend.dev",
+          usingSandboxSender: true,
+        };
+
+        const currentMonthIso = todayStr.slice(0, 7);
+        const [curY, curM] = currentMonthIso.split("-").map(Number);
+        const prevMonthDate = new Date(Date.UTC(curY, curM - 2, 1));
+        const prevMonthIso = `${prevMonthDate.getUTCFullYear()}-${String(
+          prevMonthDate.getUTCMonth() + 1
+        ).padStart(2, "0")}`;
+
+        const handleNotifyStudent = async (item: any) => {
+          if (!item?.studentId) return;
+          setNotifyingStudentId(item.studentId);
+          try {
+            const res = await notifyAttendanceAlert({
+              tenantId: activeTenantId,
+              studentId: item.studentId,
+              periodLabel: analyticsData?.periodLabel || "Last 30 Days",
+              attendanceRate: item.attendanceRate,
+              presentDays: item.presentCount,
+              lateDays: item.lateCount,
+              absentDays: item.absentCount,
+              excusedDays: item.excusedCount,
+              recordedDays: item.recordedDays,
+              threshold: analyticsData?.threshold ?? 75,
+            }).unwrap();
+
+            if (res?.success) {
+              setNotifiedStudents((prev) => ({
+                ...prev,
+                [item.studentId]: res?.data?.recipientEmail || item.studentEmail || "Sent",
+              }));
+            }
+          } catch {
+            // Error toast is handled automatically by rtkQueryToastMiddleware
+          } finally {
+            setNotifyingStudentId(null);
+          }
+        };
+
+        const watchlistWithEmail = watchlist.filter((item: any) => Boolean(item?.studentEmail));
+
+        const handleNotifyAllStudents = async () => {
+          if (watchlistWithEmail.length === 0) {
+            toast.error("No at-risk students with registered email addresses to notify.");
+            return;
+          }
+          setIsSendingAllNotifications(true);
+          try {
+            const res = await notifyAttendanceAlert({
+              tenantId: activeTenantId,
+              periodLabel: analyticsData?.periodLabel || "Last 30 Days",
+              threshold: analyticsData?.threshold ?? 75,
+              students: watchlistWithEmail.map((item: any) => ({
+                studentId: item.studentId,
+                attendanceRate: item.attendanceRate,
+                presentDays: item.presentCount,
+                lateDays: item.lateCount,
+                absentDays: item.absentCount,
+                excusedDays: item.excusedCount,
+                recordedDays: item.recordedDays,
+              })),
+            }).unwrap();
+
+            if (res?.data?.sentMap) {
+              setNotifiedStudents((prev) => ({
+                ...prev,
+                ...res.data.sentMap,
+              }));
+            }
+          } catch {
+            // Error toast is handled automatically by rtkQueryToastMiddleware
+          } finally {
+            setIsSendingAllNotifications(false);
+          }
+        };
+
+        const studentRateColorClass =
+          studentSummary.rate >= 75
+            ? "text-chart-2"
+            : studentSummary.rate >= 60
+            ? "text-chart-4"
+            : "text-destructive";
+
+        const studentBarColorClass =
+          studentSummary.rate >= 75
+            ? "bg-chart-2"
+            : studentSummary.rate >= 60
+            ? "bg-chart-4"
+            : "bg-destructive";
+
+        return (
         <div className="space-y-6">
+          {/* Dynamic Analytics Overview Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* Student Attendance Rate Summary */}
             <Card className="rounded-xl border border-border border-t-2 border-t-chart-2 bg-gradient-to-br from-chart-2/[0.05] to-card p-5 shadow-xs space-y-4">
               <div className="flex items-center justify-between">
                 <div>
                   <h4 className="text-sm font-bold text-foreground">Student Overall Rate</h4>
-                  <p className="text-xs text-muted-foreground">Aggregate term compliance</p>
+                  <p className="text-xs text-muted-foreground">
+                    {analyticsClassId === "ALL"
+                      ? "All classes aggregate standing"
+                      : `${analyticsClasses.find((c: any) => c.id === analyticsClassId)?.name || "Selected class"} standing`}
+                  </p>
                 </div>
                 <Badge
                   variant="outline"
-                  className="text-xs bg-chart-2/12 text-chart-2 border-chart-2/30"
+                  className={`text-xs ${
+                    studentSummary.rate >= 75
+                      ? "bg-chart-2/12 text-chart-2 border-chart-2/30"
+                      : studentSummary.rate >= 60
+                      ? "bg-chart-4/12 text-chart-4 border-chart-4/30"
+                      : "bg-destructive/12 text-destructive border-destructive/30"
+                  }`}
                 >
-                  {studentRate}%
+                  {isFetchingAnalytics ? "..." : `${studentSummary.rate}%`}
                 </Badge>
               </div>
 
               <div className="space-y-2">
                 <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-chart-2 rounded-full transition-all"
-                    style={{ width: `${studentRate}%` }}
+                    className={`h-full rounded-full transition-all ${studentBarColorClass}`}
+                    style={{ width: `${Math.min(100, Math.max(0, studentSummary.rate))}%` }}
                   />
                 </div>
                 <div className="flex justify-between text-[11px] text-muted-foreground">
-                  <span>Target: 85% Minimum</span>
-                  <span className="font-semibold text-chart-2">
-                    {studentRate >= 85 ? "Compliant" : "Needs Review"}
+                  <span>Target: 75% Minimum ({studentSummary.totalLogs} logs)</span>
+                  <span className={`font-semibold ${studentRateColorClass}`}>
+                    {studentSummary.totalLogs === 0
+                      ? "No Logs"
+                      : studentSummary.rate >= 75
+                      ? "Compliant"
+                      : "Needs Review"}
                   </span>
                 </div>
               </div>
@@ -2216,15 +2378,21 @@ export default function AttendanceModule() {
               <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border text-center">
                 <div className="p-2 rounded-lg bg-chart-2/12">
                   <span className="text-[10px] text-muted-foreground block">Present</span>
-                  <span className="font-bold text-xs text-chart-2">{studentPresentCount}</span>
+                  <span className="font-bold text-xs text-chart-2">
+                    {studentSummary.presentCount}
+                  </span>
                 </div>
                 <div className="p-2 rounded-lg bg-destructive/12">
                   <span className="text-[10px] text-muted-foreground block">Absent</span>
-                  <span className="font-bold text-xs text-destructive">{studentAbsentCount}</span>
+                  <span className="font-bold text-xs text-destructive">
+                    {studentSummary.absentCount}
+                  </span>
                 </div>
                 <div className="p-2 rounded-lg bg-chart-4/12">
                   <span className="text-[10px] text-muted-foreground block">Late</span>
-                  <span className="font-bold text-xs text-chart-4">{studentLateCount}</span>
+                  <span className="font-bold text-xs text-chart-4">
+                    {studentSummary.lateCount}
+                  </span>
                 </div>
               </div>
             </Card>
@@ -2234,13 +2402,13 @@ export default function AttendanceModule() {
               <div className="flex items-center justify-between">
                 <div>
                   <h4 className="text-sm font-bold text-foreground">Faculty Punctuality</h4>
-                  <p className="text-xs text-muted-foreground">Daily duty adherence</p>
+                  <p className="text-xs text-muted-foreground">Period duty adherence</p>
                 </div>
                 <Badge
                   variant="outline"
                   className="text-xs bg-primary/12 text-primary border-primary/30"
                 >
-                  {staffRate}%
+                  {isFetchingAnalytics ? "..." : `${staffSummary.rate}%`}
                 </Badge>
               </div>
 
@@ -2248,75 +2416,267 @@ export default function AttendanceModule() {
                 <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden">
                   <div
                     className="h-full bg-primary rounded-full transition-all"
-                    style={{ width: `${staffRate}%` }}
+                    style={{ width: `${Math.min(100, Math.max(0, staffSummary.rate))}%` }}
                   />
                 </div>
                 <div className="flex justify-between text-[11px] text-muted-foreground">
-                  <span>Official Hours: 08:30 - 16:30</span>
-                  <span className="font-semibold text-primary">Punctual</span>
+                  <span>Logged Shifts: {staffSummary.totalLogs}</span>
+                  <span className="font-semibold text-primary">
+                    {staffSummary.totalLogs === 0
+                      ? "No Logs"
+                      : staffSummary.rate >= 85
+                      ? "Punctual"
+                      : "Needs Review"}
+                  </span>
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border text-center">
                 <div className="p-2 rounded-lg bg-chart-2/12">
                   <span className="text-[10px] text-muted-foreground block">On Duty</span>
-                  <span className="font-bold text-xs text-chart-2">{staffPresentCount}</span>
+                  <span className="font-bold text-xs text-chart-2">
+                    {staffSummary.presentCount}
+                  </span>
                 </div>
                 <div className="p-2 rounded-lg bg-destructive/12">
                   <span className="text-[10px] text-muted-foreground block">Leave/Off</span>
-                  <span className="font-bold text-xs text-destructive">{staffAbsentCount}</span>
+                  <span className="font-bold text-xs text-destructive">
+                    {staffSummary.absentCount}
+                  </span>
                 </div>
                 <div className="p-2 rounded-lg bg-chart-4/12">
                   <span className="text-[10px] text-muted-foreground block">Delayed</span>
-                  <span className="font-bold text-xs text-chart-4">{staffLateCount}</span>
+                  <span className="font-bold text-xs text-chart-4">
+                    {staffSummary.lateCount}
+                  </span>
                 </div>
               </div>
             </Card>
 
-            {/* Attendance Automation Status */}
+            {/* Resend Email Automation Status */}
             <Card className="rounded-xl border border-border border-t-2 border-t-chart-5 bg-gradient-to-br from-chart-5/[0.05] to-card p-5 shadow-xs space-y-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-chart-5" />
-                <h4 className="text-sm font-bold text-foreground">Smart SMS Automation</h4>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-chart-5" />
+                  <h4 className="text-sm font-bold text-foreground">Resend Email Alerts</h4>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={`text-[10px] ${
+                    !emailConfig.configured
+                      ? "bg-chart-4/12 text-chart-4 border-chart-4/30"
+                      : emailConfig.usingSandboxSender
+                      ? "bg-chart-3/12 text-chart-3 border-chart-3/30"
+                      : "bg-chart-2/12 text-chart-2 border-chart-2/30"
+                  }`}
+                >
+                  {!emailConfig.configured
+                    ? "API Key Needed"
+                    : emailConfig.usingSandboxSender
+                    ? "Sandbox Sender"
+                    : "Verified Domain"}
+                </Badge>
               </div>
               <p className="text-xs text-muted-foreground">
-                Guardian alerts are dispatched automatically via SMS gateway when student is marked
-                unexcused absent.
+                {emailConfig.usingSandboxSender
+                  ? "Using onboarding@resend.dev (sandbox). Set RESEND_FROM_EMAIL in .env using your verified Resend domain to send to all student Gmail addresses."
+                  : "Verified domain active — Notify dispatches monthly attendance alerts directly to every student's Gmail address."}
               </p>
               <div className="space-y-2 pt-1 text-xs">
-                <div className="flex justify-between items-center py-1 border-b border-border">
-                  <span className="text-muted-foreground">SMS Gateway Status</span>
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] bg-chart-2/12 text-chart-2 border-chart-2/30"
-                  >
-                    Active &amp; Connected
-                  </Badge>
+                <div className="flex justify-between items-center py-1 border-b border-border gap-2">
+                  <span className="text-muted-foreground shrink-0">Sender Address</span>
+                  <span className="text-foreground font-medium truncate max-w-[190px]" title={emailConfig.fromEmail}>
+                    {emailConfig.fromEmail}
+                  </span>
                 </div>
                 <div className="flex justify-between items-center py-1">
-                  <span className="text-muted-foreground">Absence Notification Threshold</span>
-                  <span className="text-foreground font-semibold">10:00 AM Daily</span>
+                  <span className="text-muted-foreground">Alert Trigger Threshold</span>
+                  <span className="text-foreground font-semibold">&lt; 75% Attendance</span>
                 </div>
               </div>
             </Card>
           </div>
 
+          {/* Analytics Period & Class Filter Card */}
+          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+            <div className="px-5 py-3 bg-gradient-to-r from-primary/[0.07] via-muted/30 to-chart-5/[0.05] border-b border-border/60 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="h-2 w-2 rounded-full bg-primary ring-4 ring-primary/15 shrink-0" />
+                <span className="font-semibold text-foreground">
+                  Monthly Attendance Analytics &amp; Alerts
+                </span>
+                <span className="text-muted-foreground/70">&bull;</span>
+                <span className="text-muted-foreground text-[11px] font-medium">
+                  {analyticsData?.periodLabel || "Last 30 Days"}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge
+                  variant="outline"
+                  className="text-[11px] font-semibold py-0.5 px-2.5 rounded-full bg-card/90 text-foreground border-border/80 shadow-2xs"
+                >
+                  {studentSummary.trackedStudents} Student(s) Tracked
+                </Badge>
+                <Badge
+                  variant="outline"
+                  className={`text-[11px] font-semibold py-0.5 px-2.5 rounded-full ${
+                    watchlist.length > 0
+                      ? "bg-destructive/10 text-destructive border-destructive/25"
+                      : "bg-chart-2/12 text-chart-2 border-chart-2/25"
+                  }`}
+                >
+                  {watchlist.length} At-Risk (&lt; 75%)
+                </Badge>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
+              <div className="lg:col-span-3 flex flex-col gap-1.5 min-w-0">
+                <Label className="h-4 text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 leading-none">
+                  <UimCalender className="h-3.5 w-3.5 text-primary shrink-0" />
+                  <span>Reporting Period</span>
+                </Label>
+                <div className="w-full">
+                  <ShadcnSelect
+                    value={analyticsPeriod}
+                    onValueChange={setAnalyticsPeriod}
+                    className="w-full data-[size=default]:h-10 h-10 rounded-xl bg-background/70 border-border/80 text-xs font-medium shadow-2xs hover:border-primary/40 transition-colors"
+                    options={[
+                      { value: "LAST_30_DAYS", label: "Last 30 Days (Last 1 Month)" },
+                      { value: "CURRENT_MONTH", label: `Current Month (${formatMonthLabel(currentMonthIso)})` },
+                      { value: "PREVIOUS_MONTH", label: `Previous Month (${formatMonthLabel(prevMonthIso)})` },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="lg:col-span-3 flex flex-col gap-1.5 min-w-0">
+                <Label className="h-4 text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 leading-none">
+                  <GraduationCap className="h-3.5 w-3.5 text-primary shrink-0" />
+                  <span>Filter by Class</span>
+                </Label>
+                <div className="w-full">
+                  <ShadcnSelect
+                    value={analyticsClassId}
+                    onValueChange={setAnalyticsClassId}
+                    className="w-full data-[size=default]:h-10 h-10 rounded-xl bg-background/70 border-border/80 text-xs font-medium shadow-2xs hover:border-primary/40 transition-colors"
+                    options={[
+                      { value: "ALL", label: "All Classes (Institution Wide)" },
+                      ...analyticsClasses.map((cls: any) => ({
+                        value: cls.id,
+                        label:
+                          typeof cls.atRiskCount === "number" && cls.atRiskCount > 0
+                            ? `${cls.name} (${cls.atRiskCount} at-risk)`
+                            : cls.name,
+                      })),
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="lg:col-span-4 flex flex-col gap-1.5 min-w-0">
+                <Label className="h-4 text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 leading-none">
+                  <Search className="h-3.5 w-3.5 text-primary shrink-0" />
+                  <span>Search Watchlist</span>
+                </Label>
+                <div className="relative w-full">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary/75 pointer-events-none" />
+                  <Input
+                    type="text"
+                    placeholder="Student name, email, roll, admission ID..."
+                    value={analyticsSearch}
+                    onChange={(e) => setAnalyticsSearch(e.target.value)}
+                    className={`h-10 rounded-xl text-xs pl-8.5 w-full bg-background/70 border-border/80 font-medium shadow-2xs hover:border-primary/40 focus-visible:border-primary/50 transition-colors ${
+                      analyticsSearch ? "pr-8" : "pr-3"
+                    }`}
+                  />
+                  {analyticsSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setAnalyticsSearch("")}
+                      aria-label="Clear watchlist search"
+                      title="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer transition-colors"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="lg:col-span-2 flex items-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setAnalyticsPeriod("LAST_30_DAYS");
+                    setAnalyticsClassId("ALL");
+                    setAnalyticsSearch("");
+                    refetchAnalytics();
+                  }}
+                  className={`h-10 w-full rounded-xl px-4 text-xs font-semibold cursor-pointer shadow-2xs transition-all ${
+                    analyticsPeriod !== "LAST_30_DAYS" || analyticsClassId !== "ALL" || analyticsSearch
+                      ? "bg-primary/5 border-primary/30 text-primary hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30"
+                      : "bg-background/70 border-border/80 text-foreground hover:bg-muted/60 hover:border-border"
+                  }`}
+                >
+                  <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                  Reset Filter
+                </Button>
+              </div>
+            </div>
+          </Card>
+
           {/* At-Risk Absentee Watchlist */}
-          <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-            <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-destructive/[0.06] via-card to-chart-4/[0.06] flex flex-row items-center justify-between">
+          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+            <CardHeader className="p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-destructive/[0.06] via-card to-chart-4/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
                   <Bell className="h-4 w-4 text-destructive" />
-                  At-Risk Student Attendance Watchlist (&lt; 85% Standing)
+                  At-Risk Student Attendance Watchlist (&lt; 75% Standing)
                 </CardTitle>
                 <CardDescription className="text-xs text-muted-foreground">
-                  Students below required institutional attendance threshold facing potential exam
-                  disqualification.
+                  Students below the 75% compliance threshold during{" "}
+                  <strong className="text-foreground font-semibold">
+                    {analyticsData?.periodLabel || "Last 30 Days"}
+                  </strong>
+                  .
                 </CardDescription>
               </div>
-              <Badge variant="destructive" className="rounded-md px-2 py-0.5 text-[11px]">
-                High Priority
-              </Badge>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Badge
+                  variant={watchlist.length > 0 ? "destructive" : "outline"}
+                  className={`rounded-full px-3 py-1 text-[11px] font-semibold w-fit ${
+                    watchlist.length === 0
+                      ? "bg-chart-2/12 text-chart-2 border-chart-2/30"
+                      : ""
+                  }`}
+                >
+                  {watchlist.length > 0 ? `${watchlist.length} High Priority` : "All Compliant"}
+                </Badge>
+                {canActivityModify && watchlist.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isSendingAllNotifications || watchlistWithEmail.length === 0}
+                    onClick={handleNotifyAllStudents}
+                    className="h-8 px-3.5 rounded-xl text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isSendingAllNotifications ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                        Sending All...
+                      </>
+                    ) : (
+                      <>
+                        <Send className="h-3.5 w-3.5 mr-1.5" />
+                        Send All Student Notify ({watchlistWithEmail.length})
+                      </>
+                    )}
+                  </Button>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
@@ -2324,7 +2684,7 @@ export default function AttendanceModule() {
                   <TableHeader className="bg-muted/40">
                     <TableRow className="border-b border-border hover:bg-transparent">
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
-                        Student Name
+                        Student &amp; Email
                       </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                         Class &amp; Roll
@@ -2333,7 +2693,7 @@ export default function AttendanceModule() {
                         Attendance %
                       </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
-                        Total Absences
+                        Absences / Recorded
                       </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
                         Intervention
@@ -2341,83 +2701,152 @@ export default function AttendanceModule() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    <TableRow className="border-b border-border/50 hover:bg-muted/30">
-                      <TableCell className="pl-5">
-                        <div className="font-semibold text-xs text-foreground">Tamim Iqbal</div>
-                        <div className="text-[11px] text-muted-foreground">
-                          Guardian: Farhad Iqbal (01711223344)
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        Class 10 &bull; Sec A &bull; Roll #07
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-destructive">
-                            72.4%
-                          </span>
-                          <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
-                            <div className="h-full bg-destructive rounded-full w-[72%]" />
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-xs text-destructive font-semibold">
-                        8 Days
-                      </TableCell>
-                      <TableCell className="text-right pr-5">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            alert("Notification sent to Guardian: Farhad Iqbal (01711223344)")
-                          }
-                          className="h-7 px-2.5 text-[11px] rounded-md border-destructive/30 text-destructive hover:bg-destructive/10 cursor-pointer"
-                        >
-                          Notify Guardian
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                    <TableRow className="border-b border-border/50 hover:bg-muted/30">
-                      <TableCell className="pl-5">
-                        <div className="font-semibold text-xs text-foreground">Sadia Sultana</div>
-                        <div className="text-[11px] text-muted-foreground">
-                          Guardian: Sultana Razia (01822334455)
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        Class 9 &bull; Sec B &bull; Roll #14
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-chart-4">79.1%</span>
-                          <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
-                            <div className="h-full bg-chart-4 rounded-full w-[79%]" />
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-xs text-chart-4 font-semibold">
-                        6 Days
-                      </TableCell>
-                      <TableCell className="text-right pr-5">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            alert("Notification sent to Guardian: Sultana Razia (01822334455)")
-                          }
-                          className="h-7 px-2.5 text-[11px] rounded-md border-chart-4/30 text-chart-4 hover:bg-chart-4/10 cursor-pointer"
-                        >
-                          Notify Guardian
-                        </Button>
-                      </TableCell>
-                    </TableRow>
+                    {isFetchingAnalytics && watchlist.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center py-10 text-xs text-muted-foreground">
+                          Calculating monthly attendance standing...
+                        </TableCell>
+                      </TableRow>
+                    ) : watchlist.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center py-10 text-xs text-muted-foreground">
+                          No students found below 75% attendance for the selected period and class filter.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      watchlist.map((item: any, idx: number) => {
+                        const isSending = notifyingStudentId === item.studentId;
+                        const sentEmail = notifiedStudents[item.studentId];
+                        const isCritical = item.attendanceRate < 60;
+                        const rateColor = isCritical ? "text-destructive" : "text-chart-4";
+                        const barColor = isCritical ? "bg-destructive" : "bg-chart-4";
+
+                        return (
+                          <TableRow
+                            key={item.studentId}
+                            className={`border-b border-border/50 transition-colors hover:bg-primary/[0.03] ${
+                              idx % 2 === 1 ? "bg-muted/15" : "bg-card"
+                            }`}
+                          >
+                            <TableCell className="pl-5">
+                              <div className="flex items-center gap-2.5">
+                                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-destructive/15 to-chart-4/20 text-destructive border border-destructive/20 font-bold text-[11px] flex items-center justify-center shrink-0">
+                                  {getInitials(item.name, "ST")}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-xs text-foreground truncate">
+                                    {item.name}
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground flex items-center gap-1 truncate">
+                                    <Mail className="h-3 w-3 text-primary/70 shrink-0" />
+                                    <span className="truncate">
+                                      {item.studentEmail || "No student email"}
+                                    </span>
+                                  </div>
+                                  {item.guardianName && (
+                                    <div className="text-[10px] text-muted-foreground/80 truncate">
+                                      Guardian: {item.guardianName}
+                                      {item.guardianPhone ? ` (${item.guardianPhone})` : ""}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] font-semibold px-2 py-0 bg-primary/8 text-primary border-primary/20"
+                                >
+                                  {item.className}
+                                </Badge>
+                                <span>{item.sectionName}</span>
+                                <span>&bull;</span>
+                                <span className="font-semibold text-foreground">
+                                  Roll #{item.rollNumber}
+                                </span>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-2">
+                                <span className={`font-bold text-xs w-11 ${rateColor}`}>
+                                  {item.attendanceRate}%
+                                </span>
+                                <div className="w-20 h-1.5 bg-muted rounded-full overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all ${barColor}`}
+                                    style={{ width: `${Math.min(100, Math.max(0, item.attendanceRate))}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <div className="text-xs font-semibold text-destructive">
+                                {item.absentCount} Absent
+                                {item.lateCount > 0 && (
+                                  <span className="text-chart-4 font-medium ml-1.5">
+                                    &bull; {item.lateCount} Late
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-muted-foreground">
+                                {item.presentCount} Present / {item.recordedDays} Recorded Days
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-right pr-5">
+                              <div className="inline-flex items-center justify-end gap-2">
+                                {sentEmail && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[10px] font-semibold bg-chart-2/12 text-chart-2 border-chart-2/25"
+                                  >
+                                    <CheckCircle2 className="h-3 w-3 mr-1" />
+                                    Sent
+                                  </Badge>
+                                )}
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={isSending || !item.studentEmail}
+                                  onClick={() => handleNotifyStudent(item)}
+                                  title={
+                                    !item.studentEmail
+                                      ? "Student has no registered email"
+                                      : `Send attendance warning email to ${item.studentEmail}`
+                                  }
+                                  className={`h-8 px-3 text-[11px] font-semibold rounded-lg cursor-pointer transition-colors ${
+                                    isCritical
+                                      ? "border-destructive/30 text-destructive bg-destructive/5 hover:bg-destructive/15"
+                                      : "border-primary/30 text-primary bg-primary/5 hover:bg-primary/15"
+                                  } disabled:opacity-50 disabled:cursor-not-allowed`}
+                                >
+                                  {isSending ? (
+                                    <>
+                                      <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                                      Sending...
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Send className="h-3.5 w-3.5 mr-1.5" />
+                                      {sentEmail ? "Resend" : "Notify"}
+                                    </>
+                                  )}
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
                   </TableBody>
                 </Table>
               </div>
             </CardContent>
           </Card>
         </div>
-      )}
+        );
+      })()}
 
       {/* Admin Edit Attendance Dialog */}
       <FormDialog
