@@ -51,6 +51,19 @@ import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
+import {
+  WEEKDAY_OPTIONS,
+  countWeekdaysInMonth,
+  formatSpecificDateLabel,
+  formatWeekendSummary,
+  getIsoDateFromDbDate,
+  getMostRecentWeekdayIso,
+  getWeekdayName,
+  getDayOfWeekFromIsoDate,
+  isWeekendIsoDate,
+  normalizeWeekendDates,
+  normalizeWeekendDays,
+} from "@/lib/attendance-helpers";
 
 type TabType = "STUDENTS" | "STAFF" | "HISTORY" | "ANALYTICS";
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY" | "EXCUSED";
@@ -102,6 +115,11 @@ export default function AttendanceModule() {
   const [selectedSectionId, setSelectedSectionId] = useState("");
   const [showCreateClass, setShowCreateClass] = useState(false);
   const [staffSearchQuery, setStaffSearchQuery] = useState("");
+  const [showWeekendModal, setShowWeekendModal] = useState(false);
+  const [draftWeekends, setDraftWeekends] = useState<number[]>([5, 6]);
+  const [draftWeekendDates, setDraftWeekendDates] = useState<string[]>([]);
+  const [newWeekendDateInput, setNewWeekendDateInput] = useState("");
+  const [weekendError, setWeekendError] = useState("");
 
   // Student Attendance State
   const [studentSheet, setStudentSheet] = useState<Record<string, AttendanceStatus>>({});
@@ -138,10 +156,13 @@ export default function AttendanceModule() {
     { skip: isStudentOrParent }
   );
 
+  const selectedMonth = selectedDate.slice(0, 7);
+
   const { data: studentAttendanceResponse, refetch: refetchStudentAtt } = useGetAttendanceQuery({
     tenantId: activeTenantId,
     sectionId: isStudentOrParent ? undefined : selectedSectionId || undefined,
     date: isStudentOrParent ? undefined : selectedDate,
+    month: selectedMonth,
     target: "STUDENT",
   });
 
@@ -170,17 +191,49 @@ export default function AttendanceModule() {
   const classes = classesResponse?.data || [];
   const students = studentsResponse?.data || [];
   const staffList = staffResponse?.data || [];
-  const studentLogs = studentAttendanceResponse?.data || [];
+  const rawStudentLogs = studentAttendanceResponse?.data || [];
   const staffLogs = staffAttendanceResponse?.data || [];
 
-  // Date Validation Handler (Prevent selecting future / advanced dates)
+  const weekendDays = normalizeWeekendDays(
+    studentAttendanceResponse?.weekendDays ?? staffAttendanceResponse?.weekendDays
+  );
+  const weekendDates = normalizeWeekendDates(
+    studentAttendanceResponse?.weekendDates ?? staffAttendanceResponse?.weekendDates
+  );
+  const weekdayStats = studentAttendanceResponse?.weekdayStats || {
+    month: selectedMonth,
+    weekendDays,
+    weekendDates,
+    ...countWeekdaysInMonth(selectedMonth, weekendDays, todayStr, weekendDates),
+    byStudent: {},
+  };
+
+  // Filter out logs falling on configured weekend days or specific weekend dates for student display
+  const studentLogs = rawStudentLogs.filter(
+    (log: any) =>
+      !log.date || !isWeekendIsoDate(getIsoDateFromDbDate(log.date), weekendDays, weekendDates)
+  );
+
+  const isSelectedDateWeekend = isWeekendIsoDate(selectedDate, weekendDays, weekendDates);
+
+  // Automatically snap selectedDate off configured weekly or specific weekend dates
+  useEffect(() => {
+    if (isWeekendIsoDate(selectedDate, weekendDays, weekendDates)) {
+      const snapped = getMostRecentWeekdayIso(selectedDate, weekendDays, weekendDates);
+      if (snapped !== selectedDate) {
+        setSelectedDate(snapped);
+      }
+    }
+  }, [weekendDays.join(","), weekendDates.join(","), selectedDate]);
+
+  // Date Validation Handler (Prevent future dates AND configured weekly/specific weekend dates)
   const handleDateChange = (nextDate: string, allowEmpty = false, setter = setSelectedDate) => {
     if (!nextDate) {
       if (allowEmpty) {
         setDateError("");
         setter("");
       } else {
-        setter(todayStr);
+        setter(getMostRecentWeekdayIso(todayStr, weekendDays, weekendDates));
       }
       return;
     }
@@ -189,12 +242,91 @@ export default function AttendanceModule() {
       setDateError(
         `Advanced / future date (${nextDate}) is not allowed. Date has been kept within today (${todayStr}).`
       );
-      setter(allowEmpty ? "" : todayStr);
+      setter(allowEmpty ? "" : getMostRecentWeekdayIso(todayStr, weekendDays, weekendDates));
+      return;
+    }
+
+    if (isWeekendIsoDate(nextDate, weekendDays, weekendDates)) {
+      const dow = getDayOfWeekFromIsoDate(nextDate);
+      const isSpecific = weekendDates.includes(nextDate);
+      setDateError(
+        isSpecific
+          ? `${nextDate} (${getWeekdayName(dow)}) is configured as a specific weekend/off-date and cannot be selected.`
+          : `${getWeekdayName(dow)} (${nextDate}) is configured as a weekend and cannot be selected for attendance.`
+      );
       return;
     }
 
     setDateError("");
     setter(nextDate);
+  };
+
+  const handleOpenWeekendModal = () => {
+    setDraftWeekends([...weekendDays]);
+    setDraftWeekendDates([...weekendDates]);
+    setNewWeekendDateInput("");
+    setWeekendError("");
+    setShowWeekendModal(true);
+  };
+
+  const handleAddSpecificWeekendDate = () => {
+    setWeekendError("");
+    const clean = newWeekendDateInput.trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+      setWeekendError("Please choose a valid specific date first.");
+      return;
+    }
+    if (draftWeekendDates.includes(clean)) {
+      setWeekendError(`${clean} is already added in specific weekend dates.`);
+      return;
+    }
+    setDraftWeekendDates((prev) => [...prev, clean].sort());
+    setNewWeekendDateInput("");
+  };
+
+  const handleRemoveSpecificWeekendDate = (isoDate: string) => {
+    setDraftWeekendDates((prev) => prev.filter((d) => d !== isoDate));
+  };
+
+  const toggleDraftWeekendDay = (dayIndex: number) => {
+    setWeekendError("");
+    setDraftWeekends((prev) => {
+      if (prev.includes(dayIndex)) {
+        return prev.filter((d) => d !== dayIndex);
+      }
+      if (prev.length >= 6) {
+        setWeekendError("At least 1 active weekday is required in a week.");
+        return prev;
+      }
+      return [...prev, dayIndex].sort((a, b) => a - b);
+    });
+  };
+
+  const handleSaveWeekendDays = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setWeekendError("");
+    if (draftWeekends.length >= 7) {
+      setWeekendError("At least 1 active weekday is required.");
+      return;
+    }
+    try {
+      const res = await submitAttendance({
+        type: "SET_WEEKEND",
+        tenantId: activeTenantId || "ideal-school",
+        weekendDays: draftWeekends,
+        weekendDates: draftWeekendDates,
+        role: activeRole,
+      }).unwrap();
+      if (res?.success) {
+        setShowWeekendModal(false);
+        setFeedback(res.message || "Weekend schedule updated!");
+        refetchStudentAtt();
+        if (!isStudentOrParent) refetchStaffAtt();
+        setTimeout(() => setFeedback(""), 3500);
+      }
+    } catch (err: any) {
+      setWeekendError(err?.data?.message || "Failed to update weekend settings.");
+    }
   };
 
   // Flatten all sections
@@ -222,7 +354,8 @@ export default function AttendanceModule() {
     allSections.length > 0 &&
     Boolean(selectedSectionId) &&
     sectionStudents.length > 0 &&
-    selectedDate <= todayStr;
+    selectedDate <= todayStr &&
+    !isSelectedDateWeekend;
 
   // Initialize student attendance sheet
   useEffect(() => {
@@ -275,6 +408,13 @@ export default function AttendanceModule() {
   const handleSaveStudentAttendance = async () => {
     if (selectedDate > todayStr) {
       setDateError(`Future dates cannot be saved. Please choose ${todayStr} or earlier.`);
+      return;
+    }
+
+    if (isSelectedDateWeekend) {
+      setDateError(
+        `Cannot save attendance on ${selectedDate} because it is configured as a weekend (${formatWeekendSummary(weekendDays)}).`
+      );
       return;
     }
 
@@ -338,6 +478,13 @@ export default function AttendanceModule() {
   const handleSaveStaffAttendance = async () => {
     if (selectedDate > todayStr) {
       setDateError(`Future dates cannot be saved. Please choose ${todayStr} or earlier.`);
+      return;
+    }
+
+    if (isSelectedDateWeekend) {
+      setDateError(
+        `Cannot save faculty attendance on ${selectedDate} because it is a configured weekend.`
+      );
       return;
     }
 
@@ -450,19 +597,39 @@ export default function AttendanceModule() {
     }
   };
 
-  // Statistics
+  // Statistics (Student / Parent sees weekday-based monthly standing; Staff sees today's section roll call)
+  const myWeekdaySummary =
+    isStudentOrParent && students[0]?.id
+      ? weekdayStats.byStudent?.[students[0].id]
+      : null;
+
   const studentPresentCount = isStudentOrParent
-    ? studentLogs.filter((l: any) => l.status === "PRESENT").length
+    ? myWeekdaySummary
+      ? myWeekdaySummary.attendedDays
+      : studentLogs.filter((l: any) => l.status === "PRESENT" || l.status === "LATE").length
     : Object.values(studentSheet).filter((s) => s === "PRESENT").length;
   const studentAbsentCount = isStudentOrParent
-    ? studentLogs.filter((l: any) => l.status === "ABSENT").length
+    ? myWeekdaySummary
+      ? myWeekdaySummary.absentDays
+      : studentLogs.filter((l: any) => l.status === "ABSENT").length
     : Object.values(studentSheet).filter((s) => s === "ABSENT").length;
   const studentLateCount = isStudentOrParent
-    ? studentLogs.filter((l: any) => l.status === "LATE").length
+    ? myWeekdaySummary
+      ? myWeekdaySummary.lateDays
+      : studentLogs.filter((l: any) => l.status === "LATE").length
     : Object.values(studentSheet).filter((s) => s === "LATE").length;
-  const studentTotal = isStudentOrParent ? studentLogs.length : sectionStudents.length;
-  const studentRate =
-    studentTotal > 0 ? Math.round((studentPresentCount / studentTotal) * 100) : 100;
+  const studentTotal = isStudentOrParent
+    ? Math.max(weekdayStats.elapsedWeekdays || 0, studentLogs.length)
+    : sectionStudents.length;
+  const studentRate = isStudentOrParent
+    ? weekdayStats.elapsedWeekdays > 0
+      ? Math.min(100, Math.round((studentPresentCount / weekdayStats.elapsedWeekdays) * 100))
+      : studentTotal > 0
+      ? Math.round((studentPresentCount / studentTotal) * 100)
+      : 0
+    : studentTotal > 0
+    ? Math.round((studentPresentCount / studentTotal) * 100)
+    : 100;
 
   const staffPresentCount = Object.values(staffSheet).filter((s) => s.status === "PRESENT").length;
   const staffAbsentCount = Object.values(staffSheet).filter((s) => s.status === "ABSENT").length;
@@ -502,7 +669,19 @@ export default function AttendanceModule() {
         title="Attendance & Daily Roll Call Management"
         description="Manage classroom roll calls, faculty morning clock-ins, biometric synchronization, and monthly absentee analytics."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant="outline"
+              className="text-xs py-1 px-2.5 bg-chart-2/10 text-chart-2 border-chart-2/25"
+            >
+              {weekdayStats.elapsedWeekdays} / {weekdayStats.totalMonthWeekdays} Weekdays
+            </Badge>
+            <Badge
+              variant="outline"
+              className="text-xs py-1 px-2.5 bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25"
+            >
+              Weekend: {formatWeekendSummary(weekendDays, weekendDates)}
+            </Badge>
             <Badge
               variant="outline"
               className="text-xs py-1 px-2.5 bg-primary/10 text-primary border-primary/25"
@@ -510,6 +689,18 @@ export default function AttendanceModule() {
               <UimCalender className="h-3 w-3 mr-1.5" />
               Date: {selectedDate}
             </Badge>
+            {canActivityModify && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleOpenWeekendModal}
+                className="h-8 px-3 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer bg-card border-primary/25 text-primary hover:bg-primary/10"
+              >
+                <UimCalender className="h-3.5 w-3.5" />
+                Set Weekend
+              </Button>
+            )}
           </div>
         }
       />
@@ -626,16 +817,24 @@ export default function AttendanceModule() {
             <MetricCard
               title="Attendance Standing"
               value={`${studentRate}%`}
-              description="Classroom presence ratio"
+              description={
+                isStudentOrParent
+                  ? `${studentPresentCount} / ${weekdayStats.elapsedWeekdays} active weekdays`
+                  : `${weekdayStats.elapsedWeekdays} / ${weekdayStats.totalMonthWeekdays} month weekdays`
+              }
               icon={UimCalender}
               iconColor="text-primary"
               iconBg="bg-primary/15"
               accentClass="border-t-2 border-t-primary bg-gradient-to-br from-primary/[0.06] to-card"
             />
             <MetricCard
-              title="Present in Class"
+              title={isStudentOrParent ? "Weekdays Present" : "Present in Class"}
               value={studentPresentCount.toString()}
-              description="Students present today"
+              description={
+                isStudentOrParent
+                  ? `Out of ${weekdayStats.elapsedWeekdays} elapsed weekdays`
+                  : "Students present today"
+              }
               icon={CheckCircle2}
               iconColor="text-chart-2"
               iconBg="bg-chart-2/15"
@@ -762,12 +961,17 @@ export default function AttendanceModule() {
                   <DatePicker
                     value={selectedDate}
                     maxDate={todayStr}
+                    disabledDays={weekendDays}
+                    disabledDates={weekendDates}
                     onChange={(val) => handleDateChange(val)}
-                    placeholder="Select date"
+                    placeholder="Select weekday"
                     className={
                       dateError ? "border-destructive ring-1 ring-destructive/30" : ""
                     }
                   />
+                  <p className="text-[10px] text-muted-foreground">
+                    Weekends disabled ({formatWeekendSummary(weekendDays, weekendDates)})
+                  </p>
                 </div>
 
                 <div className="space-y-1.5 min-w-[230px]">
@@ -892,6 +1096,9 @@ export default function AttendanceModule() {
                         Admission ID
                       </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                        Month Present ({weekdayStats.elapsedWeekdays} Weekdays)
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                         Current Status
                       </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
@@ -903,7 +1110,7 @@ export default function AttendanceModule() {
                     {sectionStudents.length === 0 ? (
                       <TableRow>
                         <TableCell
-                          colSpan={5}
+                          colSpan={6}
                           className="text-center py-10 text-xs text-muted-foreground"
                         >
                           No students enrolled in this section.
@@ -914,6 +1121,11 @@ export default function AttendanceModule() {
                         const status = studentSheet[st.id] || "PRESENT";
                         const existingLog = studentLogs.find((l: any) => l.studentId === st.id);
                         const sName = st.user?.name || "Student";
+                        const stStat = weekdayStats.byStudent?.[st.id];
+                        const attended = stStat ? stStat.attendedDays : 0;
+                        const wdCount = weekdayStats.elapsedWeekdays || 0;
+                        const stRate =
+                          wdCount > 0 ? Math.min(100, Math.round((attended / wdCount) * 100)) : 0;
 
                         return (
                           <TableRow
@@ -952,6 +1164,25 @@ export default function AttendanceModule() {
                               >
                                 {st.admissionNumber}
                               </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-foreground">
+                                  {attended} / {wdCount} Days
+                                </span>
+                                <Badge
+                                  variant="outline"
+                                  className={`text-[10px] font-semibold px-1.5 py-0 ${
+                                    stRate >= 75
+                                      ? "bg-chart-2/12 text-chart-2 border-chart-2/30"
+                                      : stRate > 0
+                                      ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                      : "bg-muted text-muted-foreground border-border"
+                                  }`}
+                                >
+                                  {stRate}%
+                                </Badge>
+                              </div>
                             </TableCell>
                             <TableCell>
                               <Badge
@@ -1136,8 +1367,10 @@ export default function AttendanceModule() {
                   <DatePicker
                     value={selectedDate}
                     maxDate={todayStr}
+                    disabledDays={weekendDays}
+                    disabledDates={weekendDates}
                     onChange={(val) => handleDateChange(val)}
-                    placeholder="Select date"
+                    placeholder="Select weekday"
                     className={
                       dateError ? "border-destructive ring-1 ring-destructive/30" : ""
                     }
@@ -1166,7 +1399,7 @@ export default function AttendanceModule() {
                   variant="outline"
                   size="sm"
                   onClick={markAllStaffPresent}
-                  disabled={filteredStaffList.length === 0 || selectedDate > todayStr}
+                  disabled={filteredStaffList.length === 0 || selectedDate > todayStr || isSelectedDateWeekend}
                   className="h-9 rounded-lg px-3.5 text-xs font-semibold cursor-pointer bg-card border-chart-2/30 text-chart-2 hover:bg-chart-2/10 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <CheckCheck className="h-3.5 w-3.5 mr-1.5" />
@@ -1175,7 +1408,7 @@ export default function AttendanceModule() {
                 <Button
                   size="sm"
                   onClick={handleSaveStaffAttendance}
-                  disabled={isSubmitting || staffList.length === 0 || selectedDate > todayStr}
+                  disabled={isSubmitting || staffList.length === 0 || selectedDate > todayStr || isSelectedDateWeekend}
                   className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5 mr-1.5" />
@@ -1937,6 +2170,209 @@ export default function AttendanceModule() {
             >
               {isUpdating ? "Saving..." : "Save Changes"}
             </Button>
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* Configure Institutional Weekend Days & Specific Dates Modal (Teacher / Admin / Super Admin) */}
+      <FormDialog
+        open={showWeekendModal}
+        onOpenChange={(open) => {
+          setShowWeekendModal(open);
+          if (!open) setWeekendError("");
+        }}
+        title="Configure Institutional Weekends & Off-Dates"
+        description="Set weekly recurring off-days and specific calendar dates as weekends. Disabled dates cannot be selected for roll call and are excluded from working weekday counts."
+        icon={UimCalender}
+        badgeText="Attendance Schedule"
+        maxWidth="xl"
+        footer={
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 w-full">
+            <span className="text-[11px] text-muted-foreground text-center sm:text-left">
+              {7 - draftWeekends.length} active weekdays/week &bull;{" "}
+              {countWeekdaysInMonth(selectedMonth, draftWeekends, todayStr, draftWeekendDates).totalMonthWeekdays} working days in {selectedMonth}
+              {draftWeekendDates.length > 0 ? ` (${draftWeekendDates.length} specific date off)` : ""}
+            </span>
+            <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowWeekendModal(false)}
+                className="flex-1 sm:flex-none h-9 rounded-xl px-4 text-xs cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="configure-weekend-form"
+                disabled={isSubmitting}
+                className="flex-1 sm:flex-none h-9 rounded-xl px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                {isSubmitting ? "Saving..." : "Save Weekend Schedule"}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <form id="configure-weekend-form" onSubmit={handleSaveWeekendDays} className="space-y-4">
+          {weekendError && (
+            <div className="p-3 rounded-xl text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{weekendError}</span>
+            </div>
+          )}
+
+          {/* Section 1: Weekly Recurring Weekends */}
+          <div className="rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/[0.03] via-card to-chart-5/[0.02] p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-primary">
+                1. Weekly Recurring Off-Days
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setWeekendError("");
+                    setDraftWeekends([5, 6]);
+                  }}
+                  className="h-7 px-2.5 rounded-lg text-[11px] cursor-pointer"
+                >
+                  Fri &amp; Sat (BD)
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setWeekendError("");
+                    setDraftWeekends([0, 6]);
+                  }}
+                  className="h-7 px-2.5 rounded-lg text-[11px] cursor-pointer"
+                >
+                  Sat &amp; Sun (Intl)
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setWeekendError("");
+                    setDraftWeekends([5]);
+                  }}
+                  className="h-7 px-2.5 rounded-lg text-[11px] cursor-pointer"
+                >
+                  Friday Only
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {WEEKDAY_OPTIONS.map((item) => {
+                const isWeekend = draftWeekends.includes(item.day);
+                return (
+                  <button
+                    key={item.day}
+                    type="button"
+                    onClick={() => toggleDraftWeekendDay(item.day)}
+                    className={`p-3 rounded-xl border text-left transition-colors cursor-pointer space-y-1.5 ${
+                      isWeekend
+                        ? "border-destructive/40 bg-destructive/[0.06] ring-1 ring-destructive/20"
+                        : "border-chart-2/30 bg-chart-2/[0.05] hover:border-chart-2/50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-foreground">{item.label}</span>
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          isWeekend ? "bg-destructive" : "bg-chart-2"
+                        }`}
+                      />
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={`text-[9px] font-semibold px-1.5 py-0 ${
+                        isWeekend
+                          ? "bg-destructive/12 text-destructive border-destructive/25"
+                          : "bg-chart-2/12 text-chart-2 border-chart-2/25"
+                      }`}
+                    >
+                      {isWeekend ? "Weekend (Off)" : "Weekday"}
+                    </Badge>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Section 2: Specific Date Weekends / Custom Off-Dates */}
+          <div className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.03] p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                  2. Specific Date Weekends / Custom Off-Dates
+                </h4>
+                <p className="text-[11px] text-muted-foreground">
+                  Pick any specific calendar date (e.g. national holiday or campus off-day) to mark it as weekend.
+                </p>
+              </div>
+              <Badge
+                variant="outline"
+                className="text-[10px] font-semibold bg-card text-amber-700 dark:text-amber-300 border-amber-500/30"
+              >
+                {draftWeekendDates.length} date(s)
+              </Badge>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="flex-1">
+                <DatePicker
+                  value={newWeekendDateInput}
+                  onChange={setNewWeekendDateInput}
+                  disabledDays={draftWeekends}
+                  disabledDates={draftWeekendDates}
+                  placeholder="Pick specific date to mark as weekend"
+                  className="bg-card"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleAddSpecificWeekendDate}
+                disabled={!newWeekendDateInput}
+                className="h-9 px-3.5 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer border-amber-500/35 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Date
+              </Button>
+            </div>
+
+            {draftWeekendDates.length === 0 ? (
+              <p className="text-[11px] text-muted-foreground italic">
+                No specific weekend dates added yet.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {draftWeekendDates.map((iso) => (
+                  <div
+                    key={iso}
+                    className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl border border-destructive/25 bg-card text-xs font-medium text-foreground shadow-2xs"
+                  >
+                    <UimCalender className="h-3.5 w-3.5 text-destructive shrink-0" />
+                    <span>{formatSpecificDateLabel(iso)}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSpecificWeekendDate(iso)}
+                      aria-label={`Remove ${iso}`}
+                      className="h-5 w-5 rounded-lg flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </form>
       </FormDialog>

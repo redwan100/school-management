@@ -4,6 +4,13 @@ import { useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
+  formatWeekendSummary,
+  getIsoDateFromDbDate,
+  isWeekendIsoDate,
+  normalizeWeekendDates,
+  normalizeWeekendDays,
+} from "@/lib/attendance-helpers";
+import {
   useGetInvoicesQuery,
   usePayInvoiceMutation,
   useGetHomeworkQuery,
@@ -94,20 +101,44 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
   const allInvoices = invoicesResponse?.data || [];
   const homeworkList = homeworkResponse?.data || [];
   const exams = examsResponse?.data || [];
-  const attendanceLogs = attendanceResponse?.data || [];
+  const weekendDays = normalizeWeekendDays(attendanceResponse?.weekendDays);
+  const weekendDates = normalizeWeekendDates(attendanceResponse?.weekendDates);
+  const rawAttendanceLogs = attendanceResponse?.data || [];
+  const attendanceLogs = rawAttendanceLogs.filter(
+    (a: any) =>
+      !a.date ||
+      !isWeekendIsoDate(getIsoDateFromDbDate(a.date), weekendDays, weekendDates)
+  );
+  const weekdayStats = attendanceResponse?.weekdayStats;
+  const elapsedWeekdays = Number(weekdayStats?.elapsedWeekdays || 0);
+  const totalMonthWeekdays = Number(weekdayStats?.totalMonthWeekdays || 0);
   const classFees: any[] = classFeesResponse?.data || [];
   const paidClassFees: any[] = classFeesResponse?.paidFees || [];
   const allFeesPaid: boolean = Boolean(classFeesResponse?.allFeesPaid);
   const studentMeta = classFeesResponse?.studentMeta || null;
+  const studentWeekdayRec =
+    studentMeta?.studentId && weekdayStats?.byStudent?.[studentMeta.studentId]
+      ? weekdayStats.byStudent[studentMeta.studentId]
+      : null;
   const invoices = studentMeta?.studentId
     ? allInvoices.filter((inv: any) => inv.studentId === studentMeta.studentId)
     : allInvoices;
 
-  const presentDays = attendanceLogs.filter((a: any) => a.status === "PRESENT").length || 24;
-  const absentDays = attendanceLogs.filter((a: any) => a.status === "ABSENT").length || 1;
-  const lateDays = attendanceLogs.filter((a: any) => a.status === "LATE").length || 1;
-  const totalDays = presentDays + absentDays + lateDays;
-  const attendanceStandingRate = Math.round((presentDays / totalDays) * 100);
+  const presentDays = studentWeekdayRec
+    ? studentWeekdayRec.attendedDays
+    : attendanceLogs.filter((a: any) => a.status === "PRESENT" || a.status === "LATE").length;
+  const absentDays = studentWeekdayRec
+    ? studentWeekdayRec.absentDays
+    : attendanceLogs.filter((a: any) => a.status === "ABSENT").length;
+  const lateDays = studentWeekdayRec
+    ? studentWeekdayRec.lateDays
+    : attendanceLogs.filter((a: any) => a.status === "LATE").length;
+  const attendanceStandingRate =
+    elapsedWeekdays > 0
+      ? Math.min(100, Math.round((presentDays / elapsedWeekdays) * 100))
+      : attendanceLogs.length > 0
+      ? Math.round((presentDays / attendanceLogs.length) * 100)
+      : 0;
 
   const dueInvoice = invoices.find((inv: any) => inv.status !== "PAID") || invoices[0];
   const paidInvoices = invoices.filter((inv: any) => inv.status === "PAID");
@@ -203,7 +234,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
         <MetricCard
           title="Attendance Standing"
           value={`${attendanceStandingRate}%`}
-          description={`${presentDays} of ${totalDays} sessions attended`}
+          description={`${presentDays} of ${elapsedWeekdays} active weekdays attended`}
           icon={CheckCircle}
         />
         <MetricCard
@@ -528,20 +559,26 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
         <CardContent className="p-4 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div className="p-3 rounded-lg bg-muted/40 border border-border text-center">
-              <span className="text-[11px] text-muted-foreground block">Overall Attendance</span>
+              <span className="text-[11px] text-muted-foreground block">
+                Overall Attendance ({elapsedWeekdays}/{totalMonthWeekdays} Weekdays)
+              </span>
               <span className="text-lg font-bold text-foreground">{attendanceStandingRate}%</span>
             </div>
             <div className="p-3 rounded-lg bg-chart-2/15 border border-chart-2/25 text-center">
-              <span className="text-[11px] text-muted-foreground block">Days Present</span>
-              <span className="text-lg font-bold text-chart-2">{presentDays} Days</span>
+              <span className="text-[11px] text-muted-foreground block">Weekdays Present</span>
+              <span className="text-lg font-bold text-chart-2">
+                {presentDays} / {elapsedWeekdays} Days
+              </span>
             </div>
             <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-center">
               <span className="text-[11px] text-muted-foreground block">Days Absent</span>
-              <span className="text-lg font-bold text-destructive">{absentDays} Day</span>
+              <span className="text-lg font-bold text-destructive">{absentDays} Day(s)</span>
             </div>
             <div className="p-3 rounded-lg bg-chart-4/15 border border-chart-4/25 text-center">
-              <span className="text-[11px] text-muted-foreground block">Late Arrivals</span>
-              <span className="text-lg font-bold text-chart-4">{lateDays} Day</span>
+              <span className="text-[11px] text-muted-foreground block">
+                Weekends Off ({formatWeekendSummary(weekendDays, weekendDates)})
+              </span>
+              <span className="text-lg font-bold text-chart-4">{lateDays} Late</span>
             </div>
           </div>
 

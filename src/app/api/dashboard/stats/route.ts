@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
+import {
+  getIsoDateFromDbDate,
+  isWeekendIsoDate,
+  normalizeWeekendDates,
+  normalizeWeekendDays,
+} from "@/lib/attendance-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -161,16 +167,23 @@ export async function GET(request: Request) {
     const collectedRevenue = Number(feeSummary._sum.paidAmount || 0);
     const pendingDues = Math.max(0, totalRevenue - collectedRevenue);
 
-    // Real Attendance Breakdown & Rate
+    // Real Attendance Breakdown & Rate (excluding configured tenant weekends & specific off-dates)
+    const weekendDays = normalizeWeekendDays((tenant as any)?.weekendDays);
+    const weekendDates = normalizeWeekendDates((tenant as any)?.weekendDates);
+    const weekdayAttendanceLogs = allAttendance.filter(
+      (att) =>
+        !att.date ||
+        !isWeekendIsoDate(getIsoDateFromDbDate(att.date), weekendDays, weekendDates)
+    );
     let presentCount = 0;
     let lateCount = 0;
     let absentCount = 0;
-    for (const att of allAttendance) {
+    for (const att of weekdayAttendanceLogs) {
       if (att.status === "PRESENT") presentCount += 1;
       else if (att.status === "LATE") lateCount += 1;
       else if (att.status === "ABSENT") absentCount += 1;
     }
-    const attendanceTotal = allAttendance.length;
+    const attendanceTotal = weekdayAttendanceLogs.length;
     const realAttendanceRate =
       attendanceTotal > 0
         ? Math.round(((presentCount + lateCount) / attendanceTotal) * 1000) / 10

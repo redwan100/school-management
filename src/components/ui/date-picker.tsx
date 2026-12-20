@@ -42,6 +42,8 @@ export interface DatePickerProps {
   placeholder?: string;
   minDate?: string;
   maxDate?: string;
+  disabledDays?: number[]; // 0=Sun..6=Sat
+  disabledDates?: string[]; // Specific YYYY-MM-DD dates to disable
   disabled?: boolean;
   clearable?: boolean;
   className?: string;
@@ -56,6 +58,8 @@ export function DatePicker({
   placeholder = "Select date",
   minDate,
   maxDate,
+  disabledDays,
+  disabledDates,
   disabled = false,
   clearable = false,
   className,
@@ -72,8 +76,19 @@ export function DatePicker({
     const matchers: Matcher[] = [];
     if (minDateObj) matchers.push({ before: minDateObj });
     if (maxDateObj) matchers.push({ after: maxDateObj });
+    if (disabledDays && disabledDays.length > 0) {
+      matchers.push({ dayOfWeek: disabledDays });
+    }
+    if (disabledDates && disabledDates.length > 0) {
+      const parsedDisabled = disabledDates
+        .map((d) => parseIsoDateLocal(d))
+        .filter((d): d is Date => Boolean(d));
+      if (parsedDisabled.length > 0) {
+        matchers.push(...parsedDisabled);
+      }
+    }
     return matchers;
-  }, [minDateObj, maxDateObj]);
+  }, [minDateObj, maxDateObj, disabledDays, disabledDates]);
 
   const startMonth = React.useMemo(
     () => minDateObj ?? new Date(1950, 0),
@@ -86,7 +101,13 @@ export function DatePicker({
 
   const handleSelect = (picked: Date | undefined) => {
     if (!picked) return;
+    if (disabledDays && disabledDays.includes(picked.getDay())) {
+      return;
+    }
     const formatted = formatDateToIsoLocal(picked);
+    if (disabledDates && disabledDates.includes(formatted)) {
+      return;
+    }
     if (maxDate && formatted > maxDate) {
       onChange?.(formatted);
       setOpen(false);

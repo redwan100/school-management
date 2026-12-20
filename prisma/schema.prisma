@@ -162,6 +162,8 @@ model Tenant {
   country          String             @default("Bangladesh")
   currency         String             @default("BDT")
   timezone         String             @default("Asia/Dhaka")
+  weekendDays      Int[]              @default([5, 6]) // 0=Sun..6=Sat (default Fri & Sat)
+  weekendDates     String[]           @default([]) // Specific ISO dates YYYY-MM-DD marked as weekend/off-day
   subscriptionPlan String             @default("BASIC") // BASIC, PRO, ENTERPRISE
   subscriptionStatus SubscriptionStatus @default(TRIALING)
   trialEndsAt      DateTime?

@@ -742,12 +742,13 @@ export const baseApi = createApi({
     }),
 
     // Attendance
-    getAttendance: builder.query<any, { tenantId?: string | null; sectionId?: string; date?: string; studentId?: string; staffId?: string; target?: string }>({
-      query: ({ tenantId, sectionId, date, studentId, staffId, target }) => {
+    getAttendance: builder.query<any, { tenantId?: string | null; sectionId?: string; date?: string; month?: string; studentId?: string; staffId?: string; target?: string }>({
+      query: ({ tenantId, sectionId, date, month, studentId, staffId, target }) => {
         const params = new URLSearchParams();
         if (tenantId) params.append("tenantId", tenantId);
         if (sectionId) params.append("sectionId", sectionId);
         if (date) params.append("date", date);
+        if (month) params.append("month", month);
         if (studentId) params.append("studentId", studentId);
         if (staffId) params.append("staffId", staffId);
         if (target) params.append("target", target);
