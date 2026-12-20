@@ -475,7 +475,15 @@ export default function ExpenseTrackerModule() {
   const [bName, setBName] = useState("");
   const [bCode, setBCode] = useState("");
   const [bDeptId, setBDeptId] = useState("");
+  const [bDeptCreateMode, setBDeptCreateMode] = useState(false);
+  const [bFiscalYear, setBFiscalYear] = useState("2026-2027");
   const [bAmount, setBAmount] = useState("");
+
+  // Standalone New Department Modal
+  const [showNewDeptModal, setShowNewDeptModal] = useState(false);
+  const [newDeptName, setNewDeptName] = useState("");
+  const [newDeptInitialBudget, setNewDeptInitialBudget] = useState("");
+  const [deptError, setDeptError] = useState("");
 
   // Account / Transfer / Petty Cash Modals
   const [showAccountModal, setShowAccountModal] = useState(false);
@@ -703,11 +711,13 @@ export default function ExpenseTrackerModule() {
           allocatedBalance: Number(bAmount) || 0,
         }).unwrap();
       } else if (showBudgetModal === "DEPT") {
+        const useNewDept = bDeptCreateMode || !bDeptId;
         await createItem({
           type: "DEPARTMENT_BUDGET",
           tenantId: targetTenant,
-          departmentId: bDeptId || undefined,
-          departmentName: !bDeptId ? bName.trim() : undefined,
+          departmentId: useNewDept ? undefined : bDeptId,
+          departmentName: useNewDept ? bName.trim() : undefined,
+          fiscalYear: bFiscalYear,
           annualLimit: Number(bAmount) || 0,
           monthlyLimit: Math.round((Number(bAmount) || 0) / 12),
         }).unwrap();
@@ -723,9 +733,55 @@ export default function ExpenseTrackerModule() {
       setBName("");
       setBCode("");
       setBAmount("");
+      setBDeptCreateMode(false);
       refreshAll();
     } catch {
       // toast handles
+    }
+  };
+
+  const handleCreateDepartment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDeptError("");
+    const cleanName = newDeptName.trim();
+    if (!cleanName) {
+      setDeptError("Department name is required.");
+      return;
+    }
+    const targetTenant =
+      effectiveTenantParam === "ALL" ? activeTenantId || "ideal-school" : effectiveTenantParam;
+    try {
+      const limit = Number(newDeptInitialBudget || 0);
+      if (limit > 0) {
+        const res = await createItem({
+          type: "DEPARTMENT_BUDGET",
+          tenantId: targetTenant,
+          departmentName: cleanName,
+          fiscalYear: "2026-2027",
+          annualLimit: limit,
+          monthlyLimit: Math.round(limit / 12),
+        }).unwrap();
+        if (res?.data?.departmentId) {
+          setExpDeptId(res.data.departmentId);
+          setBDeptId(res.data.departmentId);
+        }
+      } else {
+        const res = await createItem({
+          type: "DEPARTMENT",
+          tenantId: targetTenant,
+          name: cleanName,
+        }).unwrap();
+        if (res?.data?.id) {
+          setExpDeptId(res.data.id);
+          setBDeptId(res.data.id);
+        }
+      }
+      setShowNewDeptModal(false);
+      setNewDeptName("");
+      setNewDeptInitialBudget("");
+      refreshAll();
+    } catch (err: any) {
+      setDeptError(err?.data?.message || "Failed to add department.");
     }
   };
 
@@ -1281,21 +1337,40 @@ export default function ExpenseTrackerModule() {
                   </CardDescription>
                 </div>
                 {isFinanceStaff && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setBDeptId(departments[0]?.id || "");
-                      setBName("");
-                      setBAmount("120000");
-                      setShowBudgetModal("DEPT");
-                    }}
-                    className="h-8 px-3 text-xs gap-1 cursor-pointer border-primary/25 text-primary"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Set Budget
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setNewDeptName("");
+                        setNewDeptInitialBudget("");
+                        setDeptError("");
+                        setShowNewDeptModal(true);
+                      }}
+                      className="h-8 px-2.5 text-xs gap-1 cursor-pointer border-border hover:border-primary/35 hover:text-primary"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Department
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setBDeptId(departments[0]?.id || "");
+                        setBDeptCreateMode(departments.length === 0);
+                        setBName("");
+                        setBFiscalYear("2026-2027");
+                        setBAmount("120000");
+                        setShowBudgetModal("DEPT");
+                      }}
+                      className="h-8 px-3 text-xs gap-1 cursor-pointer border-primary/25 text-primary"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Set Budget
+                    </Button>
+                  </div>
                 )}
               </CardHeader>
               <CardContent className="pt-4 space-y-3">
@@ -2348,7 +2423,24 @@ export default function ExpenseTrackerModule() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[11px] font-semibold">Department</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[11px] font-semibold">Department</Label>
+                {isFinanceStaff && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewDeptName("");
+                      setNewDeptInitialBudget("");
+                      setDeptError("");
+                      setShowNewDeptModal(true);
+                    }}
+                    className="text-[10px] font-semibold text-primary hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" />
+                    New Dept
+                  </button>
+                )}
+              </div>
               <ShadcnSelect
                 value={expDeptId}
                 onValueChange={setExpDeptId}
@@ -2610,54 +2702,286 @@ export default function ExpenseTrackerModule() {
             ? "Configure Department Budget"
             : "Create Event / Project Budget"
         }
+        description={
+          showBudgetModal === "DEPT"
+            ? "Select an existing department or create a new one, then allocate its annual budget."
+            : showBudgetModal === "FUND"
+            ? "Create or update an institutional accounting fund ledger."
+            : "Set a target budget for a specific campus event or renovation project."
+        }
         icon={Layers}
-        maxWidth="sm"
+        badgeText={
+          showBudgetModal === "FUND"
+            ? "Fund Ledger"
+            : showBudgetModal === "DEPT"
+            ? "Dept Budget"
+            : "Event Budget"
+        }
+        maxWidth="lg"
         footer={
-          <div className="flex justify-end gap-2 w-full">
-            <Button type="button" variant="outline" onClick={() => setShowBudgetModal(null)} className="h-9 text-xs cursor-pointer">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 w-full">
+            <span className="text-[11px] text-muted-foreground text-center sm:text-left">
+              {showBudgetModal === "DEPT"
+                ? `Monthly cap auto-sets to ${currencyFormatter(Math.round((Number(bAmount) || 0) / 12))}`
+                : "Changes are logged to the immutable audit trail"}
+            </span>
+            <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowBudgetModal(null)}
+                className="flex-1 sm:flex-none h-9 rounded-xl px-4 text-xs cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="budget-modal-form"
+                disabled={isCreating}
+                className="flex-1 sm:flex-none h-9 rounded-xl px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
+              >
+                {isCreating ? "Saving..." : "Save Configuration"}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <form id="budget-modal-form" onSubmit={handleSaveBudgetOrFund} className="space-y-4">
+          {showBudgetModal === "DEPT" && (
+            <div className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.04] via-card to-chart-5/[0.03] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5 whitespace-nowrap">
+                  <Building2 className="h-3.5 w-3.5" />
+                  Department Target
+                </Label>
+                {departments.length > 0 && (
+                  <div className="inline-flex items-center rounded-xl bg-muted/70 p-0.5 border border-border/70">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBDeptCreateMode(false);
+                        setBDeptId((prev) => prev || departments[0]?.id || "");
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                        !bDeptCreateMode
+                          ? "bg-card text-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Existing
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBDeptCreateMode(true);
+                        setBName("");
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors inline-flex items-center gap-1 cursor-pointer ${
+                        bDeptCreateMode
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Plus className="h-3 w-3" />
+                      New Dept
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {!bDeptCreateMode && departments.length > 0 ? (
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-foreground/85 whitespace-nowrap">
+                    Select Department *
+                  </Label>
+                  <ShadcnSelect
+                    value={bDeptId}
+                    onValueChange={setBDeptId}
+                    placeholder="Select department"
+                    className="w-full h-9 bg-card border-border/80"
+                    options={departments.map((d: any) => ({ value: d.id, label: d.name }))}
+                  />
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-foreground/85 whitespace-nowrap">
+                    New Department Name *
+                  </Label>
+                  <Input
+                    value={bName}
+                    onChange={(e) => setBName(e.target.value)}
+                    placeholder="e.g. Science Lab, Computer Lab, Library, Sports"
+                    required
+                    className="h-9 text-xs bg-card border-border/80"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {showBudgetModal !== "DEPT" && (
+            <div className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.04] via-card to-chart-5/[0.03] p-4 space-y-3">
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85 whitespace-nowrap">
+                  {showBudgetModal === "FUND"
+                    ? "Fund Name *"
+                    : "Event / Project Name *"}
+                </Label>
+                <Input
+                  value={bName}
+                  onChange={(e) => setBName(e.target.value)}
+                  placeholder={
+                    showBudgetModal === "FUND"
+                      ? "e.g. Development Fund"
+                      : "e.g. Annual Sports Day 2026"
+                  }
+                  required
+                  className="h-9 text-xs bg-card border-border/80"
+                />
+              </div>
+
+              {showBudgetModal === "FUND" && (
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-foreground/85 whitespace-nowrap">
+                    Fund Code
+                  </Label>
+                  <Input
+                    value={bCode}
+                    onChange={(e) => setBCode(e.target.value)}
+                    placeholder="e.g. DF-02"
+                    className="h-9 text-xs bg-card border-border/80"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="rounded-2xl border border-border/80 bg-muted/20 p-4 space-y-3">
+            <div className={showBudgetModal === "DEPT" ? "grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start" : ""}>
+              {showBudgetModal === "DEPT" && (
+                <div className="space-y-1.5 min-w-0">
+                  <Label className="text-[11px] font-semibold text-foreground/85 block whitespace-nowrap leading-none py-0.5">
+                    Fiscal Year *
+                  </Label>
+                  <ShadcnSelect
+                    value={bFiscalYear}
+                    onValueChange={setBFiscalYear}
+                    className="w-full h-9 bg-card border-border/80"
+                    options={[
+                      { value: "2026-2027", label: "2026-2027" },
+                      { value: "2025-2026", label: "2025-2026" },
+                      { value: "2027-2028", label: "2027-2028" },
+                    ]}
+                  />
+                </div>
+              )}
+              <div className="space-y-1.5 min-w-0">
+                <Label className="text-[11px] font-semibold text-foreground/85 block whitespace-nowrap leading-none py-0.5">
+                  Annual Budget (BDT) *
+                </Label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={bAmount}
+                  onChange={(e) => setBAmount(e.target.value)}
+                  placeholder="e.g. 120000"
+                  required
+                  className="h-9 text-xs font-semibold bg-card border-border/80"
+                />
+              </div>
+            </div>
+
+            {showBudgetModal === "DEPT" && Number(bAmount || 0) > 0 && (
+              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-border/60 text-[11px]">
+                <div className="px-3 py-2 rounded-xl bg-card border border-border/60 flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Monthly Cap</span>
+                  <span className="font-bold text-primary">
+                    {currencyFormatter(Math.round(Number(bAmount) / 12))}
+                  </span>
+                </div>
+                <div className="px-3 py-2 rounded-xl bg-amber-500/[0.06] border border-amber-500/20 flex items-center justify-between gap-2">
+                  <span className="text-amber-700 dark:text-amber-300">80% Alert</span>
+                  <span className="font-bold text-amber-700 dark:text-amber-300">
+                    {currencyFormatter(Math.round(Number(bAmount) * 0.8))}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* MODAL: CREATE NEW DEPARTMENT */}
+      <FormDialog
+        open={showNewDeptModal}
+        onOpenChange={(open) => {
+          setShowNewDeptModal(open);
+          if (!open) setDeptError("");
+        }}
+        title="Add New Department"
+        description="Create a campus department (e.g. Science Lab, Computer Lab, Library, Sports) for expense tracking & budgeting."
+        icon={Building2}
+        badgeText="Department"
+        maxWidth="md"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowNewDeptModal(false)}
+              className="h-9 rounded-xl px-4 text-xs cursor-pointer"
+            >
               Cancel
             </Button>
-            <Button type="submit" form="budget-modal-form" disabled={isCreating} className="h-9 text-xs font-semibold cursor-pointer">
-              Save
+            <Button
+              type="submit"
+              form="create-dept-form"
+              disabled={isCreating}
+              className="h-9 rounded-xl px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
+            >
+              {isCreating ? "Creating..." : "Create Department"}
             </Button>
           </div>
         }
       >
-        <form id="budget-modal-form" onSubmit={handleSaveBudgetOrFund} className="space-y-3">
-          {showBudgetModal === "DEPT" && departments.length > 0 && (
+        <form id="create-dept-form" onSubmit={handleCreateDepartment} className="space-y-3.5">
+          {deptError && (
+            <div className="p-2.5 rounded-xl text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{deptError}</span>
+            </div>
+          )}
+          <div className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.04] via-card to-chart-5/[0.03] p-4 space-y-3.5">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Department</Label>
-              <ShadcnSelect
-                value={bDeptId}
-                onValueChange={setBDeptId}
-                options={[
-                  { value: "", label: "+ Create New Department Below" },
-                  ...departments.map((d: any) => ({ value: d.id, label: d.name })),
-                ]}
+              <Label className="text-[11px] font-semibold text-foreground/85 whitespace-nowrap">
+                Department Name *
+              </Label>
+              <Input
+                value={newDeptName}
+                onChange={(e) => setNewDeptName(e.target.value)}
+                placeholder="e.g. Science Lab, Computer Lab, Library"
+                required
+                className="h-9 text-xs bg-card border-border/80"
               />
             </div>
-          )}
-          {(showBudgetModal !== "DEPT" || !bDeptId) && (
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">
-                {showBudgetModal === "FUND"
-                  ? "Fund Name *"
-                  : showBudgetModal === "DEPT"
-                  ? "Department Name *"
-                  : "Event / Project Name *"}
-              </Label>
-              <Input value={bName} onChange={(e) => setBName(e.target.value)} required className="h-9 text-xs" />
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[11px] font-semibold text-foreground/85 whitespace-nowrap">
+                  Annual Budget (BDT)
+                </Label>
+                <Badge variant="outline" className="text-[9px] font-medium text-muted-foreground">
+                  Optional
+                </Badge>
+              </div>
+              <Input
+                type="number"
+                min="0"
+                value={newDeptInitialBudget}
+                onChange={(e) => setNewDeptInitialBudget(e.target.value)}
+                placeholder="e.g. 120000 (or leave empty)"
+                className="h-9 text-xs bg-card border-border/80"
+              />
             </div>
-          )}
-          {showBudgetModal === "FUND" && (
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Fund Code</Label>
-              <Input value={bCode} onChange={(e) => setBCode(e.target.value)} placeholder="e.g. GF-01" className="h-9 text-xs" />
-            </div>
-          )}
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Allocated Budget / Limit (BDT) *</Label>
-            <Input type="number" min="0" value={bAmount} onChange={(e) => setBAmount(e.target.value)} required className="h-9 text-xs" />
           </div>
         </form>
       </FormDialog>

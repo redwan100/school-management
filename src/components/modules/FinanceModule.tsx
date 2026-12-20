@@ -10,21 +10,17 @@ import {
   useGetStudentsQuery,
   useGetClassesQuery,
   useGetClassFeesQuery,
-  useGetExpensesQuery,
-  useCreateExpenseMutation,
 } from "@/redux/api/baseApi";
 import {
   Receipt,
   CreditCard,
   CheckCircle2,
   Plus,
-  TrendingDown,
   DollarSign,
   AlertCircle,
   Coins,
   ArrowUpRight,
   Wallet,
-  GraduationCap,
   Layers,
   Sparkles,
   Search,
@@ -33,12 +29,13 @@ import {
 } from "lucide-react";
 import { isClassFeePaid } from "@/lib/fee-matching";
 import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/ui/date-picker";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import {
   Table,
@@ -68,7 +65,6 @@ export default function FinanceModule() {
   const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
   const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN" || activeRole === "ACCOUNTANT";
 
-  const [activeTab, setActiveTab] = useState<"invoices" | "expenses">("invoices");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [classFilter, setClassFilter] = useState("ALL");
   const [rollFilter, setRollFilter] = useState("");
@@ -96,14 +92,8 @@ export default function FinanceModule() {
     { skip: isStudentOrParent }
   );
 
-  const { data: expensesResponse, refetch: refetchExpenses } = useGetExpensesQuery(
-    { tenantId: activeTenantId },
-    { skip: isStudentOrParent }
-  );
-
   const [payInvoice, { isLoading: isPaying }] = usePayInvoiceMutation();
   const [createInvoice, { isLoading: isCreatingInv }] = useCreateInvoiceMutation();
-  const [createExpense, { isLoading: isCreatingExp }] = useCreateExpenseMutation();
 
   // Modals & form state
   const [showCreateInvModal, setShowCreateInvModal] = useState(false);
@@ -119,11 +109,6 @@ export default function FinanceModule() {
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [paymentMethod, setPaymentMethod] = useState<"BKASH" | "NAGAD" | "CREDIT_CARD">("BKASH");
 
-  const [showExpenseModal, setShowExpenseModal] = useState(false);
-  const [expenseTitle, setExpenseTitle] = useState("");
-  const [expenseAmount, setExpenseAmount] = useState("");
-  const [expenseDesc, setExpenseDesc] = useState("");
-
   const [feedback, setFeedback] = useState("");
 
   const invoices = invoicesResponse?.data || [];
@@ -135,8 +120,6 @@ export default function FinanceModule() {
   const allClassFees = (classFeesResponse?.data || []).filter(
     (f: any) => f.isActive !== false
   );
-  const expenses = expensesResponse?.data || [];
-  const totalExpenses = expensesResponse?.totalExpense || 0;
 
   // Cascading lists inside Generate Student Fee Invoice modal
   const classStudents = useMemo(
@@ -431,52 +414,19 @@ export default function FinanceModule() {
     }
   };
 
-  const handleAddExpense = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!expenseTitle || !expenseAmount) return;
-
-    try {
-      const res = await createExpense({
-        title: expenseTitle,
-        amount: Number(expenseAmount),
-        description: expenseDesc,
-        tenantId: activeTenantId || "ideal-school",
-      }).unwrap();
-
-      if (res?.success) {
-        setFeedback("Campus expense recorded!");
-        setExpenseTitle("");
-        setExpenseAmount("");
-        setExpenseDesc("");
-        setShowExpenseModal(false);
-        refetchExpenses();
-        setTimeout(() => setFeedback(""), 2500);
-      }
-    } catch (err: any) {
-      setFeedback(err?.data?.message || "Failed to record expense.");
-    }
-  };
-
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
       <DashboardBanner
-        badgeText={isStudentOrParent ? "Personal Fee Ledger" : "Accounts & Treasury"}
+        badgeText={isStudentOrParent ? "Personal Fee Ledger" : "Fees & Collections"}
         badgeSubtext={activeTenantName}
-        title={isStudentOrParent ? "My Fee Statements & Payment History" : "Finance, Fees & Outflow Management"}
+        title={isStudentOrParent ? "My Fee Statements & Payment History" : "Student Fee Invoices & Collections"}
         description={
           isStudentOrParent
             ? "View your personal tuition invoices, cleared payments, and remaining dues (Read-Only)."
-            : "Student fee invoicing, payment gateway reconciliation (bKash/Nagad/Cards), and institutional expense auditing."
+            : "Student fee invoicing, payment gateway reconciliation (bKash/Nagad/Cards), and dues tracking."
         }
-        buttonText={canModify ? (activeTab === "invoices" ? "Generate Student Invoice" : "Record Campus Expense") : undefined}
-        onButtonClick={
-          canModify
-            ? () => {
-                if (activeTab === "invoices") handleOpenCreateInvoiceModal();
-                else setShowExpenseModal(true);
-              }
-            : undefined
-        }
+        buttonText={canModify ? "Generate Student Invoice" : undefined}
+        onButtonClick={canModify ? handleOpenCreateInvoiceModal : undefined}
       />
 
       {/* Metrics Row */}
@@ -520,39 +470,15 @@ export default function FinanceModule() {
           />
         ) : (
           <MetricCard
-            title="Institutional Outflow"
-            value={currencyFormatter(totalExpenses)}
-            description="Operational campus expenses"
-            icon={TrendingDown}
-            iconColor="text-destructive"
-            iconBg="bg-destructive/10"
+            title="Cleared Invoices"
+            value={`${invoices.filter((i: any) => i.status === "PAID").length} / ${invoices.length}`}
+            description="Paid student fee invoices"
+            icon={Coins}
+            iconColor="text-chart-5"
+            iconBg="bg-chart-5/15"
           />
         )}
       </div>
-
-      {/* Tabs Switcher */}
-      {!isStudentOrParent && (
-        <div className="flex items-center gap-2 border-b border-border pb-3">
-          <Button
-            variant={activeTab === "invoices" ? "default" : "ghost"}
-            size="sm"
-            onClick={() => setActiveTab("invoices")}
-            className="h-9 px-4 rounded-lg text-xs font-semibold flex items-center gap-2"
-          >
-            <Receipt className="h-4 w-4" />
-            Student Fee Invoices ({invoices.length})
-          </Button>
-          <Button
-            variant={activeTab === "expenses" ? "default" : "ghost"}
-            size="sm"
-            onClick={() => setActiveTab("expenses")}
-            className="h-9 px-4 rounded-lg text-xs font-semibold flex items-center gap-2"
-          >
-            <TrendingDown className="h-4 w-4" />
-            Campus Expenses & Outflows ({expenses.length})
-          </Button>
-        </div>
-      )}
 
       {feedback && (
         <div className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
@@ -565,9 +491,8 @@ export default function FinanceModule() {
         </div>
       )}
 
-      {/* Content based on Tab */}
-      {isStudentOrParent || activeTab === "invoices" ? (
-        <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+      {/* Student Invoices Table */}
+      <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
           <CardHeader className="p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.05] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -817,72 +742,6 @@ export default function FinanceModule() {
             </div>
           </CardContent>
         </Card>
-      ) : (
-        <Card className="rounded-xl border border-border bg-card shadow-xs">
-          <CardHeader className="p-5 pb-3 border-b border-border flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-base font-semibold">Campus Operational Expenses</CardTitle>
-              <CardDescription className="text-xs">
-                Audited outflows including utilities, lab consumables, maintenance, and administrative supplies
-              </CardDescription>
-            </div>
-            <Button
-              size="sm"
-              onClick={() => setShowExpenseModal(true)}
-              className="h-8 rounded-lg px-2.5 text-xs font-medium cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              Add Expense
-            </Button>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader className="bg-muted/40">
-                  <TableRow className="border-b border-border">
-                    <TableHead className="text-xs font-semibold">Expense Title</TableHead>
-                    <TableHead className="text-xs font-semibold">Category</TableHead>
-                    <TableHead className="text-xs font-semibold">Date</TableHead>
-                    <TableHead className="text-xs font-semibold">Description</TableHead>
-                    <TableHead className="text-xs font-semibold text-right">Amount</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {expenses.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-center py-8 text-xs text-muted-foreground">
-                        No expenses recorded yet. Click &quot;Add Expense&quot; above.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    expenses.map((e: any) => (
-                      <TableRow key={e.id} className="border-b border-border/50 hover:bg-muted/30">
-                        <TableCell className="font-semibold text-xs text-foreground">
-                          {e.title}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="text-[10px] text-primary">
-                            {e.category?.name || "General"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          {new Date(e.date).toLocaleDateString()}
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
-                          {e.description || "N/A"}
-                        </TableCell>
-                        <TableCell className="text-xs font-bold text-destructive text-right">
-                          -{currencyFormatter(e.amount)}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
       {/* Create Invoice Modal */}
       <FormDialog
@@ -892,169 +751,235 @@ export default function FinanceModule() {
           if (!open) setInvoiceError("");
         }}
         title="Generate Student Fee Invoice"
-        description="Select a class to load its students and active fee categories with automatic fee amounts."
+        description="Select a class and student to load pending active fee categories with automatic billing details."
         icon={Receipt}
         badgeText="Class & Fee Linked"
-        maxWidth="lg"
+        maxWidth="2xl"
         footer={
-          <div className="flex items-center justify-end gap-2 w-full">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setShowCreateInvModal(false)}
-              className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="generate-invoice-form"
-              disabled={isCreatingInv || classStudents.length === 0 || !selectedStudentId}
-              className="h-9 rounded-lg px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              {isCreatingInv ? "Creating..." : "Create Invoice"}
-            </Button>
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 w-full">
+            <div className="text-[11px] text-muted-foreground flex items-center justify-center sm:justify-start gap-1.5">
+              {Number(invAmount) > 0 && selectedStudentObj ? (
+                <>
+                  <span>Billed to</span>
+                  <span className="font-semibold text-foreground truncate max-w-[160px]">
+                    {selectedStudentObj.user?.name}
+                  </span>
+                  <span>&bull;</span>
+                  <span className="font-bold text-primary">
+                    {currencyFormatter(Number(invAmount))}
+                  </span>
+                </>
+              ) : (
+                <span>Select class, student &amp; fee category</span>
+              )}
+            </div>
+            <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowCreateInvModal(false)}
+                className="flex-1 sm:flex-none h-9 rounded-xl px-4 text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="generate-invoice-form"
+                disabled={isCreatingInv || classStudents.length === 0 || !selectedStudentId}
+                className="flex-1 sm:flex-none h-9 rounded-xl px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
+              >
+                {isCreatingInv ? "Creating..." : "Create Invoice"}
+              </Button>
+            </div>
           </div>
         }
       >
         <form id="generate-invoice-form" onSubmit={handleCreateInvoice} className="space-y-4">
           {invoiceError && (
-            <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+            <div className="p-3 rounded-xl text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{invoiceError}</span>
             </div>
           )}
 
-          {/* 1. First: Class & Student Name */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-[11px] font-semibold text-foreground/85 flex items-center gap-1.5">
-                <Layers className="h-3.5 w-3.5 text-primary" />
-                1. Select Class *
-              </Label>
-              <ShadcnSelect
-                value={selectedClassId}
-                onValueChange={handleClassSelectionChange}
-                placeholder="Select class"
-                className="bg-card border-border/80"
-                options={classes.map((c: any) => ({
-                  value: c.id,
-                  label: `${c.name} (${
-                    students.filter(
-                      (s: any) => (s.gradeLevelId || s.gradeLevel?.id) === c.id
-                    ).length
-                  } students)`,
-                }))}
-              />
+          {/* STEP 1: CLASS & STUDENT SELECTION */}
+          <div className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.04] via-card to-chart-5/[0.03] p-3.5 sm:p-4 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="h-7 w-7 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0">
+                  <Layers className="h-3.5 w-3.5" />
+                </span>
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-primary">
+                    Class &amp; Student Selection
+                  </h4>
+                  <p className="text-[11px] text-muted-foreground">
+                    Choose a class to load enrolled students
+                  </p>
+                </div>
+              </div>
+              <Badge
+                variant="outline"
+                className="text-[10px] font-semibold bg-card text-primary border-primary/25 shrink-0"
+              >
+                Step 1 of 3
+              </Badge>
             </div>
 
-            <div className="space-y-1.5">
-              <Label className="text-[11px] font-semibold text-foreground/85 flex items-center gap-1.5">
-                <GraduationCap className="h-3.5 w-3.5 text-primary" />
-                2. Student Name *
-              </Label>
-              <ShadcnSelect
-                value={selectedStudentId}
-                onValueChange={handleStudentSelectionChange}
-                disabled={classStudents.length === 0}
-                placeholder={
-                  classStudents.length === 0
-                    ? "No students in this class"
-                    : "Select student"
-                }
-                className="bg-card border-border/80"
-                options={classStudents.map((st: any) => ({
-                  value: st.id,
-                  label: `${st.user?.name} (Roll: ${st.rollNumber}${
-                    st.section?.name ? ` • ${st.section.name}` : ""
-                  })`,
-                }))}
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85">
+                  Select Class *
+                </Label>
+                <ShadcnSelect
+                  value={selectedClassId}
+                  onValueChange={handleClassSelectionChange}
+                  placeholder="Select class"
+                  className="bg-card border-border/80"
+                  options={classes.map((c: any) => ({
+                    value: c.id,
+                    label: `${c.name} (${
+                      students.filter(
+                        (s: any) => (s.gradeLevelId || s.gradeLevel?.id) === c.id
+                      ).length
+                    } students)`,
+                  }))}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85">
+                  Student Name *
+                </Label>
+                <ShadcnSelect
+                  value={selectedStudentId}
+                  onValueChange={handleStudentSelectionChange}
+                  disabled={classStudents.length === 0}
+                  placeholder={
+                    classStudents.length === 0
+                      ? "No students in this class"
+                      : "Select student"
+                  }
+                  className="bg-card border-border/80"
+                  options={classStudents.map((st: any) => ({
+                    value: st.id,
+                    label: `${st.user?.name} (Roll: ${st.rollNumber}${
+                      st.section?.name ? ` • ${st.section.name}` : ""
+                    })`,
+                  }))}
+                />
+              </div>
             </div>
+
+            {/* Selected Student Summary Card */}
+            {selectedStudentObj ? (
+              <div className="p-3 rounded-xl border border-primary/20 bg-card/90 shadow-2xs space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="h-9 w-9 rounded-full bg-primary/12 text-primary border border-primary/25 flex items-center justify-center text-xs font-bold shrink-0">
+                      {getInitials(selectedStudentObj.user?.name)}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-foreground truncate">
+                        {selectedStudentObj.user?.name}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {selectedStudentObj.gradeLevel?.name}
+                        {selectedStudentObj.section?.name
+                          ? ` • Section ${selectedStudentObj.section.name}`
+                          : ""}{" "}
+                        &bull; Roll: {selectedStudentObj.rollNumber}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] font-semibold bg-primary/8 text-primary border-primary/25 shrink-0"
+                  >
+                    {selectedStudentFeeSummary.count} existing invoice(s)
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-border/60 text-[11px]">
+                  <div className="px-2.5 py-2 rounded-lg bg-muted/40 border border-border/60 flex sm:block items-center justify-between">
+                    <span className="text-muted-foreground block text-[10px] font-medium">
+                      Total Billed
+                    </span>
+                    <span className="font-bold text-foreground text-xs">
+                      {currencyFormatter(selectedStudentFeeSummary.billed)}
+                    </span>
+                  </div>
+                  <div className="px-2.5 py-2 rounded-lg bg-chart-2/[0.06] border border-chart-2/20 flex sm:block items-center justify-between">
+                    <span className="text-muted-foreground block text-[10px] font-medium">
+                      Paid Amount
+                    </span>
+                    <span className="font-bold text-chart-2 text-xs">
+                      {currencyFormatter(selectedStudentFeeSummary.paid)}
+                    </span>
+                  </div>
+                  <div className="px-2.5 py-2 rounded-lg bg-destructive/[0.05] border border-destructive/20 flex sm:block items-center justify-between">
+                    <span className="text-muted-foreground block text-[10px] font-medium">
+                      Due Balance
+                    </span>
+                    <span className="font-bold text-destructive text-xs">
+                      {currencyFormatter(selectedStudentFeeSummary.due)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              selectedClassId && (
+                <div className="p-3 rounded-xl border border-chart-4/30 bg-chart-4/10 text-xs text-chart-4 flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>
+                    No students enrolled in this class yet. Select another class to generate an invoice.
+                  </span>
+                </div>
+              )
+            )}
           </div>
 
-          {/* Selected Student & Their Current Fees Summary */}
-          {selectedStudentObj ? (
-            <div className="p-3.5 rounded-xl border border-primary/25 bg-primary/[0.04] space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-bold text-foreground">
-                    {selectedStudentObj.user?.name}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {selectedStudentObj.gradeLevel?.name}
-                    {selectedStudentObj.section?.name
-                      ? ` • ${selectedStudentObj.section.name}`
-                      : ""}{" "}
-                    &bull; Roll: {selectedStudentObj.rollNumber}
-                  </p>
-                </div>
-                <Badge
-                  variant="outline"
-                  className="text-[10px] bg-card text-primary border-primary/25"
-                >
-                  {selectedStudentFeeSummary.count} existing invoice(s)
-                </Badge>
-              </div>
-              <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-primary/15 text-[11px]">
-                <div className="p-2 rounded-lg bg-card border border-border/60">
-                  <span className="text-muted-foreground block text-[10px]">Total Billed</span>
-                  <span className="font-bold text-foreground">
-                    {currencyFormatter(selectedStudentFeeSummary.billed)}
-                  </span>
-                </div>
-                <div className="p-2 rounded-lg bg-card border border-border/60">
-                  <span className="text-muted-foreground block text-[10px]">Paid</span>
-                  <span className="font-bold text-chart-2">
-                    {currencyFormatter(selectedStudentFeeSummary.paid)}
-                  </span>
-                </div>
-                <div className="p-2 rounded-lg bg-card border border-border/60">
-                  <span className="text-muted-foreground block text-[10px]">Due Balance</span>
-                  <span className="font-bold text-destructive">
-                    {currencyFormatter(selectedStudentFeeSummary.due)}
-                  </span>
-                </div>
-              </div>
-            </div>
-          ) : (
-            selectedClassId && (
-              <div className="p-3 rounded-xl border border-chart-4/30 bg-chart-4/15 text-xs text-chart-4 flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>No students enrolled in this class yet. Select another class to generate an invoice.</span>
-              </div>
-            )
-          )}
-
-          {/* 3. Active Fees List for Selected Class (Unpaid for selected student) */}
-          <div className="space-y-2.5 p-3.5 rounded-xl border border-border bg-muted/20">
+          {/* STEP 2: PENDING ACTIVE FEES */}
+          <div className="rounded-2xl border border-border/80 bg-muted/20 p-3.5 sm:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label className="text-[11px] font-semibold text-foreground/90 flex items-center gap-1.5">
-                <Wallet className="h-3.5 w-3.5 text-primary" />
-                3. Pending Active Fees ({unpaidStudentFees.length} due for student)
-              </Label>
-              {paidStudentFees.length > 0 && !allActiveFeesPaidForStudent && (
+              <div className="flex items-center gap-2">
+                <span className="h-7 w-7 rounded-lg bg-chart-5/12 text-chart-5 flex items-center justify-center shrink-0">
+                  <Wallet className="h-3.5 w-3.5" />
+                </span>
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                    Pending Active Fees
+                  </h4>
+                  <p className="text-[11px] text-muted-foreground">
+                    Click a scheduled fee to auto-fill description, amount &amp; due date
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
                 <Badge
                   variant="outline"
-                  className="text-[10px] font-semibold bg-chart-2/15 text-chart-2 border-chart-2/30"
+                  className="text-[10px] font-semibold bg-card text-primary border-primary/25"
                 >
-                  <CheckCircle2 className="h-3 w-3 mr-1" />
-                  {paidStudentFees.length} already paid (hidden)
+                  {unpaidStudentFees.length} due
                 </Badge>
-              )}
-              {!allActiveFeesPaidForStudent && unpaidStudentFees.length > 0 && (
-                <Badge variant="outline" className="text-[10px] font-medium text-muted-foreground">
-                  Click a fee to auto-fill amount
-                </Badge>
-              )}
+                {paidStudentFees.length > 0 && !allActiveFeesPaidForStudent && (
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] font-semibold bg-chart-2/12 text-chart-2 border-chart-2/30"
+                  >
+                    <CheckCircle2 className="h-3 w-3 mr-1" />
+                    {paidStudentFees.length} paid
+                  </Badge>
+                )}
+              </div>
             </div>
 
             {classActiveFees.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-1">
-                No active class fees assigned to this class yet. You can enter a custom fee description and amount below.
-              </p>
+              <div className="p-3 rounded-xl border border-dashed border-border bg-card/70 text-xs text-muted-foreground">
+                No active class fees assigned to this class yet. Enter a custom fee description and amount in Step 3 below.
+              </div>
             ) : allActiveFeesPaidForStudent ? (
-              <div className="p-4 rounded-xl border border-chart-2/30 bg-gradient-to-br from-chart-2/12 via-primary/5 to-chart-5/5 space-y-2.5">
+              <div className="p-3.5 rounded-xl border border-chart-2/30 bg-gradient-to-br from-chart-2/12 via-primary/5 to-chart-5/5 space-y-2.5">
                 <div className="flex items-start gap-3">
                   <div className="h-9 w-9 rounded-xl bg-chart-2/20 text-chart-2 flex items-center justify-center shrink-0">
                     <CheckCircle2 className="h-5 w-5" />
@@ -1079,7 +1004,7 @@ export default function FinanceModule() {
                     <Badge
                       key={pf.id}
                       variant="outline"
-                      className="text-[10px] font-semibold bg-card/80 text-chart-2 border-chart-2/30 gap-1"
+                      className="text-[10px] font-semibold bg-card/85 text-chart-2 border-chart-2/30 gap-1"
                     >
                       <CheckCircle2 className="h-3 w-3" />
                       {pf.title} &bull; {currencyFormatter(pf.amount || 0)} Paid
@@ -1088,7 +1013,7 @@ export default function FinanceModule() {
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {unpaidStudentFees.map((fee: any) => {
                   const isSelected = selectedFeeId === fee.id;
                   return (
@@ -1096,30 +1021,34 @@ export default function FinanceModule() {
                       key={fee.id}
                       type="button"
                       onClick={() => applyFeeCategoryToForm(fee)}
-                      className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                      className={`text-left p-3 rounded-xl border transition-colors cursor-pointer space-y-2 ${
                         isSelected
-                          ? "border-primary bg-primary/10 shadow-xs ring-1 ring-primary/30"
-                          : "border-border bg-card hover:border-primary/40 hover:bg-primary/[0.04]"
+                          ? "border-primary bg-primary/[0.08] shadow-xs ring-1 ring-primary/30"
+                          : "border-border/80 bg-card hover:border-primary/40 hover:bg-primary/[0.03]"
                       }`}
                     >
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-foreground truncate">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-xs font-bold text-foreground truncate">
                           {fee.title}
                         </p>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className="text-[10px] font-medium text-muted-foreground">
-                            {fee.frequency}
-                          </span>
-                          {fee.dueDate && (
-                            <span className="text-[10px] text-muted-foreground">
-                              &bull; Due {new Date(fee.dueDate).toLocaleDateString()}
-                            </span>
-                          )}
-                        </div>
+                        <span className="text-xs font-bold text-primary shrink-0">
+                          {currencyFormatter(fee.amount || 0)}
+                        </span>
                       </div>
-                      <span className="text-xs font-bold text-primary shrink-0">
-                        {currencyFormatter(fee.amount || 0)}
-                      </span>
+                      <div className="flex items-center justify-between gap-2 text-[10px]">
+                        <Badge
+                          variant="outline"
+                          className="text-[9px] font-semibold px-1.5 py-0 bg-muted/60 text-muted-foreground border-border/70"
+                        >
+                          {fee.frequency}
+                        </Badge>
+                        {fee.dueDate && (
+                          <span className="text-muted-foreground inline-flex items-center gap-1 whitespace-nowrap">
+                            <UimCalender className="h-3 w-3 text-primary/70" />
+                            Due {new Date(fee.dueDate).toLocaleDateString("en-GB")}
+                          </span>
+                        )}
+                      </div>
                     </button>
                   );
                 })}
@@ -1127,68 +1056,99 @@ export default function FinanceModule() {
             )}
           </div>
 
-          {/* 4. Fee Category Dropdown & Auto-Populated Description / Amount */}
-          <div className="space-y-1.5">
-            <Label className="text-[11px] font-semibold text-foreground/85">
-              4. Which Fee / Fee Category *
-            </Label>
-            <ShadcnSelect
-              value={selectedFeeId}
-              onValueChange={(val) => {
-                if (val === "CUSTOM") {
-                  applyFeeCategoryToForm(null);
-                } else {
-                  const found = unpaidStudentFees.find((f: any) => f.id === val);
-                  applyFeeCategoryToForm(found || null);
-                }
-              }}
-              placeholder="Select pending fee category"
-              className="bg-card border-border/80"
-              options={[
-                ...unpaidStudentFees.map((f: any) => ({
-                  value: f.id,
-                  label: `${f.title} (${f.frequency}) — ${currencyFormatter(f.amount || 0)}`,
-                })),
-                { value: "CUSTOM", label: "Custom / Manual Fee Entry" },
-              ]}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-[11px] font-semibold text-foreground/85">
-                Invoice Description *
-              </Label>
-              <Input
-                placeholder="e.g. Monthly Tuition Fee"
-                value={invTitle}
-                onChange={(e) => setInvTitle(e.target.value)}
-                className="h-9 rounded-lg text-xs bg-card border-border/80"
-                required
-              />
+          {/* STEP 3: CATEGORY, DESCRIPTION, AMOUNT & DUE DATE */}
+          <div className="rounded-2xl border border-chart-2/20 bg-chart-2/[0.025] p-3.5 sm:p-4 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="h-7 w-7 rounded-lg bg-chart-2/12 text-chart-2 flex items-center justify-center shrink-0">
+                  <Receipt className="h-3.5 w-3.5" />
+                </span>
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-chart-2">
+                    Fee Category &amp; Billing Details
+                  </h4>
+                  <p className="text-[11px] text-muted-foreground">
+                    Confirm category or customize invoice description, amount &amp; due date
+                  </p>
+                </div>
+              </div>
+              {selectedFeeObj && (
+                <Badge
+                  variant="outline"
+                  className="text-[10px] font-semibold bg-primary/10 text-primary border-primary/25 shrink-0"
+                >
+                  Auto-filled from fee
+                </Badge>
+              )}
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-[11px] font-semibold text-foreground/85">
-                  Invoice Amount (BDT) *
-                </Label>
-                {selectedFeeObj && (
-                  <span className="text-[10px] font-semibold text-primary">
-                    Auto-filled from fee
-                  </span>
-                )}
-              </div>
-              <Input
-                type="number"
-                min="1"
-                step="0.01"
-                placeholder="e.g. 2500"
-                value={invAmount}
-                onChange={(e) => setInvAmount(e.target.value)}
-                className="h-9 rounded-lg text-xs bg-card border-border/80"
-                required
+              <Label className="text-[11px] font-semibold text-foreground/85">
+                Fee / Fee Category *
+              </Label>
+              <ShadcnSelect
+                value={selectedFeeId}
+                onValueChange={(val) => {
+                  if (val === "CUSTOM") {
+                    applyFeeCategoryToForm(null);
+                  } else {
+                    const found = unpaidStudentFees.find((f: any) => f.id === val);
+                    applyFeeCategoryToForm(found || null);
+                  }
+                }}
+                placeholder="Select pending fee category"
+                className="bg-card border-border/80"
+                options={[
+                  ...unpaidStudentFees.map((f: any) => ({
+                    value: f.id,
+                    label: `${f.title} (${f.frequency}) — ${currencyFormatter(f.amount || 0)}`,
+                  })),
+                  { value: "CUSTOM", label: "Custom / Manual Fee Entry" },
+                ]}
               />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-5 space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85 whitespace-nowrap">
+                  Invoice Description *
+                </Label>
+                <Input
+                  placeholder="e.g. Monthly Tuition Fee"
+                  value={invTitle}
+                  onChange={(e) => setInvTitle(e.target.value)}
+                  className="h-9 rounded-lg text-xs bg-card border-border/80"
+                  required
+                />
+              </div>
+
+              <div className="sm:col-span-3 space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85 whitespace-nowrap">
+                  Amount (BDT) *
+                </Label>
+                <Input
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  placeholder="e.g. 2500"
+                  value={invAmount}
+                  onChange={(e) => setInvAmount(e.target.value)}
+                  className="h-9 rounded-lg text-xs font-semibold bg-card border-border/80"
+                  required
+                />
+              </div>
+
+              <div className="sm:col-span-4 space-y-1.5">
+                <Label className="text-[11px] font-semibold text-foreground/85 whitespace-nowrap">
+                  Due Date
+                </Label>
+                <DatePicker
+                  value={invDueDate}
+                  onChange={setInvDueDate}
+                  placeholder="Select due date"
+                  className="h-9 text-xs bg-card border-border/80"
+                />
+              </div>
             </div>
           </div>
         </form>
@@ -1256,67 +1216,6 @@ export default function FinanceModule() {
             </div>
           </form>
         )}
-      </FormDialog>
-
-      {/* Record Expense Modal */}
-      <FormDialog
-        open={showExpenseModal}
-        onOpenChange={setShowExpenseModal}
-        title="Record Campus Expenditure"
-        description="Record operational expense vouchers with fiscal categorization."
-        icon={TrendingDown}
-        maxWidth="md"
-      >
-        <form onSubmit={handleAddExpense} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label>Expense Item / Title *</Label>
-            <Input
-              placeholder="e.g. Science Lab Chemical Reagents"
-              value={expenseTitle}
-              onChange={(e) => setExpenseTitle(e.target.value)}
-              className="h-9 rounded-lg text-xs"
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Amount (BDT) *</Label>
-            <Input
-              type="number"
-              placeholder="e.g. 15000"
-              value={expenseAmount}
-              onChange={(e) => setExpenseAmount(e.target.value)}
-              className="h-9 rounded-lg text-xs"
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Remarks / Description</Label>
-            <Textarea
-              rows={2}
-              placeholder="Voucher or invoice reference details..."
-              value={expenseDesc}
-              onChange={(e) => setExpenseDesc(e.target.value)}
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/80">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setShowExpenseModal(false)}
-              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={isCreatingExp}
-              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              {isCreatingExp ? "Recording..." : "Save Expense Entry"}
-            </Button>
-          </div>
-        </form>
       </FormDialog>
     </div>
   );

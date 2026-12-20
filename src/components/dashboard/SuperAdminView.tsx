@@ -89,10 +89,10 @@ export default function SuperAdminView({ onNavigate }: SuperAdminViewProps) {
     },
     {
       id: "finance",
-      title: "Fees, Invoices & Expenses",
-      desc: "Generate student invoices, process payments, and log expenses.",
+      title: "Fees & Invoices",
+      desc: "Generate student invoices, process payments, and track pending dues.",
       icon: Receipt,
-      action: "Manage Finance",
+      action: "Manage Fees & Invoices",
     },
     {
       id: "payroll",

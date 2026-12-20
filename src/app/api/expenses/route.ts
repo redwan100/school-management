@@ -454,6 +454,50 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, data: created, message: `Fund "${name}" saved!` }, { status: 201 });
     }
 
+    // 4a. Create Standalone Department (Admin / Finance Staff)
+    if (type === "DEPARTMENT") {
+      if (!isFinanceStaffRole(caller.role)) {
+        return NextResponse.json(
+          { success: false, message: "Only Administrators or Accountants can add departments." },
+          { status: 403 }
+        );
+      }
+      const name = String(body.name || body.departmentName || "").trim();
+      if (!name) {
+        return NextResponse.json(
+          { success: false, message: "Department name is required." },
+          { status: 400 }
+        );
+      }
+      const existingDept = await prisma.department.findUnique({
+        where: { name_tenantId: { name, tenantId } },
+      });
+      if (existingDept) {
+        return NextResponse.json(
+          { success: false, message: `Department "${name}" already exists.` },
+          { status: 400 }
+        );
+      }
+      const created = await prisma.department.create({
+        data: { name, tenantId },
+      });
+      await recordExpenseAuditLog({
+        entityType: "DEPARTMENT",
+        entityId: created.id,
+        action: "CREATE",
+        actorId: caller.userId,
+        actorName: caller.userName,
+        actorRole: caller.role,
+        newState: created,
+        note: `Created department "${name}"`,
+        tenantId,
+      });
+      return NextResponse.json(
+        { success: true, data: created, message: `Department "${name}" created!` },
+        { status: 201 }
+      );
+    }
+
     // 4. Create / Update Department Budget (Admin / Finance Staff)
     if (type === "DEPARTMENT_BUDGET") {
       if (!isFinanceStaffRole(caller.role)) {

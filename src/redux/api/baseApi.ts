@@ -563,24 +563,6 @@ export const baseApi = createApi({
       invalidatesTags: ["Finance", "Fee", "User", "Student", "Stats"],
     }),
 
-    // Expenses
-    getExpenses: builder.query<any, { tenantId?: string | null }>({
-      query: ({ tenantId }) => {
-        const params = new URLSearchParams();
-        if (tenantId) params.append("tenantId", tenantId);
-        return `/finance/expenses?${params.toString()}`;
-      },
-      providesTags: ["Expense"],
-    }),
-    createExpense: builder.mutation<any, any>({
-      query: (expense) => ({
-        url: "/finance/expenses",
-        method: "POST",
-        body: expense,
-      }),
-      invalidatesTags: ["Expense", "ExpenseTracker", "Stats"],
-    }),
-
     // Institutional Expense Tracker & Financial Management
     getExpenseTracker: builder.query<
       any,
@@ -1103,8 +1085,6 @@ export const {
   useGetInvoicesQuery,
   usePayInvoiceMutation,
   useCreateInvoiceMutation,
-  useGetExpensesQuery,
-  useCreateExpenseMutation,
   useGetExpenseTrackerQuery,
   useCreateExpenseTrackerItemMutation,
   useUpdateExpenseTrackerActionMutation,
