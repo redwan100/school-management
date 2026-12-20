@@ -6,6 +6,14 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
+    const callerRole = String(request.headers.get("x-user-role") || "").toUpperCase();
+    if (callerRole === "STUDENT" || callerRole === "PARENT") {
+      return NextResponse.json(
+        { success: false, message: "Access denied for student or parent accounts." },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const tenantParam = searchParams.get("tenantId");
 
@@ -40,6 +48,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const callerRole = String(request.headers.get("x-user-role") || "").toUpperCase();
+    if (callerRole === "STUDENT" || callerRole === "PARENT") {
+      return NextResponse.json(
+        { success: false, message: "Access denied for student or parent accounts." },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
     const { type, title, amount, date, description, categoryId, categoryName, tenantId: rawTenantId } = body;
 

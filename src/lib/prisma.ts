@@ -10,7 +10,7 @@ const connectionString =
 const pool = new Pool({ connectionString });
 const adapter = new PrismaPg(pool);
 
-const SCHEMA_VERSION = "2026-12-20-exam-routine-v2";
+const SCHEMA_VERSION = "2026-12-20-expense-tracker-v3";
 
 const globalForPrisma = globalThis as unknown as {
   prisma: InstanceType<typeof PrismaClient> | undefined;

@@ -119,6 +119,31 @@ enum BlogStatus {
   REJECTED
 }
 
+enum ExpenseStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PAID
+  REJECTED
+}
+
+enum VoucherType {
+  PAYMENT_VOUCHER
+  PETTY_CASH_VOUCHER
+}
+
+enum AccountType {
+  CASH
+  BANK
+  MFS
+}
+
+enum RecurringFrequency {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
 // ==========================================
 // 2. MULTI-TENANCY & SUBSCRIPTION CORE
 // ==========================================
@@ -175,6 +200,16 @@ model Tenant {
   paymentTransactions  PaymentTransaction[]
   expenseCategories    ExpenseCategory[]
   expenses             Expense[]
+  financeSetting       FinanceSetting?
+  financeFunds         FinanceFund[]
+  departmentBudgets    DepartmentBudget[]
+  eventBudgets         EventBudget[]
+  financialAccounts    FinancialAccount[]
+  accountTransfers     AccountTransfer[]
+  pettyCashEntries     PettyCashEntry[]
+  expenseVendors       ExpenseVendor[]
+  recurringBills       RecurringBill[]
+  expenseAuditLogs     ExpenseAuditLog[]
   payrolls             Payroll[]
   books                Book[]
   bookIssues           BookIssue[]
@@ -789,6 +824,8 @@ model Department {
   tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   staff       StaffProfile[]
+  budgets     DepartmentBudget[]
+  expenses    Expense[]
 
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
@@ -971,22 +1008,246 @@ model ExpenseCategory {
 }
 
 model Expense {
-  id          String          @id @default(cuid())
-  title       String
-  amount      Decimal         @db.Decimal(10, 2)
-  date        DateTime        @db.Date
-  description String?
-  receiptUrl  String?
-  categoryId  String
-  category    ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  tenantId    String
-  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id              String          @id @default(cuid())
+  voucherNumber   String?
+  voucherType     VoucherType     @default(PAYMENT_VOUCHER)
+  title           String
+  amount          Decimal         @db.Decimal(10, 2)
+  date            DateTime        @db.Date
+  description     String?
+  receiptUrl      String?
+  status          ExpenseStatus   @default(PAID)
+  payeeName       String?
+  paymentMethod   PaymentMethod?
+  isPettyCash     Boolean         @default(false)
+  eventTag        String?
+  academicSession String?
+  rejectionReason String?
+  paidAt          DateTime?
+  submittedById   String?
+  submittedByName String?
+  submittedByRole String?
+  approvedById    String?
+  approvedByName  String?
+  approvedAt      DateTime?
 
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  categoryId      String
+  category        ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  fundId          String?
+  fund            FinanceFund?    @relation(fields: [fundId], references: [id], onDelete: SetNull)
+  departmentId    String?
+  department      Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  accountId       String?
+  account         FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  vendorId        String?
+  vendor          ExpenseVendor?  @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  recurringBillId String?
+  recurringBill   RecurringBill?  @relation(fields: [recurringBillId], references: [id], onDelete: SetNull)
+  tenantId        String
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  auditLogs       ExpenseAuditLog[]
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([voucherNumber])
   @@index([tenantId])
   @@index([categoryId])
+  @@index([status])
+  @@index([fundId])
+  @@index([departmentId])
+  @@index([submittedById])
+}
+
+model FinanceSetting {
+  id                   String   @id @default(cuid())
+  tenantId             String   @unique
+  tenant               Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  approvalThreshold    Decimal  @default(5000.0) @db.Decimal(10, 2)
+  receiptRequiredAbove Decimal  @default(1000.0) @db.Decimal(10, 2)
+  updatedById          String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model FinanceFund {
+  id               String    @id @default(cuid())
+  name             String
+  code             String
+  allocatedBalance Decimal   @default(0.0) @db.Decimal(12, 2)
+  description      String?
+  tenantId         String
+  tenant           Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  expenses         Expense[]
+  recurringBills   RecurringBill[]
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([name, tenantId])
+  @@index([tenantId])
+}
+
+model DepartmentBudget {
+  id            String     @id @default(cuid())
+  departmentId  String
+  department    Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  monthlyLimit  Decimal    @default(0.0) @db.Decimal(12, 2)
+  annualLimit   Decimal    @default(0.0) @db.Decimal(12, 2)
+  fiscalYear    String     @default("2026-2027")
+  tenantId      String
+  tenant        Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@unique([departmentId, fiscalYear, tenantId])
+  @@index([tenantId])
+}
+
+model EventBudget {
+  id              String    @id @default(cuid())
+  name            String
+  allocatedBudget Decimal   @default(0.0) @db.Decimal(12, 2)
+  startDate       DateTime? @db.Date
+  endDate         DateTime? @db.Date
+  status          String    @default("ACTIVE")
+  description     String?
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([name, tenantId])
+  @@index([tenantId])
+}
+
+model FinancialAccount {
+  id                String            @id @default(cuid())
+  name              String
+  accountType       AccountType       @default(CASH)
+  accountNumber     String?
+  balance           Decimal           @default(0.0) @db.Decimal(12, 2)
+  isDefault         Boolean           @default(false)
+  tenantId          String
+  tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  expenses          Expense[]
+  recurringBills    RecurringBill[]
+  outgoingTransfers AccountTransfer[] @relation("FromAccount")
+  incomingTransfers AccountTransfer[] @relation("ToAccount")
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@unique([name, tenantId])
+  @@index([tenantId])
+}
+
+model AccountTransfer {
+  id            String           @id @default(cuid())
+  fromAccountId String
+  fromAccount   FinancialAccount @relation("FromAccount", fields: [fromAccountId], references: [id], onDelete: Cascade)
+  toAccountId   String
+  toAccount     FinancialAccount @relation("ToAccount", fields: [toAccountId], references: [id], onDelete: Cascade)
+  amount        Decimal          @db.Decimal(12, 2)
+  transferDate  DateTime         @default(now())
+  reference     String?
+  note          String?
+  createdById   String?
+  createdByName String?
+  tenantId      String
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt     DateTime         @default(now())
+
+  @@index([tenantId])
+  @@index([fromAccountId])
+  @@index([toAccountId])
+}
+
+model PettyCashEntry {
+  id            String   @id @default(cuid())
+  entryType     String   // REPLENISH | EXPENSE
+  title         String
+  amount        Decimal  @db.Decimal(10, 2)
+  date          DateTime @db.Date
+  voucherNumber String?
+  receiptUrl    String?
+  notes         String?
+  createdById   String?
+  createdByName String?
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([date])
+}
+
+model ExpenseVendor {
+  id             String          @id @default(cuid())
+  name           String
+  category       String?
+  phone          String?
+  email          String?
+  address        String?
+  totalBilled    Decimal         @default(0.0) @db.Decimal(12, 2)
+  totalPaid      Decimal         @default(0.0) @db.Decimal(12, 2)
+  tenantId       String
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  expenses       Expense[]
+  recurringBills RecurringBill[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([name, tenantId])
+  @@index([tenantId])
+}
+
+model RecurringBill {
+  id          String             @id @default(cuid())
+  title       String
+  categoryId  String?
+  fundId      String?
+  fund        FinanceFund?       @relation(fields: [fundId], references: [id], onDelete: SetNull)
+  accountId   String?
+  account     FinancialAccount?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  vendorId    String?
+  vendor      ExpenseVendor?     @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  amount      Decimal            @db.Decimal(10, 2)
+  frequency   RecurringFrequency @default(MONTHLY)
+  dueDay      Int                @default(5)
+  nextDueDate DateTime           @db.Date
+  lastPaidAt  DateTime?
+  isActive    Boolean            @default(true)
+  tenantId    String
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  expenses    Expense[]
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([tenantId])
+  @@index([nextDueDate])
+}
+
+model ExpenseAuditLog {
+  id            String   @id @default(cuid())
+  expenseId     String?
+  expense       Expense? @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  entityType    String
+  entityId      String
+  action        String
+  actorId       String?
+  actorName     String?
+  actorRole     String
+  previousState Json?
+  newState      Json?
+  note          String?
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([expenseId])
+  @@index([createdAt])
 }
 
 // ==========================================

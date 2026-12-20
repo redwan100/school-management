@@ -1,0 +1,2830 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useAppSelector } from "@/redux/hooks";
+import { currencyFormatter } from "@/utils/currencyFormatter";
+import {
+  useGetExpenseTrackerQuery,
+  useCreateExpenseTrackerItemMutation,
+  useUpdateExpenseTrackerActionMutation,
+  useDeleteExpenseTrackerDraftMutation,
+  useGetExpenseOperationsQuery,
+  usePostExpenseOperationMutation,
+} from "@/redux/api/baseApi";
+import {
+  Wallet,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  X,
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  AlertTriangle,
+  ShieldCheck,
+  Building2,
+  ArrowLeftRight,
+  Receipt,
+  Coins,
+  Upload,
+  FileText,
+  Download,
+  MoreVertical,
+  Sparkles,
+  TrendingUp,
+  TrendingDown,
+  Layers,
+  Store,
+  RefreshCw,
+  Send,
+  Lock,
+  Eye,
+  BarChart3,
+} from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
+import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
+import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
+import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { DatePicker } from "@/components/ui/date-picker";
+import { ShadcnSelect } from "@/components/ui/form-field";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { MetricCard } from "@/components/common/MetricCard";
+import { DashboardBanner } from "@/components/common/DashboardBanner";
+import { FormDialog } from "@/components/common/FormDialog";
+import {
+  exportExpensesCsv,
+  printExpenseVoucher,
+  printFinancialStatement,
+} from "@/lib/print-expense-reports";
+
+const STATUS_STYLE_MAP: Record<string, { label: string; cls: string }> = {
+  DRAFT: {
+    label: "Draft",
+    cls: "bg-muted text-muted-foreground border-border",
+  },
+  PENDING_APPROVAL: {
+    label: "Pending Approval",
+    cls: "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30",
+  },
+  APPROVED: {
+    label: "Approved",
+    cls: "bg-chart-3/12 text-chart-3 border-chart-3/30",
+  },
+  PAID: {
+    label: "Paid",
+    cls: "bg-chart-2/12 text-chart-2 border-chart-2/30",
+  },
+  REJECTED: {
+    label: "Rejected",
+    cls: "bg-destructive/12 text-destructive border-destructive/30",
+  },
+};
+
+function ExpenseRowActionPopover({
+  expense,
+  isAdmin,
+  isFinanceStaff,
+  isTeacher,
+  onPrintVoucher,
+  onSubmitDraft,
+  onApprove,
+  onOpenReject,
+  onMarkPaid,
+  onDeleteDraft,
+}: {
+  expense: any;
+  isAdmin: boolean;
+  isFinanceStaff: boolean;
+  isTeacher: boolean;
+  onPrintVoucher: () => void;
+  onSubmitDraft: () => void;
+  onApprove: () => void;
+  onOpenReject: () => void;
+  onMarkPaid: () => void;
+  onDeleteDraft: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="outline"
+            aria-label={`Actions for ${expense.title}`}
+            className={`h-8 w-8 rounded-xl border transition-all duration-150 cursor-pointer ${
+              open
+                ? "border-primary/45 bg-primary/12 text-primary ring-2 ring-primary/15"
+                : "border-border/80 bg-card text-muted-foreground hover:text-primary hover:border-primary/35 hover:bg-primary/8"
+            }`}
+          >
+            <MoreVertical className="h-4 w-4" />
+          </Button>
+        }
+      />
+      <PopoverContent
+        align="start"
+        sideOffset={6}
+        className="w-56 p-2 rounded-2xl border border-border/80 bg-popover/95 backdrop-blur-md shadow-xl ring-1 ring-primary/10"
+      >
+        <div className="px-2.5 py-2 mb-1.5 rounded-xl bg-gradient-to-r from-primary/[0.08] via-muted/40 to-chart-5/[0.06] border border-border/60">
+          <p className="text-[9px] font-bold uppercase tracking-wider text-primary">
+            {expense.voucherNumber || "Voucher Actions"}
+          </p>
+          <p className="text-xs font-bold text-foreground truncate">{expense.title}</p>
+        </div>
+
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onPrintVoucher();
+            }}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-semibold text-foreground hover:bg-chart-2/12 hover:text-chart-2 transition-colors cursor-pointer"
+          >
+            <span className="h-7 w-7 rounded-lg bg-chart-2/12 text-chart-2 flex items-center justify-center shrink-0">
+              <KubaiDuotonePrinter className="h-3.5 w-3.5" />
+            </span>
+            <span>Print Voucher</span>
+          </button>
+
+          {(expense.status === "DRAFT" || expense.status === "REJECTED") &&
+            (isTeacher || isFinanceStaff) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onSubmitDraft();
+                }}
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-semibold text-foreground hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer"
+              >
+                <span className="h-7 w-7 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0">
+                  <Send className="h-3.5 w-3.5" />
+                </span>
+                <span>Submit for Approval</span>
+              </button>
+            )}
+
+          {isAdmin &&
+            (expense.status === "PENDING_APPROVAL" || expense.status === "DRAFT") && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onApprove();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-semibold text-chart-2 hover:bg-chart-2/12 transition-colors cursor-pointer"
+                >
+                  <span className="h-7 w-7 rounded-lg bg-chart-2/12 text-chart-2 flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  </span>
+                  <span>Approve Claim</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onOpenReject();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                >
+                  <span className="h-7 w-7 rounded-lg bg-destructive/12 text-destructive flex items-center justify-center shrink-0">
+                    <XCircle className="h-3.5 w-3.5" />
+                  </span>
+                  <span>Reject with Note</span>
+                </button>
+              </>
+            )}
+
+          {isFinanceStaff &&
+            expense.status !== "PAID" &&
+            expense.status !== "REJECTED" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onMarkPaid();
+                }}
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-semibold text-chart-3 hover:bg-chart-3/12 transition-colors cursor-pointer"
+              >
+                <span className="h-7 w-7 rounded-lg bg-chart-3/12 text-chart-3 flex items-center justify-center shrink-0">
+                  <Coins className="h-3.5 w-3.5" />
+                </span>
+                <span>Mark as Paid</span>
+              </button>
+            )}
+
+          {(expense.status === "DRAFT" || expense.status === "REJECTED") && (
+            <>
+              <div className="my-1 border-t border-border/60" />
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onDeleteDraft();
+                }}
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+              >
+                <span className="h-7 w-7 rounded-lg bg-destructive/12 text-destructive flex items-center justify-center shrink-0">
+                  <IcTwotoneDelete className="h-3.5 w-3.5" />
+                </span>
+                <span>Delete Draft</span>
+              </button>
+            </>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export default function ExpenseTrackerModule() {
+  const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
+
+  const isSuperAdmin = activeRole === "SUPER_ADMIN";
+  const isAdmin = isSuperAdmin || activeRole === "SCHOOL_ADMIN";
+  const isFinanceStaff = isAdmin || activeRole === "ACCOUNTANT";
+  const isTeacher = activeRole === "TEACHER";
+  const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
+
+  // Cross-branch scope for Super-Admin
+  const [branchScope, setBranchScope] = useState<string>(activeTenantId || "ideal-school");
+  const effectiveTenantParam = isSuperAdmin ? branchScope : activeTenantId;
+
+  const [activeTab, setActiveTab] = useState<
+    "overview" | "ledger" | "accounts" | "vendors" | "reports" | "audit"
+  >("overview");
+
+  // Ledger Filter States
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [fundFilter, setFundFilter] = useState("ALL");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+
+  const { data: trackerRes, isLoading, refetch } = useGetExpenseTrackerQuery(
+    {
+      tenantId: effectiveTenantParam,
+      status: statusFilter,
+      fundId: fundFilter,
+      categoryId: categoryFilter,
+      search: searchQuery,
+    },
+    { skip: isStudentOrParent }
+  );
+
+  const { data: opsRes, refetch: refetchOps } = useGetExpenseOperationsQuery(
+    { tenantId: effectiveTenantParam },
+    { skip: isStudentOrParent || isTeacher }
+  );
+
+  const [createItem, { isLoading: isCreating }] = useCreateExpenseTrackerItemMutation();
+  const [updateAction, { isLoading: isUpdating }] = useUpdateExpenseTrackerActionMutation();
+  const [deleteDraft] = useDeleteExpenseTrackerDraftMutation();
+  const [postOperation, { isLoading: isPostingOp }] = usePostExpenseOperationMutation();
+
+  const trackerData = trackerRes?.data || {};
+  const expenses: any[] = trackerData.expenses || [];
+  const funds: any[] = trackerData.funds || [];
+  const categories: any[] = trackerData.categories || [];
+  const departments: any[] = trackerData.departments || [];
+  const departmentBudgets: any[] = trackerData.departmentBudgets || [];
+  const eventBudgets: any[] = trackerData.eventBudgets || [];
+  const staffList: any[] = trackerData.staffList || [];
+  const tenants: any[] = trackerData.tenants || [];
+  const settings = trackerData.settings || { approvalThreshold: 5000, receiptRequiredAbove: 1000 };
+  const summary = trackerData.summary || {
+    totalPaidOutflow: 0,
+    totalApprovedUnpaid: 0,
+    pendingApprovalCount: 0,
+    pendingApprovalAmount: 0,
+    feeCollectedTotal: 0,
+    surplusDeficit: 0,
+    totalLiquidity: 0,
+    categoryBreakdown: [],
+    sessionComparison: [],
+  };
+
+  const opsData = opsRes?.data || {};
+  const accounts: any[] = opsData.accounts || trackerData.accounts || [];
+  const transfers: any[] = opsData.transfers || [];
+  const pettyCashEntries: any[] = opsData.pettyCashEntries || [];
+  const pettyCashBalance: number = Number(opsData.pettyCashBalance || 0);
+  const vendors: any[] = opsData.vendors || trackerData.vendors || [];
+  const recurringBills: any[] = opsData.recurringBills || [];
+  const auditLogs: any[] = opsData.auditLogs || [];
+
+  // Modals State
+  const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [expTitle, setExpTitle] = useState("");
+  const [expAmount, setExpAmount] = useState("");
+  const [expDate, setExpDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [expPayee, setExpPayee] = useState("");
+  const [expCatId, setExpCatId] = useState("");
+  const [expFundId, setExpFundId] = useState("");
+  const [expDeptId, setExpDeptId] = useState("");
+  const [expAccountId, setExpAccountId] = useState("");
+  const [expVendorId, setExpVendorId] = useState("");
+  const [expEventTag, setExpEventTag] = useState("");
+  const [expSession, setExpSession] = useState("2026-2027");
+  const [expPaymentMethod, setExpPaymentMethod] = useState("CASH");
+  const [expIsPetty, setExpIsPetty] = useState(false);
+  const [expSaveAsDraft, setExpSaveAsDraft] = useState(false);
+  const [expReceiptUrl, setExpReceiptUrl] = useState("");
+  const [expDescription, setExpDescription] = useState("");
+  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
+  const [expError, setExpError] = useState("");
+
+  // Mandatory Rejection Note Modal
+  const [rejectTarget, setRejectTarget] = useState<any | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectError, setRejectError] = useState("");
+
+  // Settings Modal
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [thresholdInput, setThresholdInput] = useState("5000");
+  const [receiptLimitInput, setReceiptLimitInput] = useState("1000");
+
+  // Salary / Allowance Expense Modal
+  const [showSalaryModal, setShowSalaryModal] = useState(false);
+  const [salStaffId, setSalStaffId] = useState("");
+  const [salType, setSalType] = useState("Monthly Salary");
+  const [salAmount, setSalAmount] = useState("");
+  const [salFundId, setSalFundId] = useState("");
+  const [salAccountId, setSalAccountId] = useState("");
+  const [salDate, setSalDate] = useState(() => new Date().toISOString().split("T")[0]);
+
+  // Budget / Fund / Event Creation Modals
+  const [showBudgetModal, setShowBudgetModal] = useState<null | "FUND" | "DEPT" | "EVENT">(null);
+  const [bName, setBName] = useState("");
+  const [bCode, setBCode] = useState("");
+  const [bDeptId, setBDeptId] = useState("");
+  const [bAmount, setBAmount] = useState("");
+
+  // Account / Transfer / Petty Cash Modals
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [accName, setAccName] = useState("");
+  const [accType, setAccType] = useState("BANK");
+  const [accNumber, setAccNumber] = useState("");
+  const [accBalance, setAccBalance] = useState("");
+
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [trFromId, setTrFromId] = useState("");
+  const [trToId, setTrToId] = useState("");
+  const [trAmount, setTrAmount] = useState("");
+  const [trNote, setTrNote] = useState("");
+
+  const [showPettyModal, setShowPettyModal] = useState<null | "REPLENISH" | "EXPENSE">(null);
+  const [pettyTitle, setPettyTitle] = useState("");
+  const [pettyAmount, setPettyAmount] = useState("");
+  const [pettyNotes, setPettyNotes] = useState("");
+
+  // Vendor & Recurring Bill Modals
+  const [showVendorModal, setShowVendorModal] = useState(false);
+  const [venName, setVenName] = useState("");
+  const [venCat, setVenCat] = useState("Stationery & Printing");
+  const [venPhone, setVenPhone] = useState("");
+  const [venBilled, setVenBilled] = useState("");
+
+  const [vendorPayTarget, setVendorPayTarget] = useState<any | null>(null);
+  const [vendorPayAmt, setVendorPayAmt] = useState("");
+  const [vendorPayAccId, setVendorPayAccId] = useState("");
+
+  const [showBillModal, setShowBillModal] = useState(false);
+  const [billTitle, setBillTitle] = useState("");
+  const [billAmount, setBillAmount] = useState("");
+  const [billFreq, setBillFreq] = useState("MONTHLY");
+  const [billDueDate, setBillDueDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [billAccountId, setBillAccountId] = useState("");
+
+  // Reports Sub-view State
+  const [reportType, setReportType] = useState<"CASHBOOK" | "INCOME_EXPENDITURE" | "FUND_CATEGORY">(
+    "INCOME_EXPENDITURE"
+  );
+  const [auditSearch, setAuditSearch] = useState("");
+
+  if (isStudentOrParent) {
+    return (
+      <Card className="rounded-2xl border border-destructive/25 bg-destructive/5 p-8 text-center space-y-2">
+        <Lock className="h-8 w-8 text-destructive mx-auto" />
+        <h3 className="text-base font-bold text-foreground">403 — Access Restricted</h3>
+        <p className="text-xs text-muted-foreground">
+          Institutional Expense Tracker and Financial Ledgers are unavailable for Student and Parent accounts.
+        </p>
+      </Card>
+    );
+  }
+
+  const refreshAll = () => {
+    refetch();
+    if (!isTeacher) refetchOps();
+  };
+
+  const handleUploadReceipt = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setExpError("");
+    setIsUploadingReceipt(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "expenses");
+      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const data = await res.json();
+      if (!data?.success || !data?.url) {
+        setExpError(data?.message || "Failed to upload receipt.");
+        return;
+      }
+      setExpReceiptUrl(data.url);
+    } catch {
+      setExpError("Error uploading receipt file.");
+    } finally {
+      setIsUploadingReceipt(false);
+    }
+  };
+
+  const openNewExpenseModal = () => {
+    setExpTitle("");
+    setExpAmount("");
+    setExpDate(new Date().toISOString().split("T")[0]);
+    setExpPayee("");
+    setExpCatId(categories[0]?.id || "");
+    setExpFundId(funds[0]?.id || "");
+    setExpDeptId(departments[0]?.id || "");
+    setExpAccountId(accounts[0]?.id || "");
+    setExpVendorId("");
+    setExpEventTag("");
+    setExpSession("2026-2027");
+    setExpPaymentMethod("CASH");
+    setExpIsPetty(false);
+    setExpSaveAsDraft(false);
+    setExpReceiptUrl("");
+    setExpDescription("");
+    setExpError("");
+    setShowExpenseModal(true);
+  };
+
+  const handleSubmitExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setExpError("");
+    const numAmt = Number(expAmount);
+    if (!expTitle.trim() || !numAmt || numAmt <= 0) {
+      setExpError("Expense title and a valid positive amount are required.");
+      return;
+    }
+    if (numAmt > Number(settings.receiptRequiredAbove ?? 1000) && !expReceiptUrl) {
+      setExpError(
+        `Receipt attachment is required for expenses exceeding ${currencyFormatter(
+          settings.receiptRequiredAbove || 1000
+        )}.`
+      );
+      return;
+    }
+
+    try {
+      await createItem({
+        type: "EXPENSE",
+        tenantId:
+          effectiveTenantParam === "ALL" ? activeTenantId || "ideal-school" : effectiveTenantParam,
+        title: expTitle.trim(),
+        amount: numAmt,
+        date: expDate,
+        payeeName: expPayee.trim() || undefined,
+        categoryId: expCatId || categories[0]?.id,
+        fundId: expFundId || undefined,
+        departmentId: expDeptId || undefined,
+        accountId: expAccountId || undefined,
+        vendorId: expVendorId || undefined,
+        eventTag: expEventTag || undefined,
+        academicSession: expSession,
+        paymentMethod: expPaymentMethod,
+        isPettyCash: expIsPetty,
+        receiptUrl: expReceiptUrl || undefined,
+        description: expDescription.trim() || undefined,
+        requestedStatus: expSaveAsDraft ? "DRAFT" : "PENDING_APPROVAL",
+      }).unwrap();
+      setShowExpenseModal(false);
+      refreshAll();
+    } catch (err: any) {
+      setExpError(err?.data?.message || "Failed to record expense.");
+    }
+  };
+
+  const handleConfirmReject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    if (!rejectReason.trim()) {
+      setRejectError("Please provide a clear rejection reason.");
+      return;
+    }
+    try {
+      await updateAction({
+        id: rejectTarget.id,
+        action: "REJECT",
+        rejectionReason: rejectReason.trim(),
+      }).unwrap();
+      setRejectTarget(null);
+      setRejectReason("");
+      setRejectError("");
+      refreshAll();
+    } catch (err: any) {
+      setRejectError(err?.data?.message || "Failed to reject claim.");
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await createItem({
+        type: "SETTINGS",
+        tenantId:
+          effectiveTenantParam === "ALL" ? activeTenantId || "ideal-school" : effectiveTenantParam,
+        approvalThreshold: Number(thresholdInput) || 5000,
+        receiptRequiredAbove: Number(receiptLimitInput) || 1000,
+      }).unwrap();
+      setShowSettingsModal(false);
+      refreshAll();
+    } catch {
+      // toast handles
+    }
+  };
+
+  const handleRecordSalaryExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await createItem({
+        type: "SALARY_EXPENSE",
+        tenantId:
+          effectiveTenantParam === "ALL" ? activeTenantId || "ideal-school" : effectiveTenantParam,
+        staffId: salStaffId || undefined,
+        payoutType: salType,
+        amount: Number(salAmount),
+        date: salDate,
+        fundId: salFundId || undefined,
+        accountId: salAccountId || undefined,
+        markPaidNow: Number(salAmount) <= Number(settings.approvalThreshold || 5000),
+      }).unwrap();
+      setShowSalaryModal(false);
+      setSalAmount("");
+      refreshAll();
+    } catch {
+      // toast handles
+    }
+  };
+
+  const handleSaveBudgetOrFund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetTenant =
+      effectiveTenantParam === "ALL" ? activeTenantId || "ideal-school" : effectiveTenantParam;
+    try {
+      if (showBudgetModal === "FUND") {
+        await createItem({
+          type: "FUND",
+          tenantId: targetTenant,
+          name: bName.trim(),
+          code: bCode.trim() || "FUND",
+          allocatedBalance: Number(bAmount) || 0,
+        }).unwrap();
+      } else if (showBudgetModal === "DEPT") {
+        await createItem({
+          type: "DEPARTMENT_BUDGET",
+          tenantId: targetTenant,
+          departmentId: bDeptId || undefined,
+          departmentName: !bDeptId ? bName.trim() : undefined,
+          annualLimit: Number(bAmount) || 0,
+          monthlyLimit: Math.round((Number(bAmount) || 0) / 12),
+        }).unwrap();
+      } else if (showBudgetModal === "EVENT") {
+        await createItem({
+          type: "EVENT_BUDGET",
+          tenantId: targetTenant,
+          name: bName.trim(),
+          allocatedBudget: Number(bAmount) || 0,
+        }).unwrap();
+      }
+      setShowBudgetModal(null);
+      setBName("");
+      setBCode("");
+      setBAmount("");
+      refreshAll();
+    } catch {
+      // toast handles
+    }
+  };
+
+  const handleCreateAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await postOperation({
+        type: "ACCOUNT",
+        tenantId:
+          effectiveTenantParam === "ALL" ? activeTenantId || "ideal-school" : effectiveTenantParam,
+        name: accName.trim(),
+        accountType: accType,
+        accountNumber: accNumber.trim() || undefined,
+        balance: Number(accBalance) || 0,
+      }).unwrap();
+      setShowAccountModal(false);
+      setAccName("");
+      setAccNumber("");
+      setAccBalance("");
+      refreshAll();
+    } catch {
+      // toast handles
+    }
+  };
+
+  const handleExecuteTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await postOperation({
+        type: "TRANSFER",
+        tenantId:
+          effectiveTenantParam === "ALL" ? activeTenantId || "ideal-school" : effectiveTenantParam,
+        fromAccountId: trFromId,
+        toAccountId: trToId,
+        amount: Number(trAmount),
+        note: trNote.trim() || undefined,
+      }).unwrap();
+      setShowTransferModal(false);
+      setTrAmount("");
+      setTrNote("");
+      refreshAll();
+    } catch {
+      // toast handles
+    }
+  };
+
+  const handlePettySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await postOperation({
+        type: showPettyModal === "REPLENISH" ? "PETTY_REPLENISH" : "PETTY_EXPENSE",
+        tenantId:
+          effectiveTenantParam === "ALL" ? activeTenantId || "ideal-school" : effectiveTenantParam,
+        title: pettyTitle.trim() || (showPettyModal === "REPLENISH" ? "Petty Cash Top-Up" : ""),
+        amount: Number(pettyAmount),
+        notes: pettyNotes.trim() || undefined,
+      }).unwrap();
+      setShowPettyModal(null);
+      setPettyTitle("");
+      setPettyAmount("");
+      setPettyNotes("");
+      refreshAll();
+    } catch {
+      // toast handles
+    }
+  };
+
+  const handleCreateVendor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await postOperation({
+        type: "VENDOR",
+        tenantId:
+          effectiveTenantParam === "ALL" ? activeTenantId || "ideal-school" : effectiveTenantParam,
+        name: venName.trim(),
+        category: venCat.trim(),
+        phone: venPhone.trim() || undefined,
+        totalBilled: Number(venBilled) || 0,
+      }).unwrap();
+      setShowVendorModal(false);
+      setVenName("");
+      setVenPhone("");
+      setVenBilled("");
+      refreshAll();
+    } catch {
+      // toast handles
+    }
+  };
+
+  const handlePayVendorDue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!vendorPayTarget) return;
+    try {
+      await postOperation({
+        type: "VENDOR_PAYMENT",
+        tenantId:
+          effectiveTenantParam === "ALL" ? activeTenantId || "ideal-school" : effectiveTenantParam,
+        vendorId: vendorPayTarget.id,
+        mode: "PAYMENT",
+        amount: Number(vendorPayAmt),
+        accountId: vendorPayAccId || undefined,
+      }).unwrap();
+      setVendorPayTarget(null);
+      setVendorPayAmt("");
+      refreshAll();
+    } catch {
+      // toast handles
+    }
+  };
+
+  const handleCreateRecurringBill = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await postOperation({
+        type: "RECURRING_BILL",
+        tenantId:
+          effectiveTenantParam === "ALL" ? activeTenantId || "ideal-school" : effectiveTenantParam,
+        title: billTitle.trim(),
+        amount: Number(billAmount),
+        frequency: billFreq,
+        nextDueDate: billDueDate,
+        accountId: billAccountId || undefined,
+      }).unwrap();
+      setShowBillModal(false);
+      setBillTitle("");
+      setBillAmount("");
+      refreshAll();
+    } catch {
+      // toast handles
+    }
+  };
+
+  // Report statement rows generator
+  const activeStatement = useMemo(() => {
+    if (reportType === "CASHBOOK") {
+      const paidList = expenses.filter((e) => e.status === "PAID");
+      return {
+        title: "Daily Institutional Cashbook",
+        subtitle: "Chronological cash, bank & MFS disbursements with voucher numbers",
+        headers: ["Date", "Voucher No", "Particulars", "Payee", "Mode", "Amount"],
+        rows: paidList.map((e) => [
+          new Date(e.date).toLocaleDateString("en-GB"),
+          e.voucherNumber || "-",
+          e.title,
+          e.payeeName || "-",
+          e.paymentMethod || "CASH",
+          currencyFormatter(Number(e.amount || 0)),
+        ]),
+      };
+    }
+    if (reportType === "FUND_CATEGORY") {
+      return {
+        title: "Fund & Category-Wise Expense Breakdown",
+        subtitle: "Consolidated institutional expenditure by fund ledger and expense head",
+        headers: ["Category / Fund", "Type", "Allocated / Share", "Actual Spend"],
+        rows: [
+          ...funds.map((f) => [
+            f.name,
+            "Institutional Fund",
+            currencyFormatter(f.allocatedBalance || 0),
+            currencyFormatter(f.spent || 0),
+          ]),
+          ...(summary.categoryBreakdown || []).map((c: any) => [
+            c.name,
+            "Expense Category",
+            "—",
+            currencyFormatter(c.amount || 0),
+          ]),
+        ],
+      };
+    }
+    return {
+      title: "Monthly Income–Expenditure Statement",
+      subtitle: "Student fee revenue vs institutional operational expenses",
+      headers: ["Statement Line Item", "Classification", "Amount"],
+      rows: [
+        ["Gross Student Fee Collections", "Income / Inflow", currencyFormatter(summary.feeCollectedTotal)],
+        ...(summary.categoryBreakdown || []).map((c: any) => [
+          c.name,
+          "Expenditure",
+          currencyFormatter(c.amount || 0),
+        ]),
+        ["Total Paid Disbursements", "Total Outflow", currencyFormatter(summary.totalPaidOutflow)],
+        [
+          summary.surplusDeficit >= 0 ? "Net Institutional Surplus" : "Net Institutional Deficit",
+          "Reconciliation",
+          currencyFormatter(Math.abs(summary.surplusDeficit)),
+        ],
+      ],
+    };
+  }, [reportType, expenses, funds, summary]);
+
+  const filteredAuditLogs = useMemo(() => {
+    const q = auditSearch.trim().toLowerCase();
+    if (!q) return auditLogs;
+    return auditLogs.filter(
+      (log) =>
+        (log.actorName || "").toLowerCase().includes(q) ||
+        (log.action || "").toLowerCase().includes(q) ||
+        (log.entityType || "").toLowerCase().includes(q) ||
+        (log.note || "").toLowerCase().includes(q)
+    );
+  }, [auditLogs, auditSearch]);
+
+  const maxCatAmount = useMemo(
+    () =>
+      Math.max(
+        1,
+        ...(summary.categoryBreakdown || []).map((c: any) => Number(c.amount || 0))
+      ),
+    [summary.categoryBreakdown]
+  );
+
+  const maxSessionAmount = useMemo(
+    () =>
+      Math.max(
+        1,
+        ...(summary.sessionComparison || []).map((s: any) => Number(s.amount || 0))
+      ),
+    [summary.sessionComparison]
+  );
+
+  return (
+    <div className="space-y-6 animate-in fade-in-50 duration-200">
+      <DashboardBanner
+        badgeText={
+          isSuperAdmin
+            ? "Cross-Institution Financial Oversight"
+            : isTeacher
+            ? "Departmental Expense Claims"
+            : "Institutional Expense & Treasury"
+        }
+        badgeSubtext={branchScope === "ALL" ? "All Branches Consolidated" : activeTenantName}
+        title="Expense Tracker & Financial Management"
+        description={
+          isTeacher
+            ? "Submit departmental or event expense claims with digital receipts, track approval status, and monitor department budgets."
+            : "Maker-Checker expense approvals, auto-numbered payment vouchers, fund budgets, petty cash, multi-account transfers, and audit-ready statements."
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {isSuperAdmin && tenants.length > 0 && (
+              <div className="w-48">
+                <ShadcnSelect
+                  value={branchScope}
+                  onValueChange={setBranchScope}
+                  className="bg-card border-primary/25 h-9"
+                  options={[
+                    { value: "ALL", label: "All Branches (Consolidated)" },
+                    ...tenants.map((t: any) => ({ value: t.id, label: t.name })),
+                  ]}
+                />
+              </div>
+            )}
+            {isAdmin && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setThresholdInput(String(settings.approvalThreshold || 5000));
+                  setReceiptLimitInput(String(settings.receiptRequiredAbove || 1000));
+                  setShowSettingsModal(true);
+                }}
+                className="h-9 rounded-lg px-3 text-xs font-medium gap-1.5 cursor-pointer bg-card border-primary/25 text-primary hover:bg-primary/10"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Thresholds
+              </Button>
+            )}
+            {isFinanceStaff && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSalStaffId(staffList[0]?.id || "");
+                  setSalFundId(funds[0]?.id || "");
+                  setSalAccountId(accounts[0]?.id || "");
+                  setShowSalaryModal(true);
+                }}
+                className="h-9 rounded-lg px-3 text-xs font-medium gap-1.5 cursor-pointer bg-card border-chart-5/30 text-chart-5 hover:bg-chart-5/10"
+              >
+                <Coins className="h-3.5 w-3.5" />
+                Staff Payout
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              onClick={openNewExpenseModal}
+              className="h-9 rounded-lg px-3.5 text-xs font-semibold gap-1.5 cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {isTeacher ? "Submit Expense Claim" : "Record Expense / Claim"}
+            </Button>
+          </div>
+        }
+      />
+
+      {/* KPI Metrics Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <MetricCard
+          title={isTeacher ? "My Submitted Claims" : "Paid Outflows"}
+          value={
+            isTeacher
+              ? expenses.length
+              : currencyFormatter(summary.totalPaidOutflow)
+          }
+          description={
+            isTeacher
+              ? `${summary.pendingApprovalCount} awaiting approval`
+              : `Approved unpaid: ${currencyFormatter(summary.totalApprovedUnpaid)}`
+          }
+          icon={TrendingDown}
+          iconColor="text-primary"
+          iconBg="bg-primary/15"
+          accentClass="border-t-2 border-t-primary bg-gradient-to-br from-primary/[0.06] to-card"
+        />
+        <MetricCard
+          title="Pending Approvals"
+          value={`${summary.pendingApprovalCount} (${currencyFormatter(summary.pendingApprovalAmount)})`}
+          description={`Auto-approval limit: ${currencyFormatter(settings.approvalThreshold || 5000)}`}
+          icon={UimClock}
+          iconColor="text-chart-4"
+          iconBg="bg-chart-4/15"
+          accentClass="border-t-2 border-t-chart-4 bg-gradient-to-br from-chart-4/[0.06] to-card"
+        />
+        {!isTeacher ? (
+          <MetricCard
+            title={summary.surplusDeficit >= 0 ? "Cashflow Surplus" : "Cashflow Deficit"}
+            value={currencyFormatter(Math.abs(summary.surplusDeficit))}
+            description={`Fees collected: ${currencyFormatter(summary.feeCollectedTotal)}`}
+            icon={summary.surplusDeficit >= 0 ? TrendingUp : AlertTriangle}
+            iconColor={summary.surplusDeficit >= 0 ? "text-chart-2" : "text-destructive"}
+            iconBg={summary.surplusDeficit >= 0 ? "bg-chart-2/15" : "bg-destructive/15"}
+            accentClass={`border-t-2 ${
+              summary.surplusDeficit >= 0
+                ? "border-t-chart-2 from-chart-2/[0.06]"
+                : "border-t-destructive from-destructive/[0.06]"
+            } bg-gradient-to-br to-card`}
+          />
+        ) : (
+          <MetricCard
+            title="Department Budgets"
+            value={departmentBudgets.length}
+            description="Assigned departmental utilization (read-only)"
+            icon={Layers}
+            iconColor="text-chart-2"
+            iconBg="bg-chart-2/15"
+            accentClass="border-t-2 border-t-chart-2 bg-gradient-to-br from-chart-2/[0.06] to-card"
+          />
+        )}
+        <MetricCard
+          title={isTeacher ? "Mandatory Receipt Above" : "Total Account Liquidity"}
+          value={
+            isTeacher
+              ? currencyFormatter(settings.receiptRequiredAbove || 1000)
+              : currencyFormatter(summary.totalLiquidity)
+          }
+          description={
+            isTeacher
+              ? "Attach bill photo or PDF above limit"
+              : `${accounts.length} active Cash / Bank / MFS accounts`
+          }
+          icon={Wallet}
+          iconColor="text-chart-5"
+          iconBg="bg-chart-5/15"
+          accentClass="border-t-2 border-t-chart-5 bg-gradient-to-br from-chart-5/[0.06] to-card"
+        />
+      </div>
+
+      {/* Role-Scoped Navigation Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        {[
+          { id: "overview", label: isTeacher ? "Department Budgets" : "Overview & Budgets", icon: BarChart3, show: true },
+          { id: "ledger", label: isTeacher ? "My Claims Ledger" : "Expenses & Approvals", icon: Receipt, show: true },
+          { id: "accounts", label: "Petty Cash & Accounts", icon: ArrowLeftRight, show: isFinanceStaff },
+          { id: "vendors", label: "Vendors & Recurring Bills", icon: Store, show: isFinanceStaff },
+          { id: "reports", label: "Statements & Exports", icon: FileText, show: isFinanceStaff },
+          { id: "audit", label: "Immutable Audit Trail", icon: ShieldCheck, show: isFinanceStaff },
+        ]
+          .filter((t) => t.show)
+          .map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <Button
+                key={tab.id}
+                type="button"
+                variant={active ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setActiveTab(tab.id as any)}
+                className="h-9 px-3.5 rounded-lg text-xs font-semibold gap-2 cursor-pointer"
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {tab.label}
+                {tab.id === "ledger" && summary.pendingApprovalCount > 0 && (
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] px-1.5 py-0 ${
+                      active
+                        ? "bg-primary-foreground/20 border-primary-foreground/35 text-primary-foreground"
+                        : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                    }`}
+                  >
+                    {summary.pendingApprovalCount}
+                  </Badge>
+                )}
+              </Button>
+            );
+          })}
+      </div>
+
+      {/* TAB 1: OVERVIEW, FUNDS, DEPT BUDGETS & ANALYTICS */}
+      {activeTab === "overview" && (
+        <div className="space-y-6">
+          {!isTeacher && (
+            <Card className="rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/[0.04] via-card to-chart-2/[0.04] p-5 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">
+                    Fee Collection vs Operational Expenditure Reconciliation
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Live institutional cashflow health comparing student fee inflows against paid expenses
+                  </p>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={`text-xs font-bold px-3 py-1 ${
+                    summary.surplusDeficit >= 0
+                      ? "bg-chart-2/12 text-chart-2 border-chart-2/30"
+                      : "bg-destructive/12 text-destructive border-destructive/30"
+                  }`}
+                >
+                  {summary.surplusDeficit >= 0 ? "Surplus: " : "Deficit: "}
+                  {currencyFormatter(Math.abs(summary.surplusDeficit))}
+                </Badge>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-card border border-border/70">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
+                    Fee Revenue Collected
+                  </span>
+                  <p className="text-lg font-extrabold text-chart-2 mt-1">
+                    {currencyFormatter(summary.feeCollectedTotal)}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-card border border-border/70">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
+                    Total Expenses Paid
+                  </span>
+                  <p className="text-lg font-extrabold text-primary mt-1">
+                    {currencyFormatter(summary.totalPaidOutflow)}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-card border border-border/70">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
+                    Expense-to-Income Ratio
+                  </span>
+                  <p className="text-lg font-extrabold text-chart-5 mt-1">
+                    {summary.feeCollectedTotal > 0
+                      ? `${Math.round((summary.totalPaidOutflow / summary.feeCollectedTotal) * 100)}%`
+                      : "0%"}
+                  </p>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {/* Fund Ledgers (Admin / Accountant) */}
+          {!isTeacher && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-foreground">
+                  Fund-Based Accounting Ledgers ({funds.length})
+                </h3>
+                {isFinanceStaff && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setBName("");
+                      setBCode("");
+                      setBAmount("100000");
+                      setShowBudgetModal("FUND");
+                    }}
+                    className="h-8 px-3 text-xs gap-1 cursor-pointer border-primary/25 text-primary"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Fund
+                  </Button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                {funds.map((fund: any) => {
+                  const pct =
+                    fund.allocatedBalance > 0
+                      ? Math.min(100, Math.round((fund.spent / fund.allocatedBalance) * 100))
+                      : 0;
+                  return (
+                    <Card
+                      key={fund.id}
+                      className="rounded-xl border border-border/80 bg-card p-4 space-y-2.5 shadow-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] font-bold bg-primary/10 text-primary border-primary/25"
+                        >
+                          {fund.code}
+                        </Badge>
+                        <span className="text-[10px] font-semibold text-muted-foreground">
+                          {pct}% used
+                        </span>
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-foreground truncate">{fund.name}</p>
+                        <p className="text-sm font-extrabold text-chart-2 mt-0.5">
+                          {currencyFormatter(fund.remaining)}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">
+                          of {currencyFormatter(fund.allocatedBalance)}
+                        </p>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            pct >= 100 ? "bg-destructive" : pct >= 80 ? "bg-amber-500" : "bg-primary"
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Departmental Budget Utilization (80% & 100% Warnings) */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs">
+              <CardHeader className="pb-3 border-b border-border/70 flex flex-row items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-sm font-bold">
+                    Departmental Budget Utilization
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Automatic threshold alerts at 80% (Amber) and 100% (Red)
+                  </CardDescription>
+                </div>
+                {isFinanceStaff && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setBDeptId(departments[0]?.id || "");
+                      setBName("");
+                      setBAmount("120000");
+                      setShowBudgetModal("DEPT");
+                    }}
+                    className="h-8 px-3 text-xs gap-1 cursor-pointer border-primary/25 text-primary"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Set Budget
+                  </Button>
+                )}
+              </CardHeader>
+              <CardContent className="pt-4 space-y-3">
+                {departmentBudgets.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-6 text-center">
+                    No departmental budgets configured yet. Click &ldquo;Set Budget&rdquo; to allocate limits.
+                  </p>
+                ) : (
+                  departmentBudgets.map((db: any) => (
+                    <div
+                      key={db.id}
+                      className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-foreground">
+                          {db.department?.name || "Department"} ({db.fiscalYear})
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] font-bold ${
+                            db.alertLevel === "EXCEEDED_100"
+                              ? "bg-destructive/12 text-destructive border-destructive/30"
+                              : db.alertLevel === "WARNING_80"
+                              ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                              : "bg-chart-2/12 text-chart-2 border-chart-2/30"
+                          }`}
+                        >
+                          {db.alertLevel === "EXCEEDED_100"
+                            ? `100%+ Exceeded (${db.usagePercent}%)`
+                            : db.alertLevel === "WARNING_80"
+                            ? `80%+ Warning (${db.usagePercent}%)`
+                            : `${db.usagePercent}% Used`}
+                        </Badge>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            db.alertLevel === "EXCEEDED_100"
+                              ? "bg-destructive"
+                              : db.alertLevel === "WARNING_80"
+                              ? "bg-amber-500"
+                              : "bg-chart-2"
+                          }`}
+                          style={{ width: `${Math.min(100, db.usagePercent)}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between text-[11px] text-muted-foreground">
+                        <span>Spent: {currencyFormatter(db.spent)}</span>
+                        <span>Limit: {currencyFormatter(db.annualLimit)}</span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Event & Project Budgets vs Actual */}
+            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs">
+              <CardHeader className="pb-3 border-b border-border/70 flex flex-row items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-sm font-bold">
+                    Event &amp; Project Spend Tracking
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Budget vs. Actual comparison across tagged campus events
+                  </CardDescription>
+                </div>
+                {isFinanceStaff && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setBName("");
+                      setBAmount("50000");
+                      setShowBudgetModal("EVENT");
+                    }}
+                    className="h-8 px-3 text-xs gap-1 cursor-pointer border-chart-5/30 text-chart-5"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    New Event
+                  </Button>
+                )}
+              </CardHeader>
+              <CardContent className="pt-4 space-y-3">
+                {eventBudgets.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-6 text-center">
+                    No event budgets created yet.
+                  </p>
+                ) : (
+                  eventBudgets.map((ev: any) => (
+                    <div
+                      key={ev.id}
+                      className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-foreground">{ev.name}</span>
+                        <Badge variant="outline" className="text-[10px] bg-chart-5/12 text-chart-5 border-chart-5/30">
+                          {ev.usagePercent}% Utilized
+                        </Badge>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            ev.usagePercent >= 100
+                              ? "bg-destructive"
+                              : ev.usagePercent >= 80
+                              ? "bg-amber-500"
+                              : "bg-chart-5"
+                          }`}
+                          style={{ width: `${Math.min(100, ev.usagePercent)}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between text-[11px] text-muted-foreground">
+                        <span>Actual: {currencyFormatter(ev.actualSpend)}</span>
+                        <span>Allocated: {currencyFormatter(ev.allocatedBudget)}</span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Analytics Charts: Category Breakdown & Academic Session Comparison */}
+          {!isTeacher && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <Card className="rounded-2xl border border-border/80 bg-card shadow-xs">
+                <CardHeader className="pb-3 border-b border-border/70">
+                  <CardTitle className="text-sm font-bold">Category-Wise Expense Breakdown</CardTitle>
+                  <CardDescription className="text-xs">
+                    Live distribution from approved &amp; paid PostgreSQL vouchers
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-3">
+                  {(summary.categoryBreakdown || []).length === 0 ? (
+                    <p className="text-xs text-muted-foreground text-center py-6">
+                      No approved/paid expenses recorded yet.
+                    </p>
+                  ) : (
+                    summary.categoryBreakdown.map((cat: any, idx: number) => {
+                      const w = Math.max(4, Math.round((cat.amount / maxCatAmount) * 100));
+                      const barColors = [
+                        "bg-primary",
+                        "bg-chart-2",
+                        "bg-chart-3",
+                        "bg-chart-4",
+                        "bg-chart-5",
+                      ];
+                      return (
+                        <div key={cat.name} className="space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="font-semibold text-foreground">{cat.name}</span>
+                            <span className="font-bold text-primary">
+                              {currencyFormatter(cat.amount)}
+                            </span>
+                          </div>
+                          <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${barColors[idx % barColors.length]}`}
+                              style={{ width: `${w}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card className="rounded-2xl border border-border/80 bg-card shadow-xs">
+                <CardHeader className="pb-3 border-b border-border/70">
+                  <CardTitle className="text-sm font-bold">Academic Session Comparison</CardTitle>
+                  <CardDescription className="text-xs">
+                    Year-over-year institutional expenditure trend
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-3">
+                  {(summary.sessionComparison || []).length === 0 ? (
+                    <p className="text-xs text-muted-foreground text-center py-6">
+                      No session expenditure records yet.
+                    </p>
+                  ) : (
+                    summary.sessionComparison.map((row: any) => {
+                      const w = Math.max(6, Math.round((row.amount / maxSessionAmount) * 100));
+                      return (
+                        <div key={row.session} className="space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="font-semibold text-foreground">
+                              Session {row.session}
+                            </span>
+                            <span className="font-bold text-chart-2">
+                              {currencyFormatter(row.amount)}
+                            </span>
+                          </div>
+                          <div className="h-3 w-full rounded-lg bg-muted overflow-hidden">
+                            <div
+                              className="h-full rounded-lg bg-gradient-to-r from-primary to-chart-2"
+                              style={{ width: `${w}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: EXPENSES & MAKER-CHECKER APPROVAL QUEUE */}
+      {activeTab === "ledger" && (
+        <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+          <CardHeader className="p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-primary/[0.04] via-card to-chart-5/[0.04] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-base font-bold">
+                  {isTeacher ? "My Submitted Expense Claims" : "Expenses, Claims & Approval Queue"}
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Maker-Checker workflow: DRAFT &rarr; PENDING_APPROVAL &rarr; APPROVED &rarr; PAID
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={openNewExpenseModal}
+                className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                New Entry
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+              <div className="relative lg:col-span-4">
+                <Search className="h-3.5 w-3.5 text-primary absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <Input
+                  placeholder="Search voucher no, title, payee, event..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-9 pl-8 text-xs bg-background"
+                />
+              </div>
+              <div className="lg:col-span-3">
+                <ShadcnSelect
+                  value={statusFilter}
+                  onValueChange={setStatusFilter}
+                  className="bg-background"
+                  options={[
+                    { value: "ALL", label: "All Statuses" },
+                    { value: "PENDING_APPROVAL", label: "Pending Approval" },
+                    { value: "APPROVED", label: "Approved" },
+                    { value: "PAID", label: "Paid" },
+                    { value: "DRAFT", label: "Draft" },
+                    { value: "REJECTED", label: "Rejected" },
+                  ]}
+                />
+              </div>
+              <div className="lg:col-span-3">
+                <ShadcnSelect
+                  value={fundFilter}
+                  onValueChange={setFundFilter}
+                  className="bg-background"
+                  options={[
+                    { value: "ALL", label: "All Funds" },
+                    ...funds.map((f: any) => ({ value: f.id, label: f.name })),
+                  ]}
+                />
+              </div>
+              <div className="lg:col-span-2">
+                <ShadcnSelect
+                  value={categoryFilter}
+                  onValueChange={setCategoryFilter}
+                  className="bg-background"
+                  options={[
+                    { value: "ALL", label: "All Categories" },
+                    ...categories.map((c: any) => ({ value: c.id, label: c.name })),
+                  ]}
+                />
+              </div>
+            </div>
+          </CardHeader>
+
+          <CardContent className="p-0">
+            {isLoading ? (
+              <div className="p-10 text-center text-xs text-muted-foreground">
+                Loading expense ledger...
+              </div>
+            ) : expenses.length === 0 ? (
+              <div className="p-10 text-center text-xs text-muted-foreground">
+                No expenses or claims match the active filters.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader className="bg-gradient-to-r from-primary/[0.07] via-muted/60 to-chart-5/[0.07]">
+                    <TableRow className="border-b border-border hover:bg-transparent">
+                      <TableHead className="text-[10.5px] font-bold uppercase tracking-wider pl-5 w-16">
+                        Actions
+                      </TableHead>
+                      <TableHead className="text-[10.5px] font-bold uppercase tracking-wider">
+                        Voucher &amp; Date
+                      </TableHead>
+                      <TableHead className="text-[10.5px] font-bold uppercase tracking-wider">
+                        Title &amp; Fund
+                      </TableHead>
+                      <TableHead className="text-[10.5px] font-bold uppercase tracking-wider">
+                        Payee / Submitted By
+                      </TableHead>
+                      <TableHead className="text-[10.5px] font-bold uppercase tracking-wider">
+                        Status
+                      </TableHead>
+                      <TableHead className="text-[10.5px] font-bold uppercase tracking-wider text-right pr-5">
+                        Amount
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {expenses.map((exp: any, idx: number) => {
+                      const st = STATUS_STYLE_MAP[exp.status] || STATUS_STYLE_MAP.PAID;
+                      return (
+                        <TableRow
+                          key={exp.id}
+                          className={`border-b border-border/50 last:border-none hover:bg-primary/[0.04] ${
+                            idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                          }`}
+                        >
+                          <TableCell className="py-3 pl-5 w-16">
+                            <ExpenseRowActionPopover
+                              expense={exp}
+                              isAdmin={isAdmin}
+                              isFinanceStaff={isFinanceStaff}
+                              isTeacher={isTeacher}
+                              onPrintVoucher={() =>
+                                printExpenseVoucher(exp, exp.tenant?.name || activeTenantName)
+                              }
+                              onSubmitDraft={async () => {
+                                await updateAction({ id: exp.id, action: "SUBMIT" }).unwrap();
+                                refreshAll();
+                              }}
+                              onApprove={async () => {
+                                await updateAction({ id: exp.id, action: "APPROVE" }).unwrap();
+                                refreshAll();
+                              }}
+                              onOpenReject={() => {
+                                setRejectTarget(exp);
+                                setRejectReason("");
+                                setRejectError("");
+                              }}
+                              onMarkPaid={async () => {
+                                await updateAction({
+                                  id: exp.id,
+                                  action: "MARK_PAID",
+                                  accountId: exp.accountId || accounts[0]?.id,
+                                }).unwrap();
+                                refreshAll();
+                              }}
+                              onDeleteDraft={async () => {
+                                await deleteDraft({ id: exp.id }).unwrap();
+                                refreshAll();
+                              }}
+                            />
+                          </TableCell>
+                          <TableCell className="py-3">
+                            <div className="font-bold text-xs text-primary">
+                              {exp.voucherNumber || "PV-LEGACY"}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
+                              <UimCalender className="h-3 w-3 text-primary/70" />
+                              {new Date(exp.date).toLocaleDateString("en-GB")}
+                            </div>
+                          </TableCell>
+                          <TableCell className="py-3">
+                            <div className="font-semibold text-xs text-foreground">{exp.title}</div>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                                {exp.category?.name || "Expense"}
+                              </Badge>
+                              {exp.fund?.name && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] px-1.5 py-0 bg-chart-3/10 text-chart-3 border-chart-3/25"
+                                >
+                                  {exp.fund.name}
+                                </Badge>
+                              )}
+                              {exp.eventTag && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] px-1.5 py-0 bg-chart-5/10 text-chart-5 border-chart-5/25"
+                                >
+                                  {exp.eventTag}
+                                </Badge>
+                              )}
+                              {exp.receiptUrl && (
+                                <a
+                                  href={exp.receiptUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-primary hover:underline"
+                                >
+                                  <Eye className="h-3 w-3" />
+                                  Receipt
+                                </a>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="py-3 text-xs">
+                            <div className="font-medium text-foreground">
+                              {exp.payeeName || exp.submittedByName || "Institutional"}
+                            </div>
+                            <span className="text-[10px] text-muted-foreground">
+                              {exp.submittedByName
+                                ? `${exp.submittedByName} (${exp.submittedByRole || "STAFF"})`
+                                : "Accounts Desk"}
+                            </span>
+                          </TableCell>
+                          <TableCell className="py-3">
+                            <Badge variant="outline" className={`text-[10px] font-bold ${st.cls}`}>
+                              {st.label}
+                            </Badge>
+                            {exp.rejectionReason && (
+                              <p
+                                className="text-[10px] text-destructive mt-1 max-w-[180px] truncate"
+                                title={exp.rejectionReason}
+                              >
+                                Note: {exp.rejectionReason}
+                              </p>
+                            )}
+                          </TableCell>
+                          <TableCell className="py-3 text-right pr-5 font-extrabold text-xs text-foreground">
+                            {currencyFormatter(Number(exp.amount || 0))}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* TAB 3: MULTI-ACCOUNT, INTERNAL TRANSFERS & PETTY CASH REGISTER */}
+      {activeTab === "accounts" && isFinanceStaff && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">
+                Cash, Bank &amp; MFS Accounts ({accounts.length})
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Internal transfers rebalance accounts cleanly without inflating expense totals
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setTrFromId(accounts[0]?.id || "");
+                  setTrToId(accounts[1]?.id || "");
+                  setShowTransferModal(true);
+                }}
+                disabled={accounts.length < 2}
+                className="h-8 px-3 text-xs font-semibold gap-1.5 cursor-pointer border-chart-3/30 text-chart-3"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+                Internal Transfer
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setShowAccountModal(true)}
+                className="h-8 px-3 text-xs font-semibold gap-1.5 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Account
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {accounts.map((acc: any) => (
+              <Card key={acc.id} className="rounded-xl border border-border/80 bg-card p-4 space-y-2 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <Badge variant="outline" className="text-[10px] font-bold bg-primary/10 text-primary border-primary/25">
+                    {acc.accountType}
+                  </Badge>
+                  {acc.isDefault && (
+                    <Badge variant="outline" className="text-[9px] bg-chart-2/10 text-chart-2 border-chart-2/25">
+                      Default
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-xs font-bold text-foreground truncate">{acc.name}</p>
+                <p className="text-lg font-extrabold text-primary">
+                  {currencyFormatter(Number(acc.balance || 0))}
+                </p>
+                {acc.accountNumber && (
+                  <p className="text-[10px] text-muted-foreground">A/C: {acc.accountNumber}</p>
+                )}
+              </Card>
+            ))}
+          </div>
+
+          {/* Petty Cash Register */}
+          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+            <CardHeader className="p-5 pb-4 border-b border-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-sm font-bold">
+                  Petty Cash Daily Register • Balance: {currencyFormatter(pettyCashBalance)}
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Routine daily cash outlays (refreshments, markers, transport, photocopy) &amp; replenishments
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setPettyTitle("Petty Cash Replenishment");
+                    setPettyAmount("");
+                    setShowPettyModal("REPLENISH");
+                  }}
+                  className="h-8 px-3 text-xs font-semibold gap-1 cursor-pointer border-chart-2/35 text-chart-2"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Replenish Cash
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setPettyTitle("");
+                    setPettyAmount("");
+                    setShowPettyModal("EXPENSE");
+                  }}
+                  className="h-8 px-3 text-xs font-semibold gap-1 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Petty Cash Outlay
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader className="bg-muted/40">
+                    <TableRow>
+                      <TableHead className="pl-5 text-[10.5px] font-bold uppercase">Date</TableHead>
+                      <TableHead className="text-[10.5px] font-bold uppercase">Type / Voucher</TableHead>
+                      <TableHead className="text-[10.5px] font-bold uppercase">Particulars</TableHead>
+                      <TableHead className="text-[10.5px] font-bold uppercase text-right pr-5">Amount</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {pettyCashEntries.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={4} className="text-center py-8 text-xs text-muted-foreground">
+                          No petty cash entries yet. Replenish the cashbox or log a daily expense.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      pettyCashEntries.map((entry: any) => (
+                        <TableRow key={entry.id}>
+                          <TableCell className="pl-5 text-xs">
+                            {new Date(entry.date).toLocaleDateString("en-GB")}
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant="outline"
+                              className={`text-[10px] font-bold ${
+                                entry.entryType === "REPLENISH"
+                                  ? "bg-chart-2/12 text-chart-2 border-chart-2/30"
+                                  : "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                              }`}
+                            >
+                              {entry.entryType === "REPLENISH"
+                                ? "Replenishment"
+                                : entry.voucherNumber || "PC Voucher"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-xs font-medium">{entry.title}</TableCell>
+                          <TableCell
+                            className={`text-right pr-5 font-bold text-xs ${
+                              entry.entryType === "REPLENISH" ? "text-chart-2" : "text-destructive"
+                            }`}
+                          >
+                            {entry.entryType === "REPLENISH" ? "+" : "-"}
+                            {currencyFormatter(Number(entry.amount || 0))}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Recent Internal Transfers */}
+          {transfers.length > 0 && (
+            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+              <CardHeader className="pb-3 border-b border-border/70">
+                <CardTitle className="text-sm font-bold">Internal Account Transfers History</CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <Table>
+                  <TableHeader className="bg-muted/40">
+                    <TableRow>
+                      <TableHead className="pl-5 text-[10.5px] font-bold uppercase">Date</TableHead>
+                      <TableHead className="text-[10.5px] font-bold uppercase">From Account</TableHead>
+                      <TableHead className="text-[10.5px] font-bold uppercase">To Account</TableHead>
+                      <TableHead className="text-[10.5px] font-bold uppercase text-right pr-5">Amount</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {transfers.map((tr: any) => (
+                      <TableRow key={tr.id}>
+                        <TableCell className="pl-5 text-xs">
+                          {new Date(tr.transferDate).toLocaleDateString("en-GB")}
+                        </TableCell>
+                        <TableCell className="text-xs font-medium">{tr.fromAccount?.name}</TableCell>
+                        <TableCell className="text-xs font-medium">{tr.toAccount?.name}</TableCell>
+                        <TableCell className="text-right pr-5 text-xs font-bold text-primary">
+                          {currencyFormatter(Number(tr.amount || 0))}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: VENDORS & RECURRING UTILITY BILLS */}
+      {activeTab === "vendors" && isFinanceStaff && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* Vendor Ledger */}
+          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+            <CardHeader className="pb-3 border-b border-border/70 flex flex-row items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-sm font-bold">Vendor &amp; Supplier Ledger</CardTitle>
+                <CardDescription className="text-xs">
+                  Track publishers, stationery, furniture &amp; dues
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setShowVendorModal(true)}
+                className="h-8 px-3 text-xs font-semibold gap-1 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Vendor
+              </Button>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader className="bg-muted/40">
+                  <TableRow>
+                    <TableHead className="pl-5 text-[10.5px] font-bold uppercase">Vendor</TableHead>
+                    <TableHead className="text-[10.5px] font-bold uppercase text-right">Billed</TableHead>
+                    <TableHead className="text-[10.5px] font-bold uppercase text-right">Due</TableHead>
+                    <TableHead className="text-right pr-5 text-[10.5px] font-bold uppercase">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {vendors.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-center py-8 text-xs text-muted-foreground">
+                        No vendors registered yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    vendors.map((v: any) => {
+                      const billed = Number(v.totalBilled || 0);
+                      const paid = Number(v.totalPaid || 0);
+                      const due = Math.max(0, billed - paid);
+                      return (
+                        <TableRow key={v.id}>
+                          <TableCell className="pl-5">
+                            <div className="text-xs font-bold">{v.name}</div>
+                            <span className="text-[10px] text-muted-foreground">{v.category}</span>
+                          </TableCell>
+                          <TableCell className="text-right text-xs">
+                            {currencyFormatter(billed)}
+                          </TableCell>
+                          <TableCell className="text-right text-xs font-bold text-destructive">
+                            {currencyFormatter(due)}
+                          </TableCell>
+                          <TableCell className="text-right pr-5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setVendorPayTarget(v);
+                                setVendorPayAmt(due > 0 ? String(due) : "");
+                                setVendorPayAccId(accounts[0]?.id || "");
+                              }}
+                              className="h-7 px-2.5 text-[11px] cursor-pointer"
+                            >
+                              Pay Due
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+
+          {/* Recurring Utility Bills */}
+          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+            <CardHeader className="pb-3 border-b border-border/70 flex flex-row items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-sm font-bold">Recurring Utility &amp; Fixed Bills</CardTitle>
+                <CardDescription className="text-xs">
+                  Electricity, Gas, Water, Wi-Fi &amp; Rent with one-click payment
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setBillAccountId(accounts[0]?.id || "");
+                  setShowBillModal(true);
+                }}
+                className="h-8 px-3 text-xs font-semibold gap-1 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Schedule Bill
+              </Button>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader className="bg-muted/40">
+                  <TableRow>
+                    <TableHead className="pl-5 text-[10.5px] font-bold uppercase">Bill &amp; Next Due</TableHead>
+                    <TableHead className="text-[10.5px] font-bold uppercase text-right">Amount</TableHead>
+                    <TableHead className="text-right pr-5 text-[10.5px] font-bold uppercase">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {recurringBills.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={3} className="text-center py-8 text-xs text-muted-foreground">
+                        No recurring bills scheduled yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    recurringBills.map((bill: any) => {
+                      const isDueSoon =
+                        new Date(bill.nextDueDate).getTime() <= Date.now() + 5 * 86400000;
+                      return (
+                        <TableRow key={bill.id}>
+                          <TableCell className="pl-5">
+                            <div className="text-xs font-bold">{bill.title}</div>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="text-[10px] text-muted-foreground">
+                                Next: {new Date(bill.nextDueDate).toLocaleDateString("en-GB")}
+                              </span>
+                              {isDueSoon && (
+                                <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30">
+                                  Due Reminder
+                                </Badge>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right text-xs font-bold">
+                            {currencyFormatter(Number(bill.amount || 0))}
+                          </TableCell>
+                          <TableCell className="text-right pr-5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={isPostingOp}
+                              onClick={async () => {
+                                await postOperation({
+                                  type: "PAY_RECURRING_BILL",
+                                  tenantId:
+                                    effectiveTenantParam === "ALL"
+                                      ? activeTenantId || "ideal-school"
+                                      : effectiveTenantParam,
+                                  billId: bill.id,
+                                  accountId: bill.accountId || accounts[0]?.id,
+                                }).unwrap();
+                                refreshAll();
+                              }}
+                              className="h-7 px-2.5 text-[11px] bg-chart-2 text-white hover:bg-chart-2/90 cursor-pointer"
+                            >
+                              Mark Paid
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* TAB 5: AUDIT-READY STATEMENTS & EXPORTS */}
+      {activeTab === "reports" && isFinanceStaff && (
+        <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+          <CardHeader className="p-5 pb-4 border-b border-border/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-base font-bold">{activeStatement.title}</CardTitle>
+              <CardDescription className="text-xs">{activeStatement.subtitle}</CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-52">
+                <ShadcnSelect
+                  value={reportType}
+                  onValueChange={(v) => setReportType(v as any)}
+                  className="bg-background h-9"
+                  options={[
+                    { value: "INCOME_EXPENDITURE", label: "Monthly Income–Expenditure" },
+                    { value: "CASHBOOK", label: "Daily Cashbook" },
+                    { value: "FUND_CATEGORY", label: "Fund & Category Breakdown" },
+                  ]}
+                />
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  exportExpensesCsv(
+                    `${reportType.toLowerCase()}-${new Date().toISOString().split("T")[0]}.csv`,
+                    activeStatement.headers,
+                    activeStatement.rows
+                  )
+                }
+                className="h-9 px-3 text-xs font-semibold gap-1.5 cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export Excel / CSV
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  printFinancialStatement({
+                    schoolName: activeTenantName || "Ideal International School",
+                    title: activeStatement.title,
+                    subtitle: activeStatement.subtitle,
+                    periodLabel: "Academic Year 2026–2027",
+                    summaryItems: [
+                      { label: "Fee Revenue", value: currencyFormatter(summary.feeCollectedTotal) },
+                      { label: "Total Expenses", value: currencyFormatter(summary.totalPaidOutflow) },
+                      {
+                        label: summary.surplusDeficit >= 0 ? "Net Surplus" : "Net Deficit",
+                        value: currencyFormatter(Math.abs(summary.surplusDeficit)),
+                      },
+                      { label: "Account Liquidity", value: currencyFormatter(summary.totalLiquidity) },
+                    ],
+                    headers: activeStatement.headers,
+                    rows: activeStatement.rows,
+                  })
+                }
+                className="h-9 px-3.5 text-xs font-semibold gap-1.5 cursor-pointer"
+              >
+                <KubaiDuotonePrinter className="h-4 w-4" />
+                Print PDF Statement
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader className="bg-muted/40">
+                  <TableRow>
+                    {activeStatement.headers.map((h) => (
+                      <TableHead key={h} className="text-[10.5px] font-bold uppercase px-4">
+                        {h}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {activeStatement.rows.map((r: (string | number)[], i: number) => (
+                    <TableRow key={i}>
+                      {r.map((cell: string | number, ci: number) => (
+                        <TableCell key={ci} className="text-xs px-4 py-3">
+                          {cell}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* TAB 6: IMMUTABLE READ-ONLY AUDIT TRAIL */}
+      {activeTab === "audit" && isFinanceStaff && (
+        <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+          <CardHeader className="p-5 pb-4 border-b border-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <CardTitle className="text-base font-bold">Immutable Financial Audit Trail</CardTitle>
+                <Badge variant="outline" className="text-[10px] bg-chart-2/12 text-chart-2 border-chart-2/30">
+                  Read-Only &amp; Non-Deletable
+                </Badge>
+              </div>
+              <CardDescription className="text-xs">
+                Tamper-proof ledger capturing every create, edit, approval, rejection, and payment transition
+              </CardDescription>
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Search className="h-3.5 w-3.5 text-primary absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Input
+                placeholder="Filter by actor, action, note..."
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                className="h-9 pl-8 text-xs bg-background"
+              />
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader className="bg-muted/40">
+                  <TableRow>
+                    <TableHead className="pl-5 text-[10.5px] font-bold uppercase">Timestamp</TableHead>
+                    <TableHead className="text-[10.5px] font-bold uppercase">Actor &amp; Role</TableHead>
+                    <TableHead className="text-[10.5px] font-bold uppercase">Action</TableHead>
+                    <TableHead className="text-[10.5px] font-bold uppercase">Details / State Change</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredAuditLogs.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-center py-8 text-xs text-muted-foreground">
+                        No audit events recorded yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredAuditLogs.map((log: any) => (
+                      <TableRow key={log.id}>
+                        <TableCell className="pl-5 text-[11px] text-muted-foreground whitespace-nowrap">
+                          {new Date(log.createdAt).toLocaleString("en-GB")}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          <span className="font-semibold text-foreground">{log.actorName || "System"}</span>{" "}
+                          <Badge variant="outline" className="text-[9px] ml-1">
+                            {log.actorRole}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="text-[10px] font-bold bg-primary/10 text-primary border-primary/25">
+                            {log.action} ({log.entityType})
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {log.note || JSON.stringify(log.newState || {})}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* MODAL: CREATE EXPENSE / TEACHER CLAIM */}
+      <FormDialog
+        open={showExpenseModal}
+        onOpenChange={setShowExpenseModal}
+        title={isTeacher ? "Submit Departmental / Event Expense Claim" : "Record Expense / Payment Voucher"}
+        description={`Expenses above ${currencyFormatter(
+          settings.approvalThreshold || 5000
+        )} require Admin approval; receipts required above ${currencyFormatter(
+          settings.receiptRequiredAbove || 1000
+        )}.`}
+        icon={Receipt}
+        badgeText={isTeacher ? "Teacher Claim" : "Maker-Checker"}
+        maxWidth="2xl"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button type="button" variant="outline" onClick={() => setShowExpenseModal(false)} className="h-9 text-xs cursor-pointer">
+              Cancel
+            </Button>
+            <Button type="submit" form="create-expense-tracker-form" disabled={isCreating || isUploadingReceipt} className="h-9 text-xs font-semibold cursor-pointer">
+              {isCreating ? "Saving..." : expSaveAsDraft ? "Save Draft" : "Submit Expense"}
+            </Button>
+          </div>
+        }
+      >
+        <form id="create-expense-tracker-form" onSubmit={handleSubmitExpense} className="space-y-3.5">
+          {expError && (
+            <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{expError}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold">Expense Title *</Label>
+              <Input value={expTitle} onChange={(e) => setExpTitle(e.target.value)} placeholder="e.g. Chemistry Lab Glassware" required className="h-9 text-xs" />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold">Amount (BDT) *</Label>
+              <Input type="number" min="1" step="0.01" value={expAmount} onChange={(e) => setExpAmount(e.target.value)} placeholder="2500" required className="h-9 text-xs" />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold">Expense Date *</Label>
+              <DatePicker value={expDate} onChange={setExpDate} placeholder="Pick date" />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold">Payee / Claimant Name</Label>
+              <Input value={expPayee} onChange={(e) => setExpPayee(e.target.value)} placeholder="Vendor or Staff Name" className="h-9 text-xs" />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold">Category</Label>
+              <ShadcnSelect
+                value={expCatId}
+                onValueChange={setExpCatId}
+                options={categories.map((c: any) => ({ value: c.id, label: c.name }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold">Fund Ledger</Label>
+              <ShadcnSelect
+                value={expFundId}
+                onValueChange={setExpFundId}
+                options={funds.map((f: any) => ({ value: f.id, label: f.name }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold">Department</Label>
+              <ShadcnSelect
+                value={expDeptId}
+                onValueChange={setExpDeptId}
+                options={[
+                  { value: "", label: "General / None" },
+                  ...departments.map((d: any) => ({ value: d.id, label: d.name })),
+                ]}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold">Event / Project Tag</Label>
+              <ShadcnSelect
+                value={expEventTag}
+                onValueChange={setExpEventTag}
+                options={[
+                  { value: "", label: "No Event Tag" },
+                  ...eventBudgets.map((ev: any) => ({ value: ev.name, label: ev.name })),
+                ]}
+              />
+            </div>
+            {!isTeacher && (
+              <>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold">Payment Account</Label>
+                  <ShadcnSelect
+                    value={expAccountId}
+                    onValueChange={setExpAccountId}
+                    options={accounts.map((a: any) => ({ value: a.id, label: a.name }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold">Vendor (Optional)</Label>
+                  <ShadcnSelect
+                    value={expVendorId}
+                    onValueChange={setExpVendorId}
+                    options={[
+                      { value: "", label: "None / Direct Payee" },
+                      ...vendors.map((v: any) => ({ value: v.id, label: v.name })),
+                    ]}
+                  />
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold">Academic Session</Label>
+              <ShadcnSelect
+                value={expSession}
+                onValueChange={setExpSession}
+                options={[
+                  { value: "2026-2027", label: "2026-2027" },
+                  { value: "2025-2026", label: "2025-2026" },
+                  { value: "2024-2025", label: "2024-2025" },
+                ]}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold">
+                Receipt / Bill Attachment{" "}
+                {Number(expAmount || 0) > Number(settings.receiptRequiredAbove || 1000) && (
+                  <span className="text-destructive">* Required</span>
+                )}
+              </Label>
+              <div className="flex items-center gap-2">
+                <label className="flex-1 h-9 px-3 rounded-lg border border-dashed border-primary/35 bg-primary/[0.04] flex items-center justify-center gap-1.5 text-xs font-medium text-primary cursor-pointer hover:bg-primary/10">
+                  <Upload className="h-3.5 w-3.5" />
+                  {isUploadingReceipt
+                    ? "Uploading..."
+                    : expReceiptUrl
+                    ? "Receipt Attached (Replace)"
+                    : "Upload Bill (PNG/JPG/PDF)"}
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    className="hidden"
+                    onChange={handleUploadReceipt}
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-[11px] font-semibold">Description / Notes</Label>
+            <Textarea
+              value={expDescription}
+              onChange={(e) => setExpDescription(e.target.value)}
+              placeholder="Itemized details, invoice reference, or justification..."
+              rows={2}
+              className="text-xs"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs pt-1">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <Checkbox
+                checked={expSaveAsDraft}
+                onCheckedChange={(checked) => setExpSaveAsDraft(Boolean(checked))}
+              />
+              <span>Save as Draft first</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <Checkbox
+                checked={expIsPetty}
+                onCheckedChange={(checked) => setExpIsPetty(Boolean(checked))}
+              />
+              <span>Petty Cash Voucher (PC)</span>
+            </label>
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* MODAL: MANDATORY REJECTION REASON */}
+      <FormDialog
+        open={Boolean(rejectTarget)}
+        onOpenChange={(open) => !open && setRejectTarget(null)}
+        title="Reject Expense Claim"
+        description="Maker-Checker policy requires a mandatory rejection reason for audit history."
+        icon={XCircle}
+        badgeText="Mandatory Note"
+        maxWidth="sm"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button type="button" variant="outline" onClick={() => setRejectTarget(null)} className="h-9 text-xs cursor-pointer">
+              Cancel
+            </Button>
+            <Button type="submit" form="reject-expense-form" variant="destructive" disabled={isUpdating} className="h-9 text-xs font-semibold cursor-pointer">
+              Confirm Rejection
+            </Button>
+          </div>
+        }
+      >
+        <form id="reject-expense-form" onSubmit={handleConfirmReject} className="space-y-3">
+          {rejectError && <p className="text-xs text-destructive">{rejectError}</p>}
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Rejection Reason *</Label>
+            <Textarea
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Explain why this claim is rejected (e.g., missing itemized bill)..."
+              required
+              rows={3}
+              className="text-xs"
+            />
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* MODAL: GLOBAL APPROVAL THRESHOLDS */}
+      <FormDialog
+        open={showSettingsModal}
+        onOpenChange={setShowSettingsModal}
+        title="Approval & Receipt Threshold Settings"
+        description="Configure Maker-Checker approval ceiling and mandatory receipt limits."
+        icon={ShieldCheck}
+        badgeText="Admin Control"
+        maxWidth="sm"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button type="button" variant="outline" onClick={() => setShowSettingsModal(false)} className="h-9 text-xs cursor-pointer">
+              Cancel
+            </Button>
+            <Button type="submit" form="finance-settings-form" disabled={isCreating} className="h-9 text-xs font-semibold cursor-pointer">
+              Save Thresholds
+            </Button>
+          </div>
+        }
+      >
+        <form id="finance-settings-form" onSubmit={handleSaveSettings} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Approval Threshold (BDT)</Label>
+            <Input type="number" min="0" value={thresholdInput} onChange={(e) => setThresholdInput(e.target.value)} required className="h-9 text-xs" />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Receipt Mandatory Above (BDT)</Label>
+            <Input type="number" min="0" value={receiptLimitInput} onChange={(e) => setReceiptLimitInput(e.target.value)} required className="h-9 text-xs" />
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* MODAL: STAFF SALARY / ALLOWANCE PAYOUT */}
+      <FormDialog
+        open={showSalaryModal}
+        onOpenChange={setShowSalaryModal}
+        title="Record Staff Salary / Duty Allowance"
+        description="Integrate staff monthly salaries, bonuses, or exam duty allowances directly into the expense ledger."
+        icon={Coins}
+        badgeText="Payroll Integration"
+        maxWidth="md"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button type="button" variant="outline" onClick={() => setShowSalaryModal(false)} className="h-9 text-xs cursor-pointer">
+              Cancel
+            </Button>
+            <Button type="submit" form="salary-expense-form" disabled={isCreating} className="h-9 text-xs font-semibold cursor-pointer">
+              Record Payout Voucher
+            </Button>
+          </div>
+        }
+      >
+        <form id="salary-expense-form" onSubmit={handleRecordSalaryExpense} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Faculty / Staff Member</Label>
+            <ShadcnSelect
+              value={salStaffId}
+              onValueChange={setSalStaffId}
+              options={staffList.map((s: any) => ({
+                value: s.id,
+                label: `${s.user?.name || "Staff"} (${s.employeeId})`,
+              }))}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Payout Type</Label>
+              <ShadcnSelect
+                value={salType}
+                onValueChange={setSalType}
+                options={[
+                  { value: "Monthly Salary", label: "Monthly Salary" },
+                  { value: "Festival Bonus", label: "Festival Bonus" },
+                  { value: "Exam Duty Allowance", label: "Exam Duty Allowance" },
+                  { value: "Extra Class Stipend", label: "Extra Class Stipend" },
+                ]}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Amount (BDT) *</Label>
+              <Input type="number" min="1" value={salAmount} onChange={(e) => setSalAmount(e.target.value)} required className="h-9 text-xs" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Payout Date</Label>
+              <DatePicker value={salDate} onChange={setSalDate} />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Account</Label>
+              <ShadcnSelect
+                value={salAccountId}
+                onValueChange={setSalAccountId}
+                options={accounts.map((a: any) => ({ value: a.id, label: a.name }))}
+              />
+            </div>
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* MODAL: ADD FUND / DEPT BUDGET / EVENT BUDGET */}
+      <FormDialog
+        open={Boolean(showBudgetModal)}
+        onOpenChange={(open) => !open && setShowBudgetModal(null)}
+        title={
+          showBudgetModal === "FUND"
+            ? "Create / Update Fund"
+            : showBudgetModal === "DEPT"
+            ? "Configure Department Budget"
+            : "Create Event / Project Budget"
+        }
+        icon={Layers}
+        maxWidth="sm"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button type="button" variant="outline" onClick={() => setShowBudgetModal(null)} className="h-9 text-xs cursor-pointer">
+              Cancel
+            </Button>
+            <Button type="submit" form="budget-modal-form" disabled={isCreating} className="h-9 text-xs font-semibold cursor-pointer">
+              Save
+            </Button>
+          </div>
+        }
+      >
+        <form id="budget-modal-form" onSubmit={handleSaveBudgetOrFund} className="space-y-3">
+          {showBudgetModal === "DEPT" && departments.length > 0 && (
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Department</Label>
+              <ShadcnSelect
+                value={bDeptId}
+                onValueChange={setBDeptId}
+                options={[
+                  { value: "", label: "+ Create New Department Below" },
+                  ...departments.map((d: any) => ({ value: d.id, label: d.name })),
+                ]}
+              />
+            </div>
+          )}
+          {(showBudgetModal !== "DEPT" || !bDeptId) && (
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">
+                {showBudgetModal === "FUND"
+                  ? "Fund Name *"
+                  : showBudgetModal === "DEPT"
+                  ? "Department Name *"
+                  : "Event / Project Name *"}
+              </Label>
+              <Input value={bName} onChange={(e) => setBName(e.target.value)} required className="h-9 text-xs" />
+            </div>
+          )}
+          {showBudgetModal === "FUND" && (
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Fund Code</Label>
+              <Input value={bCode} onChange={(e) => setBCode(e.target.value)} placeholder="e.g. GF-01" className="h-9 text-xs" />
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Allocated Budget / Limit (BDT) *</Label>
+            <Input type="number" min="0" value={bAmount} onChange={(e) => setBAmount(e.target.value)} required className="h-9 text-xs" />
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* MODAL: ADD ACCOUNT */}
+      <FormDialog
+        open={showAccountModal}
+        onOpenChange={setShowAccountModal}
+        title="Add Cash / Bank / MFS Account"
+        icon={Wallet}
+        maxWidth="sm"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button type="button" variant="outline" onClick={() => setShowAccountModal(false)} className="h-9 text-xs cursor-pointer">
+              Cancel
+            </Button>
+            <Button type="submit" form="add-account-form" disabled={isPostingOp} className="h-9 text-xs font-semibold cursor-pointer">
+              Save Account
+            </Button>
+          </div>
+        }
+      >
+        <form id="add-account-form" onSubmit={handleCreateAccount} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Account Name *</Label>
+            <Input value={accName} onChange={(e) => setAccName(e.target.value)} placeholder="e.g. Dutch-Bangla Bank A/C" required className="h-9 text-xs" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Type</Label>
+              <ShadcnSelect
+                value={accType}
+                onValueChange={setAccType}
+                options={[
+                  { value: "CASH", label: "Cash-in-Hand" },
+                  { value: "BANK", label: "Bank Account" },
+                  { value: "MFS", label: "MFS (bKash/Nagad)" },
+                ]}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Opening Balance</Label>
+              <Input type="number" min="0" value={accBalance} onChange={(e) => setAccBalance(e.target.value)} className="h-9 text-xs" />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Account / Wallet Number</Label>
+            <Input value={accNumber} onChange={(e) => setAccNumber(e.target.value)} placeholder="Optional" className="h-9 text-xs" />
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* MODAL: INTERNAL TRANSFER */}
+      <FormDialog
+        open={showTransferModal}
+        onOpenChange={setShowTransferModal}
+        title="Internal Account Transfer (Non-Expense)"
+        description="Move liquidity between Cash, Bank, and MFS wallets without counting it as an expense."
+        icon={ArrowLeftRight}
+        maxWidth="sm"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button type="button" variant="outline" onClick={() => setShowTransferModal(false)} className="h-9 text-xs cursor-pointer">
+              Cancel
+            </Button>
+            <Button type="submit" form="transfer-form" disabled={isPostingOp} className="h-9 text-xs font-semibold cursor-pointer">
+              Execute Transfer
+            </Button>
+          </div>
+        }
+      >
+        <form id="transfer-form" onSubmit={handleExecuteTransfer} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">From Account</Label>
+            <ShadcnSelect
+              value={trFromId}
+              onValueChange={setTrFromId}
+              options={accounts.map((a: any) => ({ value: a.id, label: `${a.name} (${currencyFormatter(a.balance)})` }))}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">To Account</Label>
+            <ShadcnSelect
+              value={trToId}
+              onValueChange={setTrToId}
+              options={accounts.map((a: any) => ({ value: a.id, label: `${a.name} (${currencyFormatter(a.balance)})` }))}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Transfer Amount (BDT) *</Label>
+            <Input type="number" min="1" value={trAmount} onChange={(e) => setTrAmount(e.target.value)} required className="h-9 text-xs" />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Reference / Note</Label>
+            <Input value={trNote} onChange={(e) => setTrNote(e.target.value)} placeholder="e.g. Cash deposit to bank" className="h-9 text-xs" />
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* MODAL: PETTY CASH REPLENISH / OUTLAY */}
+      <FormDialog
+        open={Boolean(showPettyModal)}
+        onOpenChange={(open) => !open && setShowPettyModal(null)}
+        title={showPettyModal === "REPLENISH" ? "Replenish Petty Cashbox" : "Log Daily Petty Cash Expense"}
+        icon={Coins}
+        maxWidth="sm"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button type="button" variant="outline" onClick={() => setShowPettyModal(null)} className="h-9 text-xs cursor-pointer">
+              Cancel
+            </Button>
+            <Button type="submit" form="petty-cash-form" disabled={isPostingOp} className="h-9 text-xs font-semibold cursor-pointer">
+              Save Entry
+            </Button>
+          </div>
+        }
+      >
+        <form id="petty-cash-form" onSubmit={handlePettySubmit} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Particulars *</Label>
+            <Input value={pettyTitle} onChange={(e) => setPettyTitle(e.target.value)} placeholder="e.g. Staff meeting tea & markers" required className="h-9 text-xs" />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Amount (BDT) *</Label>
+            <Input type="number" min="1" value={pettyAmount} onChange={(e) => setPettyAmount(e.target.value)} required className="h-9 text-xs" />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Notes</Label>
+            <Input value={pettyNotes} onChange={(e) => setPettyNotes(e.target.value)} className="h-9 text-xs" />
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* MODAL: ADD VENDOR */}
+      <FormDialog
+        open={showVendorModal}
+        onOpenChange={setShowVendorModal}
+        title="Add Supplier / Vendor"
+        icon={Store}
+        maxWidth="sm"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button type="button" variant="outline" onClick={() => setShowVendorModal(false)} className="h-9 text-xs cursor-pointer">
+              Cancel
+            </Button>
+            <Button type="submit" form="add-vendor-form" disabled={isPostingOp} className="h-9 text-xs font-semibold cursor-pointer">
+              Save Vendor
+            </Button>
+          </div>
+        }
+      >
+        <form id="add-vendor-form" onSubmit={handleCreateVendor} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Vendor Name *</Label>
+            <Input value={venName} onChange={(e) => setVenName(e.target.value)} placeholder="e.g. Ideal Press & Stationery" required className="h-9 text-xs" />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Supply Category</Label>
+            <Input value={venCat} onChange={(e) => setVenCat(e.target.value)} className="h-9 text-xs" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Phone</Label>
+              <Input value={venPhone} onChange={(e) => setVenPhone(e.target.value)} className="h-9 text-xs" />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Opening Due (BDT)</Label>
+              <Input type="number" min="0" value={venBilled} onChange={(e) => setVenBilled(e.target.value)} className="h-9 text-xs" />
+            </div>
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* MODAL: PAY VENDOR DUE */}
+      <FormDialog
+        open={Boolean(vendorPayTarget)}
+        onOpenChange={(open) => !open && setVendorPayTarget(null)}
+        title={`Pay Vendor: ${vendorPayTarget?.name || ""}`}
+        icon={Coins}
+        maxWidth="sm"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button type="button" variant="outline" onClick={() => setVendorPayTarget(null)} className="h-9 text-xs cursor-pointer">
+              Cancel
+            </Button>
+            <Button type="submit" form="pay-vendor-form" disabled={isPostingOp} className="h-9 text-xs font-semibold cursor-pointer">
+              Pay &amp; Generate Voucher
+            </Button>
+          </div>
+        }
+      >
+        <form id="pay-vendor-form" onSubmit={handlePayVendorDue} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Payment Amount (BDT) *</Label>
+            <Input type="number" min="1" value={vendorPayAmt} onChange={(e) => setVendorPayAmt(e.target.value)} required className="h-9 text-xs" />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Disburse From Account</Label>
+            <ShadcnSelect
+              value={vendorPayAccId}
+              onValueChange={setVendorPayAccId}
+              options={accounts.map((a: any) => ({ value: a.id, label: a.name }))}
+            />
+          </div>
+        </form>
+      </FormDialog>
+
+      {/* MODAL: SCHEDULE RECURRING BILL */}
+      <FormDialog
+        open={showBillModal}
+        onOpenChange={setShowBillModal}
+        title="Schedule Recurring Utility / Fixed Bill"
+        icon={UimCalender}
+        maxWidth="sm"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button type="button" variant="outline" onClick={() => setShowBillModal(false)} className="h-9 text-xs cursor-pointer">
+              Cancel
+            </Button>
+            <Button type="submit" form="add-bill-form" disabled={isPostingOp} className="h-9 text-xs font-semibold cursor-pointer">
+              Save Schedule
+            </Button>
+          </div>
+        }
+      >
+        <form id="add-bill-form" onSubmit={handleCreateRecurringBill} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Bill Title *</Label>
+            <Input value={billTitle} onChange={(e) => setBillTitle(e.target.value)} placeholder="e.g. Campus Electricity & Wi-Fi" required className="h-9 text-xs" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Amount (BDT) *</Label>
+              <Input type="number" min="1" value={billAmount} onChange={(e) => setBillAmount(e.target.value)} required className="h-9 text-xs" />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Frequency</Label>
+              <ShadcnSelect
+                value={billFreq}
+                onValueChange={setBillFreq}
+                options={[
+                  { value: "MONTHLY", label: "Monthly" },
+                  { value: "QUARTERLY", label: "Quarterly" },
+                  { value: "YEARLY", label: "Yearly" },
+                ]}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Next Due Date</Label>
+              <DatePicker value={billDueDate} onChange={setBillDueDate} />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Default Account</Label>
+              <ShadcnSelect
+                value={billAccountId}
+                onValueChange={setBillAccountId}
+                options={accounts.map((a: any) => ({ value: a.id, label: a.name }))}
+              />
+            </div>
+          </div>
+        </form>
+      </FormDialog>
+    </div>
+  );
+}

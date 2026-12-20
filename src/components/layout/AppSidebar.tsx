@@ -137,6 +137,7 @@ export default function AppSidebar({
           items: [
             { id: "fees", label: "Class Fees", icon: Wallet },
             { id: "finance", label: "Fees & Invoices", icon: Receipt },
+            { id: "expenses", label: "Expense Tracker", icon: Coins },
             { id: "library", label: "Library & Transport", icon: Library },
           ],
         },
@@ -183,6 +184,7 @@ export default function AppSidebar({
           items: [
             { id: "leaves", label: "Leave Status", icon: CalendarDays },
             { id: "payroll", label: "My Payslips", icon: Coins },
+            { id: "expenses", label: "Expense Claims & Budget", icon: Wallet },
             { id: "messages", label: "Parent Consultation", icon: MessageSquare },
             { id: "notices", label: "Notice Board", icon: Bell },
             { id: "blogs", label: "Campus Blogs", icon: Newspaper },
@@ -239,6 +241,9 @@ export default function AppSidebar({
           { id: "profile", label: "My Profile", icon: UserCircle },
           { id: "fees", label: "Class Fees", icon: Wallet },
           { id: "finance", label: "Accounts & Fees", icon: Receipt },
+          ...(activeRole === "ACCOUNTANT"
+            ? [{ id: "expenses", label: "Expense Tracker", icon: Coins }]
+            : []),
           { id: "payroll", label: "Staff Payroll", icon: Coins },
           { id: "library", label: "Library & Transport", icon: Library },
           { id: "notices", label: "Notices", icon: Bell },

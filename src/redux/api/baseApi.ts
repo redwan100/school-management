@@ -44,6 +44,7 @@ export const baseApi = createApi({
     "Payroll",
     "Leave",
     "Expense",
+    "ExpenseTracker",
     "Message",
   ],
   endpoints: (builder) => ({
@@ -577,7 +578,73 @@ export const baseApi = createApi({
         method: "POST",
         body: expense,
       }),
-      invalidatesTags: ["Expense", "Stats"],
+      invalidatesTags: ["Expense", "ExpenseTracker", "Stats"],
+    }),
+
+    // Institutional Expense Tracker & Financial Management
+    getExpenseTracker: builder.query<
+      any,
+      {
+        tenantId?: string | null;
+        status?: string;
+        fundId?: string;
+        categoryId?: string;
+        departmentId?: string;
+        eventTag?: string;
+        search?: string;
+      }
+    >({
+      query: ({ tenantId, status, fundId, categoryId, departmentId, eventTag, search }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (status && status !== "ALL") params.append("status", status);
+        if (fundId && fundId !== "ALL") params.append("fundId", fundId);
+        if (categoryId && categoryId !== "ALL") params.append("categoryId", categoryId);
+        if (departmentId && departmentId !== "ALL") params.append("departmentId", departmentId);
+        if (eventTag && eventTag !== "ALL") params.append("eventTag", eventTag);
+        if (search) params.append("search", search);
+        return `/expenses?${params.toString()}`;
+      },
+      providesTags: ["ExpenseTracker", "Expense"],
+    }),
+    createExpenseTrackerItem: builder.mutation<any, any>({
+      query: (body) => ({
+        url: "/expenses",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["ExpenseTracker", "Expense", "Finance", "Stats"],
+    }),
+    updateExpenseTrackerAction: builder.mutation<any, any>({
+      query: (body) => ({
+        url: "/expenses",
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["ExpenseTracker", "Expense", "Finance", "Stats"],
+    }),
+    deleteExpenseTrackerDraft: builder.mutation<any, { id: string }>({
+      query: ({ id }) => ({
+        url: `/expenses?id=${encodeURIComponent(id)}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["ExpenseTracker", "Expense", "Stats"],
+    }),
+    getExpenseOperations: builder.query<any, { tenantId?: string | null }>({
+      query: ({ tenantId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        return `/expenses/operations?${params.toString()}`;
+      },
+      providesTags: ["ExpenseTracker"],
+    }),
+    postExpenseOperation: builder.mutation<any, any>({
+      query: (body) => ({
+        url: "/expenses/operations",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["ExpenseTracker", "Expense", "Finance", "Stats"],
     }),
 
     // Payroll & HR
@@ -1038,6 +1105,12 @@ export const {
   useCreateInvoiceMutation,
   useGetExpensesQuery,
   useCreateExpenseMutation,
+  useGetExpenseTrackerQuery,
+  useCreateExpenseTrackerItemMutation,
+  useUpdateExpenseTrackerActionMutation,
+  useDeleteExpenseTrackerDraftMutation,
+  useGetExpenseOperationsQuery,
+  usePostExpenseOperationMutation,
   useGetPayrollQuery,
   useGeneratePayrollMutation,
   useDisbursePayrollMutation,

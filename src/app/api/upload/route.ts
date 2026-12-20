@@ -16,6 +16,8 @@ export async function POST(request: Request) {
         ? "blogs"
         : rawFolder === "avatars"
         ? "avatars"
+        : rawFolder === "expenses"
+        ? "expenses"
         : "notices";
 
     if (!file) {
