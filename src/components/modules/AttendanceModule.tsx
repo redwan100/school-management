@@ -36,6 +36,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { DatePicker } from "@/components/ui/date-picker";
 import { ShadcnSelect } from "@/components/ui/form-field";
@@ -151,6 +152,7 @@ export default function AttendanceModule() {
   // History Tab Filter States
   const [historyTarget, setHistoryTarget] = useState<"STUDENT" | "STAFF">("STUDENT");
   const [historyDate, setHistoryDate] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
 
   // Queries
   const { data: classesResponse } = useGetClassesQuery({
@@ -1731,19 +1733,71 @@ export default function AttendanceModule() {
       )}
 
       {/* TAB 3: ATTENDANCE HISTORY & ADMIN EDIT / DELETE */}
-      {activeTab === "HISTORY" && (
+      {activeTab === "HISTORY" && (() => {
+        const rawHistoryRows = historyAttendanceResponse?.data || [];
+        const hq = historySearch.trim().toLowerCase();
+        const filteredHistoryRows = hq
+          ? rawHistoryRows.filter((row: any) => {
+              const name = (
+                historyTarget === "STUDENT"
+                  ? row.student?.user?.name
+                  : row.staff?.user?.name
+              )?.toLowerCase() || "";
+              const email = (
+                historyTarget === "STUDENT"
+                  ? row.student?.user?.email
+                  : row.staff?.user?.email
+              )?.toLowerCase() || "";
+              const meta = (
+                historyTarget === "STUDENT"
+                  ? `${row.student?.rollNumber || ""} ${row.student?.admissionNumber || ""}`
+                  : `${row.staff?.department?.name || ""} ${row.staff?.employeeId || ""}`
+              ).toLowerCase();
+              return name.includes(hq) || email.includes(hq) || meta.includes(hq);
+            })
+          : rawHistoryRows;
+
+        return (
         <div className="space-y-6">
-          <Card className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.04] via-card to-chart-5/[0.04] p-4 shadow-xs">
-            <div className="flex flex-col md:flex-row items-stretch md:items-end justify-between gap-4">
-              <div className="flex flex-wrap items-end gap-3">
-                <div className="space-y-1.5 min-w-[210px]">
-                  <Label className="text-[11px] font-semibold text-foreground/85">
+          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+            <div className="px-4 py-2.5 bg-gradient-to-r from-primary/[0.06] via-muted/25 to-chart-5/[0.04] border-b border-border/60 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[11px]">
+                <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
+                <span className="font-semibold text-foreground">
+                  {historyTarget === "STUDENT" ? "Student Attendance Audit Logs" : "Faculty & Staff Attendance Logs"}
+                </span>
+                <span className="text-muted-foreground">&bull;</span>
+                <span className="text-muted-foreground">
+                  {historyDate ? `Filtered: ${formatSpecificDateLabel(historyDate)}` : "Showing all recorded dates"}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Badge
+                  variant="outline"
+                  className="text-[10px] font-semibold py-0.5 px-2 bg-card text-foreground border-border"
+                >
+                  {filteredHistoryRows.length} Record(s)
+                </Badge>
+                <Badge
+                  variant="outline"
+                  className="text-[10px] font-semibold py-0.5 px-2 bg-primary/10 text-primary border-primary/25"
+                >
+                  Max Date: Today
+                </Badge>
+              </div>
+            </div>
+
+            <div className="p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:items-end gap-3 flex-1">
+                <div className="space-y-1.5 lg:w-56">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <UserCheck className="h-3.5 w-3.5 text-primary" />
                     Roster Target
                   </Label>
                   <ShadcnSelect
                     value={historyTarget}
                     onValueChange={(val) => setHistoryTarget(val as "STUDENT" | "STAFF")}
-                    className="bg-card border-border/80"
+                    className="w-full h-10 rounded-xl bg-background/80 border-border/80 font-medium shadow-2xs"
                     options={[
                       { value: "STUDENT", label: "Students Attendance" },
                       { value: "STAFF", label: "Teachers & Staff Attendance" },
@@ -1751,37 +1805,54 @@ export default function AttendanceModule() {
                   />
                 </div>
 
-                <div className="space-y-1.5 min-w-[190px]">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label className="text-[11px] font-semibold text-foreground/85">
-                      Filter By Date (Optional)
-                    </Label>
-                    <Badge
-                      variant="outline"
-                      className="text-[9px] py-0 px-1.5 bg-primary/10 text-primary border-primary/25"
-                    >
-                      Max: Today
-                    </Badge>
-                  </div>
+                <div className="space-y-1.5 lg:w-52">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <UimCalender className="h-3.5 w-3.5 text-primary" />
+                    Filter by Date
+                  </Label>
                   <DatePicker
                     value={historyDate}
                     maxDate={todayStr}
+                    isDateDisabled={isDateWeekend}
                     clearable
-                    placeholder="Filter by date"
+                    placeholder="All dates (optional)"
                     onChange={(val) => handleDateChange(val, true, setHistoryDate)}
+                    className="h-10 rounded-xl bg-background/80 border-border/80 font-medium shadow-2xs hover:border-primary/40 transition-colors"
                   />
+                </div>
+
+                <div className="space-y-1.5 lg:flex-1 lg:max-w-xs">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Search className="h-3.5 w-3.5 text-primary" />
+                    Search Logs
+                  </Label>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary/75" />
+                    <Input
+                      type="text"
+                      placeholder={
+                        historyTarget === "STUDENT"
+                          ? "Name, roll, admission ID..."
+                          : "Name, Emp ID, department..."
+                      }
+                      value={historySearch}
+                      onChange={(e) => setHistorySearch(e.target.value)}
+                      className="h-10 rounded-xl text-xs pl-8 w-full bg-background/80 border-border/80 shadow-2xs"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => {
                     setHistoryDate("");
+                    setHistorySearch("");
                     refetchHistoryAtt();
                   }}
-                  className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30"
+                  className="h-10 rounded-xl px-4 text-xs font-semibold cursor-pointer bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30"
                 >
                   <Filter className="h-3.5 w-3.5 mr-1.5" />
                   Reset Filter
@@ -1790,8 +1861,8 @@ export default function AttendanceModule() {
             </div>
           </Card>
 
-          <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-            <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.06] flex flex-row items-center justify-between">
+          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+            <CardHeader className="p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.06] flex flex-row items-center justify-between">
               <div>
                 <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
                   <History className="h-4 w-4 text-primary" />
@@ -1806,7 +1877,7 @@ export default function AttendanceModule() {
                 variant="outline"
                 className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
               >
-                {(historyAttendanceResponse?.data || []).length} Records Found
+                {filteredHistoryRows.length} Records Found
               </Badge>
             </CardHeader>
             <CardContent className="p-0">
@@ -1835,7 +1906,7 @@ export default function AttendanceModule() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {(historyAttendanceResponse?.data || []).length === 0 ? (
+                    {filteredHistoryRows.length === 0 ? (
                       <TableRow>
                         <TableCell
                           colSpan={6}
@@ -1845,9 +1916,9 @@ export default function AttendanceModule() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      (historyAttendanceResponse?.data || []).map((row: any, idx: number) => {
+                      filteredHistoryRows.map((row: any, idx: number) => {
                         const dateDisplay = row.date
-                          ? new Date(row.date).toLocaleDateString()
+                          ? new Date(row.date).toLocaleDateString("en-GB")
                           : "-";
                         const name =
                           historyTarget === "STUDENT"
@@ -1876,14 +1947,22 @@ export default function AttendanceModule() {
                             <TableCell className="pl-5">
                               <Badge
                                 variant="outline"
-                                className="text-[11px] bg-chart-3/10 text-chart-3 border-chart-3/25"
+                                className="text-[11px] bg-chart-3/10 text-chart-3 border-chart-3/25 inline-flex items-center gap-1"
                               >
+                                <UimCalender className="h-3 w-3" />
                                 {dateDisplay}
                               </Badge>
                             </TableCell>
                             <TableCell>
-                              <div className="font-semibold text-xs text-foreground">{name}</div>
-                              <div className="text-[11px] text-muted-foreground">{email}</div>
+                              <div className="flex items-center gap-2.5">
+                                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0">
+                                  {getInitials(name, historyTarget === "STUDENT" ? "ST" : "FC")}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-xs text-foreground truncate">{name}</div>
+                                  <div className="text-[11px] text-muted-foreground truncate">{email}</div>
+                                </div>
+                              </div>
                             </TableCell>
                             <TableCell className="text-xs text-muted-foreground">
                               {subtext}
@@ -1900,12 +1979,17 @@ export default function AttendanceModule() {
                             </TableCell>
                             <TableCell className="text-xs text-muted-foreground">
                               {historyTarget === "STAFF" && row.checkIn ? (
-                                <span className="px-1.5 py-0.5 rounded bg-chart-2/12 text-chart-2 font-semibold">
-                                  In:{" "}
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-chart-2/12 text-chart-2 font-semibold">
+                                  <UimClock className="h-3 w-3" />
                                   {new Date(row.checkIn).toLocaleTimeString([], {
                                     hour: "2-digit",
                                     minute: "2-digit",
                                   })}
+                                  {row.checkOut &&
+                                    ` – ${new Date(row.checkOut).toLocaleTimeString([], {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}`}
                                 </span>
                               ) : (
                                 row.remarks || "—"
@@ -1917,9 +2001,9 @@ export default function AttendanceModule() {
                                   size="sm"
                                   variant="outline"
                                   onClick={() => handleOpenEdit(row, historyTarget)}
-                                  className="h-7 px-2.5 text-[11px] rounded-md flex items-center gap-1 text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
+                                  className="h-8 px-2.5 text-[11px] rounded-lg flex items-center gap-1 text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
                                 >
-                                  <WithiconsEditDuo className="h-3 w-3" />
+                                  <WithiconsEditDuo className="h-3.5 w-3.5" />
                                   Edit
                                 </Button>
                                 {canDelete && (
@@ -1933,7 +2017,7 @@ export default function AttendanceModule() {
                                         label: `${name} (${dateDisplay})`,
                                       })
                                     }
-                                    className="border-destructive/25 bg-destructive/8 text-destructive hover:bg-destructive/15 cursor-pointer"
+                                    className="h-8 w-8 rounded-lg border-destructive/25 bg-destructive/8 text-destructive hover:bg-destructive/15 cursor-pointer"
                                   >
                                     <IcTwotoneDelete className="h-3.5 w-3.5" />
                                   </Button>
@@ -1950,7 +2034,8 @@ export default function AttendanceModule() {
             </CardContent>
           </Card>
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 4: MONTHLY ATTENDANCE ANALYTICS & ALERTS */}
       {activeTab === "ANALYTICS" && (
@@ -2197,76 +2282,145 @@ export default function AttendanceModule() {
         open={!!editingRecord}
         onOpenChange={(open) => !open && setEditingRecord(null)}
         title={`Edit ${editingRecord?._type === "STAFF" ? "Faculty" : "Student"} Attendance`}
-        description="Modify attendance status or time logs. System automatically preserves institutional audit trail."
+        description="Modify attendance status, clock timestamps, or administrative remarks. Changes sync to the audit log."
         icon={WithiconsEditDuo}
         badgeText="Admin Override"
-        maxWidth="md"
-      >
-        <form onSubmit={handleSaveEdit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label>Attendance Status</Label>
-            <ShadcnSelect
-              value={editStatus}
-              onValueChange={(val) => setEditStatus(val as AttendanceStatus)}
-              options={[
-                { value: "PRESENT", label: "PRESENT (Attended)" },
-                { value: "ABSENT", label: "ABSENT (Unexcused)" },
-                { value: "LATE", label: "LATE (Delayed arrival)" },
-                { value: "HALF_DAY", label: "HALF_DAY (Half-day session)" },
-                { value: "EXCUSED", label: "EXCUSED (Medical / Approved Leave)" },
-              ]}
-            />
-          </div>
-
-          {editingRecord?._type === "STAFF" && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Check-in Time</Label>
-                <Input
-                  type="time"
-                  value={editCheckIn}
-                  onChange={(e) => setEditCheckIn(e.target.value)}
-                  className="h-9 rounded-lg text-xs"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Check-out Time</Label>
-                <Input
-                  type="time"
-                  value={editCheckOut}
-                  onChange={(e) => setEditCheckOut(e.target.value)}
-                  className="h-9 rounded-lg text-xs"
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <Label>Remarks / Admin Note</Label>
-            <Input
-              placeholder="e.g. Approved medical certificate submitted, or biometric sync correction."
-              value={editRemarks}
-              onChange={(e) => setEditRemarks(e.target.value)}
-              className="h-9 rounded-lg text-xs"
-            />
-          </div>
-
-          <div className="pt-3 border-t border-border flex items-center justify-end gap-2">
+        maxWidth="lg"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
             <Button
               type="button"
               variant="outline"
               onClick={() => setEditingRecord(null)}
-              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer"
+              className="h-9 rounded-xl px-4 text-xs font-medium cursor-pointer"
             >
               Cancel
             </Button>
             <Button
               type="submit"
+              form="edit-attendance-form"
               disabled={isUpdating}
-              className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+              className="h-9 rounded-xl px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
             >
               {isUpdating ? "Saving..." : "Save Changes"}
             </Button>
+          </div>
+        }
+      >
+        <form id="edit-attendance-form" onSubmit={handleSaveEdit} className="space-y-4">
+          {/* Person & Date Context Card */}
+          {editingRecord && (() => {
+            const personName =
+              editingRecord._type === "STAFF"
+                ? editingRecord.staff?.user?.name || "Faculty Member"
+                : editingRecord.student?.user?.name || "Student";
+            const personMeta =
+              editingRecord._type === "STAFF"
+                ? `${editingRecord.staff?.department?.name || "Academics"} • ${editingRecord.staff?.employeeId || "Staff"}`
+                : `Roll #${editingRecord.student?.rollNumber || "-"} • ${editingRecord.student?.admissionNumber || "Student"}`;
+            const recDate = editingRecord.date
+              ? new Date(editingRecord.date).toLocaleDateString("en-GB", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                })
+              : selectedDate;
+
+            return (
+              <div className="p-3.5 rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/[0.05] via-card to-chart-5/[0.04] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="h-10 w-10 rounded-full bg-primary/12 text-primary border border-primary/25 font-bold text-xs flex items-center justify-center shrink-0">
+                    {getInitials(personName, editingRecord._type === "STAFF" ? "FC" : "ST")}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-foreground truncate">{personName}</p>
+                    <p className="text-[11px] text-muted-foreground truncate">{personMeta}</p>
+                  </div>
+                </div>
+                <Badge
+                  variant="outline"
+                  className="text-[11px] font-semibold bg-card text-primary border-primary/25 inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <UimCalender className="h-3.5 w-3.5" />
+                  {recDate}
+                </Badge>
+              </div>
+            );
+          })()}
+
+          {/* Interactive Attendance Status Pills */}
+          <div className="rounded-2xl border border-border/80 bg-muted/20 p-3.5 space-y-2.5">
+            <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
+              Attendance Status *
+            </Label>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {[
+                { value: "PRESENT", label: "Present", dot: "bg-chart-2", active: "border-chart-2 bg-chart-2/12 text-chart-2 ring-1 ring-chart-2/25" },
+                { value: "ABSENT", label: "Absent", dot: "bg-destructive", active: "border-destructive bg-destructive/12 text-destructive ring-1 ring-destructive/25" },
+                { value: "LATE", label: "Late", dot: "bg-chart-4", active: "border-chart-4 bg-chart-4/12 text-chart-4 ring-1 ring-chart-4/25" },
+                { value: "HALF_DAY", label: "Half Day", dot: "bg-chart-5", active: "border-chart-5 bg-chart-5/12 text-chart-5 ring-1 ring-chart-5/25" },
+                { value: "EXCUSED", label: "Excused", dot: "bg-chart-3", active: "border-chart-3 bg-chart-3/12 text-chart-3 ring-1 ring-chart-3/25" },
+              ].map((opt) => {
+                const isSelected = editStatus === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setEditStatus(opt.value as AttendanceStatus)}
+                    className={`px-2.5 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      isSelected
+                        ? opt.active
+                        : "border-border/80 bg-card text-muted-foreground hover:text-foreground hover:border-border"
+                    }`}
+                  >
+                    <span className={`h-2 w-2 rounded-full shrink-0 ${opt.dot}`} />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {editingRecord?._type === "STAFF" && (
+            <div className="rounded-2xl border border-primary/15 bg-primary/[0.025] p-3.5 space-y-2.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-primary">
+                <UimClock className="h-3.5 w-3.5" />
+                <span>Shift Clock Timestamps</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-foreground/85">Check-in Time</Label>
+                  <Input
+                    type="time"
+                    value={editCheckIn}
+                    onChange={(e) => setEditCheckIn(e.target.value)}
+                    className="h-10 rounded-xl text-xs bg-card border-border/80"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-foreground/85">Check-out Time</Label>
+                  <Input
+                    type="time"
+                    value={editCheckOut}
+                    onChange={(e) => setEditCheckOut(e.target.value)}
+                    className="h-10 rounded-xl text-xs bg-card border-border/80"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Remarks / Admin Note
+            </Label>
+            <Textarea
+              rows={2}
+              placeholder="e.g. Approved medical certificate submitted, or biometric sync correction."
+              value={editRemarks}
+              onChange={(e) => setEditRemarks(e.target.value)}
+              className="rounded-xl text-xs bg-card border-border/80 resize-none"
+            />
           </div>
         </form>
       </FormDialog>
