@@ -11,9 +11,7 @@ import {
 } from "@/redux/api/baseApi";
 import {
   BookOpen,
-  CalendarDays,
   Plus,
-  Clock,
   Layers,
   CheckCircle2,
   AlertCircle,
@@ -23,6 +21,8 @@ import {
   X,
   Sparkles,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -288,7 +288,7 @@ export default function AcademicsModule() {
                   onClick={() => setShowAddRoutine(true)}
                   className="h-9.5 rounded-xl px-3.5 text-xs font-semibold cursor-pointer border-primary/30 bg-card/90 hover:bg-primary/10 hover:text-primary shadow-2xs transition-all"
                 >
-                  <Clock className="h-4 w-4 mr-1.5 text-primary" />
+                  <UimClock className="h-4 w-4 mr-1.5 text-primary" />
                   Add Period Routine
                 </Button>
                 <Button
@@ -304,7 +304,7 @@ export default function AcademicsModule() {
                 variant="outline"
                 className="text-xs py-1.5 px-3 font-semibold bg-primary/10 text-primary border-primary/25 gap-1.5 rounded-xl"
               >
-                <CalendarDays className="h-3.5 w-3.5" />
+                <UimCalender className="h-3.5 w-3.5" />
                 Read-Only Timetable
               </Badge>
             )}
@@ -370,7 +370,7 @@ export default function AcademicsModule() {
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-chart-5/15 text-chart-5 border border-chart-5/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-              <Clock className="h-5 w-5" />
+              <UimClock className="h-5 w-5" />
             </div>
           </div>
           <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between gap-2">
@@ -421,7 +421,7 @@ export default function AcademicsModule() {
                 : "text-muted-foreground hover:text-foreground hover:bg-muted/70"
             }`}
           >
-            <Clock className="h-3.5 w-3.5" />
+            <UimClock className="h-3.5 w-3.5" />
             <span>Class Timetable &amp; Routines</span>
             <span
               className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
@@ -441,7 +441,7 @@ export default function AcademicsModule() {
             <strong className="text-foreground">{totalSubjectsCount}</strong> Subjects
           </span>
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted/60 border border-border/70">
-            <CalendarDays className="h-3 w-3 text-chart-5" />
+            <UimCalender className="h-3 w-3 text-chart-5" />
             <strong className="text-foreground">{routines.length}</strong> Periods
           </span>
         </div>
@@ -455,7 +455,7 @@ export default function AcademicsModule() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start gap-3">
                 <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0 border border-primary/20">
-                  <CalendarDays className="h-5 w-5" />
+                  <UimCalender className="h-5 w-5" />
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -654,11 +654,11 @@ export default function AcademicsModule() {
                               title={dayFull}
                               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-semibold text-[10px] ${dayTone}`}
                             >
-                              <CalendarDays className="h-3 w-3" />
+                              <UimCalender className="h-3 w-3" />
                               {dayText}
                             </span>
                             <span className="inline-flex items-center gap-1 font-medium text-foreground/85 bg-muted/60 px-2 py-0.5 rounded-md border border-border/70">
-                              <Clock className="h-3 w-3 text-primary" />
+                              <UimClock className="h-3 w-3 text-primary" />
                               {timeStr}
                             </span>
                           </div>
@@ -708,7 +708,7 @@ export default function AcademicsModule() {
         }}
         title="Schedule Class Period Routine"
         description="Allocate timetable slot, teacher, room, and subject for a class section."
-        icon={Clock}
+        icon={UimClock}
         badgeText="Academic Timetable"
         maxWidth="lg"
       >
@@ -811,7 +811,7 @@ export default function AcademicsModule() {
 
           <div className="p-3.5 rounded-xl border border-chart-5/20 bg-chart-5/[0.04] space-y-3">
             <p className="text-[11px] font-bold uppercase tracking-wider text-chart-5 flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5" />
+              <UimClock className="h-3.5 w-3.5" />
               Day &amp; Timing Slot
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

@@ -19,6 +19,7 @@ import {
   LogOut,
   User,
   ExternalLink,
+  Menu,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -44,9 +45,10 @@ const ROLE_META: Record<string, { label: string; icon: any }> = {
 
 interface AppHeaderProps {
   onNavigate?: (tab: string) => void;
+  onOpenMobileMenu?: () => void;
 }
 
-export default function AppHeader({ onNavigate }: AppHeaderProps) {
+export default function AppHeader({ onNavigate, onOpenMobileMenu }: AppHeaderProps) {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { user, activeRole, activeTenantName } = useAppSelector((state) => state.auth);
@@ -64,11 +66,23 @@ export default function AppHeader({ onNavigate }: AppHeaderProps) {
 
   return (
     <header className="h-16 border-b border-border bg-card/80 backdrop-blur-md px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
-      {/* Left: Single Institution Identity */}
-      <div className="flex items-center gap-3">
+      {/* Left: Mobile Menu Trigger + Single Institution Identity */}
+      <div className="flex items-center gap-2.5 sm:gap-3">
+        {onOpenMobileMenu && (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+            className="md:hidden h-9 w-9 rounded-lg border-border bg-card text-foreground cursor-pointer shrink-0"
+          >
+            <Menu className="h-4 w-4" />
+          </Button>
+        )}
         <div className="inline-flex items-center h-9 px-3 gap-2 border border-border bg-card text-foreground font-semibold text-xs rounded-lg shadow-xs">
           <Building2 className="h-4 w-4 text-primary" />
-          <span className="truncate max-w-[200px]">{schoolName}</span>
+          <span className="truncate max-w-[140px] sm:max-w-[200px]">{schoolName}</span>
         </div>
 
         <div className="hidden md:flex items-center gap-2 pl-1">

@@ -22,7 +22,6 @@ import {
   Upload,
   X,
   AlertCircle,
-  CalendarDays,
   CheckCircle2,
   Eye,
   GraduationCap,
@@ -33,6 +32,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   Card,
@@ -1123,7 +1123,7 @@ export default function FeesModule() {
                           </Badge>
                           {fee.dueDate && (
                             <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-                              <CalendarDays className="h-3 w-3 text-chart-3" />
+                              <UimCalender className="h-3 w-3 text-chart-3" />
                               Due: {new Date(fee.dueDate).toLocaleDateString()}
                             </span>
                           )}

@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { Calendar, Clock } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
@@ -77,7 +78,7 @@ export function BlogArticleReader({ blog, extraActions }: BlogArticleReaderProps
               </Badge>
             ))}
           <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground ml-auto">
-            <Clock className="h-3 w-3 text-primary" />
+            <UimClock className="h-3 w-3 text-primary" />
             {readMins} min read
           </span>
         </div>
@@ -102,7 +103,7 @@ export function BlogArticleReader({ blog, extraActions }: BlogArticleReaderProps
               </div>
               <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                 <span className="inline-flex items-center gap-1">
-                  <Calendar className="h-3 w-3" />
+                  <UimCalender className="h-3 w-3" />
                   {dateStr}
                 </span>
                 {blog.author?.studentProfile?.gradeLevel?.name && (

@@ -10,11 +10,8 @@ import {
   useDeleteExamEntityMutation,
 } from "@/redux/api/baseApi";
 import {
-  CalendarCheck,
-  CalendarDays,
   Plus,
   Search,
-  Clock,
   Layers,
   BookOpen,
   DoorOpen,
@@ -27,6 +24,8 @@ import {
   GraduationCap,
   MoreVertical,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
@@ -36,6 +35,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DatePicker } from "@/components/ui/date-picker";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -654,7 +654,7 @@ export default function ExamRoutineModule() {
                   onClick={() => openClassRoutineBuilder()}
                   className="h-9 rounded-lg px-3.5 text-xs font-semibold gap-1.5 cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs flex-1 sm:flex-none"
                 >
-                  <CalendarCheck className="h-3.5 w-3.5" />
+                  <UimCalender className="h-3.5 w-3.5" />
                   Create Class Routine
                 </Button>
               </>
@@ -686,7 +686,7 @@ export default function ExamRoutineModule() {
           title="Exam Sessions"
           value={examGroups.length.toString()}
           description="Configured exam terms"
-          icon={CalendarDays}
+          icon={UimCalender}
           iconColor="text-primary"
           iconBg="bg-primary/15"
           accentClass="border-t-2 border-t-primary bg-gradient-to-br from-primary/[0.06] to-card"
@@ -713,7 +713,7 @@ export default function ExamRoutineModule() {
           title="First Paper Date"
           value={earliestExamDate}
           description="Earliest scheduled exam"
-          icon={Clock}
+          icon={UimClock}
           iconColor="text-chart-5"
           iconBg="bg-chart-5/15"
           accentClass="border-t-2 border-t-chart-5 bg-gradient-to-br from-chart-5/[0.06] to-card"
@@ -830,7 +830,7 @@ export default function ExamRoutineModule() {
       ) : classGroupedRoutines.length === 0 ? (
         <Card className="rounded-xl border border-dashed border-primary/30 bg-card p-12 text-center space-y-3">
           <div className="h-11 w-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto">
-            <CalendarCheck className="h-5 w-5" />
+            <UimCalender className="h-5 w-5" />
           </div>
           <p className="text-sm font-semibold text-foreground">
             No Exam Routine Scheduled for Selection
@@ -897,7 +897,7 @@ export default function ExamRoutineModule() {
                       </span>
                       {activeGroup && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/60 border border-border/70 text-[11px] text-foreground/80">
-                          <Clock className="h-3 w-3 text-primary" />
+                          <UimClock className="h-3 w-3 text-primary" />
                           {new Date(activeGroup.startDate).toLocaleDateString()} &ndash;{" "}
                           {new Date(activeGroup.endDate).toLocaleDateString()}
                         </span>
@@ -1009,7 +1009,7 @@ export default function ExamRoutineModule() {
                               variant="outline"
                               className="bg-chart-2/12 text-chart-2 border-chart-2/30 gap-1"
                             >
-                              <Clock className="h-3 w-3" />
+                              <UimClock className="h-3 w-3" />
                               {sch.startTime || "10:00 AM"}
                               {endTimeLabel ? ` – ${endTimeLabel}` : ""} ({durationLabel})
                             </Badge>
@@ -1131,7 +1131,7 @@ export default function ExamRoutineModule() {
                               </TableCell>
                               <TableCell className="py-3.5">
                                 <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                                  <Clock className="h-3.5 w-3.5 text-chart-2 shrink-0" />
+                                  <UimClock className="h-3.5 w-3.5 text-chart-2 shrink-0" />
                                   <span>
                                     {sch.startTime || "10:00 AM"}
                                     {endTimeLabel ? ` – ${endTimeLabel}` : ""}
@@ -1205,7 +1205,7 @@ export default function ExamRoutineModule() {
           }}
           title="Build Class-Wise Exam Routine"
           description="Select an examination term and class to configure subject dates, exam halls, and timings cleanly on any device."
-          icon={CalendarCheck}
+          icon={UimCalender}
           badgeText="Class-Wise Routine"
           maxWidth="4xl"
           footer={
@@ -1398,16 +1398,13 @@ export default function ExamRoutineModule() {
                       {/* Subject Card Header */}
                       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-3 border-b border-border/60">
                         <label className="flex items-center gap-2.5 cursor-pointer select-none min-w-0">
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             checked={row.included}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
+                            onCheckedChange={(checked) => {
                               setBuilderRows((prev) =>
                                 prev.map((r, i) => (i === idx ? { ...r, included: checked } : r))
                               );
                             }}
-                            className="h-4 w-4 accent-primary rounded cursor-pointer shrink-0"
                           />
                           <span className="h-6 w-6 rounded-full bg-primary/12 text-primary text-[11px] font-bold flex items-center justify-center shrink-0">
                             {idx + 1}
@@ -1429,7 +1426,7 @@ export default function ExamRoutineModule() {
                               variant="outline"
                               className="text-[10px] font-semibold bg-chart-2/12 text-chart-2 border-chart-2/30 gap-1"
                             >
-                              <Clock className="h-3 w-3" />
+                              <UimClock className="h-3 w-3" />
                               {row.startTime || "10:00 AM"}
                               {previewEnd ? ` – ${previewEnd}` : ""} ({previewDuration})
                             </Badge>
@@ -1645,7 +1642,7 @@ export default function ExamRoutineModule() {
                   variant="outline"
                   className="text-[11px] font-semibold px-2.5 py-1 bg-chart-2/12 text-chart-2 border-chart-2/30 gap-1.5 self-start sm:self-center shrink-0"
                 >
-                  <Clock className="h-3.5 w-3.5" />
+                  <UimClock className="h-3.5 w-3.5" />
                   {editStartTime || "10:00 AM"}
                   {computeExamEndTime(editStartTime, editDuration)
                     ? ` – ${computeExamEndTime(editStartTime, editDuration)}`
@@ -1659,7 +1656,7 @@ export default function ExamRoutineModule() {
             <div className="p-3.5 sm:p-4 rounded-xl border border-chart-2/25 bg-chart-2/[0.04] space-y-3">
               <div className="flex items-center gap-2">
                 <div className="h-6 w-6 rounded-md bg-chart-2/15 text-chart-2 flex items-center justify-center shrink-0">
-                  <Clock className="h-3.5 w-3.5" />
+                  <UimClock className="h-3.5 w-3.5" />
                 </div>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-chart-2">
                   Schedule &amp; Venue

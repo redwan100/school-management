@@ -12,10 +12,8 @@ import {
   useGetStaffQuery,
 } from "@/redux/api/baseApi";
 import {
-  CalendarCheck,
   CheckCircle2,
   XCircle,
-  Clock,
   AlertCircle,
   Save,
   CheckCheck,
@@ -29,8 +27,9 @@ import {
   Filter,
   History,
   Plus,
-  Calendar,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -508,7 +507,7 @@ export default function AttendanceModule() {
               variant="outline"
               className="text-xs py-1 px-2.5 bg-primary/10 text-primary border-primary/25"
             >
-              <Calendar className="h-3 w-3 mr-1.5" />
+              <UimCalender className="h-3 w-3 mr-1.5" />
               Date: {selectedDate}
             </Badge>
           </div>
@@ -628,7 +627,7 @@ export default function AttendanceModule() {
               title="Attendance Standing"
               value={`${studentRate}%`}
               description="Classroom presence ratio"
-              icon={CalendarCheck}
+              icon={UimCalender}
               iconColor="text-primary"
               iconBg="bg-primary/15"
               accentClass="border-t-2 border-t-primary bg-gradient-to-br from-primary/[0.06] to-card"
@@ -655,7 +654,7 @@ export default function AttendanceModule() {
               title="Late Arrivals"
               value={studentLateCount.toString()}
               description="Marked tardy at morning bell"
-              icon={Clock}
+              icon={UimClock}
               iconColor="text-chart-4"
               iconBg="bg-chart-4/15"
               accentClass="border-t-2 border-t-chart-4 bg-gradient-to-br from-chart-4/[0.06] to-card"
@@ -1111,7 +1110,7 @@ export default function AttendanceModule() {
               title="Late Clock-ins"
               value={staffLateCount.toString()}
               description="Arrived past 08:30 AM"
-              icon={Clock}
+              icon={UimClock}
               iconColor="text-chart-4"
               iconBg="bg-chart-4/15"
               accentClass="border-t-2 border-t-chart-4 bg-gradient-to-br from-chart-4/[0.06] to-card"

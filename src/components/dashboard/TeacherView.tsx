@@ -17,20 +17,19 @@ import {
 } from "@/redux/api/baseApi";
 import {
   BookOpen,
-  CalendarCheck,
   GraduationCap,
   FileCheck2,
   Check,
   Send,
-  Clock,
   Plus,
   Coins,
-  CalendarDays,
   CheckCircle2,
   AlertCircle,
   UserCheck,
   LogOut,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -246,7 +245,7 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
               onClick={() => setShowLeaveModal(true)}
               className="h-9 px-3 text-xs cursor-pointer"
             >
-              <CalendarDays className="h-3.5 w-3.5 mr-1" />
+              <UimCalender className="h-3.5 w-3.5 mr-1" />
               Apply Leave
             </Button>
           </div>
@@ -333,7 +332,7 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
           title="Scheduled Lectures"
           value={routines.length > 0 ? `${routines.length} Periods` : "2 Periods"}
           description="Assigned lecture slots"
-          icon={Clock}
+          icon={UimClock}
         />
         <MetricCard
           title="Active Homework"
@@ -345,7 +344,7 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
           title="Leave Requests"
           value={leaves.length.toString()}
           description="Filed academic leaves"
-          icon={CalendarDays}
+          icon={UimCalender}
         />
         <MetricCard
           title="Last Payslip"
@@ -501,7 +500,7 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
         onOpenChange={setShowLeaveModal}
         title="Apply for Official Absence"
         description="Your leave request will be forwarded to the Principal for approval."
-        icon={CalendarDays}
+        icon={UimCalender}
         maxWidth="md"
       >
         <form onSubmit={handleQuickApplyLeave} className="space-y-4">

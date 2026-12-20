@@ -17,7 +17,6 @@ import {
   Receipt,
   CreditCard,
   CheckCircle2,
-  Clock,
   Plus,
   TrendingDown,
   DollarSign,
@@ -33,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { isClassFeePaid } from "@/lib/fee-matching";
+import { UimClock } from "@/components/icons/UimClockIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -501,7 +501,7 @@ export default function FinanceModule() {
           title={isStudentOrParent ? "Pending Balance" : "Outstanding Dues"}
           value={currencyFormatter(totalDue)}
           description={isStudentOrParent ? "Remaining payable dues" : "Pending tuition fee"}
-          icon={Clock}
+          icon={UimClock}
           iconColor="text-chart-3"
           iconBg="bg-chart-3/15"
         />

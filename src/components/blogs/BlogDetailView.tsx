@@ -7,13 +7,13 @@ import { useGetBlogByIdQuery, useUpdateBlogMutation } from "@/redux/api/baseApi"
 import {
   ArrowLeft,
   ArrowRight,
-  Calendar,
   CheckCircle2,
-  Clock,
   Newspaper,
   Sparkles,
   AlertTriangle,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import {
   BlogArticleReader,
   estimateReadingTime,
@@ -127,7 +127,7 @@ export function BlogDetailView({ blogId, mode = "public" }: BlogDetailViewProps)
               variant="outline"
               className="text-[11px] bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25 gap-1"
             >
-              <Clock className="h-3 w-3" />
+              <UimClock className="h-3 w-3" />
               {blog.status.replace("_", " ")}
             </Badge>
           )}
@@ -257,7 +257,7 @@ export function BlogDetailView({ blogId, mode = "public" }: BlogDetailViewProps)
                             {item.category}
                           </Badge>
                           <span className="inline-flex items-center gap-1">
-                            <Calendar className="h-3 w-3 text-primary/70" />
+                            <UimCalender className="h-3 w-3 text-primary/70" />
                             {new Date(item.publishedAt || item.createdAt).toLocaleDateString()}
                           </span>
                         </div>

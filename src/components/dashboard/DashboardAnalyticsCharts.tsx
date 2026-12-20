@@ -7,10 +7,10 @@ import {
   CheckCircle2,
   Wallet,
   CreditCard,
-  Clock,
   FileText,
   Sparkles,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ShadcnSelect } from "@/components/ui/form-field";
@@ -1085,7 +1085,7 @@ export function DashboardAnalyticsCharts({ charts }: DashboardAnalyticsChartsPro
 
           <div className="mt-4 pt-3 border-t border-border/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 text-chart-4" />
+              <UimClock className="h-3.5 w-3.5 text-chart-4" />
               Leaves: <strong className="text-foreground">{ops.leavesPending}</strong> pending /{" "}
               <strong className="text-foreground">{ops.leavesTotal}</strong>
             </span>

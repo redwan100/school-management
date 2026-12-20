@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Calendar as CalendarIcon, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { Matcher } from "react-day-picker";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -118,7 +119,7 @@ export function DatePicker({
                 className
               )}
             >
-              <CalendarIcon className="h-3.5 w-3.5 text-primary/80 shrink-0" />
+              <UimCalender className="h-3.5 w-3.5 text-primary/80 shrink-0" />
               <span className="truncate">
                 {selectedDate ? selectedDate.toLocaleDateString() : placeholder}
               </span>

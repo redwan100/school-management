@@ -13,7 +13,6 @@ import {
   Pin,
   Plus,
   Users,
-  Calendar,
   AlertCircle,
   Megaphone,
   Upload,
@@ -41,6 +40,7 @@ import { stripBlogPreviewText } from "@/components/blogs/BlogContentRenderer";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { NoticeAnalyticsCharts } from "@/components/modules/NoticeAnalyticsCharts";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 
 const AUDIENCE_BADGE_MAP: Record<string, { label: string; cls: string }> = {
   ALL: {
@@ -780,7 +780,7 @@ export default function NoticesModule() {
                       </span>
                     </div>
                     <span className="inline-flex items-center gap-1 shrink-0 font-medium">
-                      <Calendar className="h-3 w-3 text-primary" />
+                      <UimCalender className="h-3 w-3 text-primary" />
                       {new Date(n.createdAt).toLocaleDateString()}
                     </span>
                   </div>
@@ -1013,7 +1013,7 @@ export default function NoticesModule() {
                     {viewingNotice.createdBy?.name || "School Administration"}
                   </p>
                   <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                    <Calendar className="h-3 w-3 text-primary" />
+                    <UimCalender className="h-3 w-3 text-primary" />
                     Published {new Date(viewingNotice.createdAt).toLocaleDateString()}
                   </p>
                 </div>

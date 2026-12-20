@@ -11,17 +11,17 @@ import {
   useGetStaffQuery,
 } from "@/redux/api/baseApi";
 import {
-  CalendarDays,
   Plus,
   CheckCircle2,
   XCircle,
-  Clock,
   AlertCircle,
   Search,
   SlidersHorizontal,
   X,
   FileText,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -365,7 +365,7 @@ export default function LeaveModule() {
           title="Total Requests"
           value={leaves.length.toString()}
           description={isTeacher ? "Your submitted leaves" : "Academic year applications"}
-          icon={CalendarDays}
+          icon={UimCalender}
           iconColor="text-primary"
           iconBg="bg-primary/15"
           accentClass="border-t-2 border-t-primary bg-gradient-to-br from-primary/[0.06] to-card"
@@ -374,7 +374,7 @@ export default function LeaveModule() {
           title="Pending Approvals"
           value={pendingLeaves.length.toString()}
           description="Awaiting admin action"
-          icon={Clock}
+          icon={UimClock}
           iconColor="text-chart-4"
           iconBg="bg-chart-4/15"
           accentClass="border-t-2 border-t-chart-4 bg-gradient-to-br from-chart-4/[0.06] to-card"
@@ -714,7 +714,7 @@ export default function LeaveModule() {
         }}
         title="Submit Official Leave Application"
         description="Formal request forwarded to the Principal / School Administration."
-        icon={CalendarDays}
+        icon={UimCalender}
         badgeText={isTeacher ? "Faculty Request" : "New Application"}
         maxWidth="lg"
         footer={
@@ -770,7 +770,7 @@ export default function LeaveModule() {
           <div className="p-4 rounded-xl border border-primary/25 bg-primary/[0.04] space-y-3">
             <div className="flex items-center gap-2">
               <div className="h-6 w-6 rounded-md bg-primary/15 text-primary flex items-center justify-center">
-                <CalendarDays className="h-3.5 w-3.5" />
+                <UimCalender className="h-3.5 w-3.5" />
               </div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
                 Leave Duration

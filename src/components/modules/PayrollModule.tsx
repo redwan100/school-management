@@ -12,7 +12,6 @@ import {
   Plus,
   Coins,
   CheckCircle2,
-  Calendar,
   CreditCard,
   FileText,
   AlertCircle,
@@ -23,6 +22,7 @@ import {
 } from "lucide-react";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { currencyFormatter } from "@/utils/currencyFormatter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -249,7 +249,7 @@ export default function PayrollModule() {
           title="Payroll Period"
           value={`Month ${selectedMonth}/${selectedYear}`}
           description="Active processing cycle"
-          icon={Calendar}
+          icon={UimCalender}
           iconColor="text-chart-5"
           iconBg="bg-chart-5/15"
           accentClass="border-t-2 border-t-chart-5 bg-gradient-to-br from-chart-5/[0.06] to-card"

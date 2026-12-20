@@ -12,7 +12,6 @@ import {
   useDeleteExamEntityMutation,
 } from "@/redux/api/baseApi";
 import {
-  CalendarCheck,
   Plus,
   Award,
   FileSpreadsheet,
@@ -22,12 +21,13 @@ import {
   X,
   Users,
   Layers,
-  Clock,
   SlidersHorizontal,
   Eye,
   BookOpen,
   AlertCircle,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
@@ -582,7 +582,7 @@ export default function ExamsModule() {
                   disabled={examGroups.length === 0}
                   className="h-9 rounded-lg px-3 text-xs font-medium gap-1.5 cursor-pointer border-chart-5/30 text-chart-5 hover:bg-chart-5/10"
                 >
-                  <CalendarCheck className="h-3.5 w-3.5" />
+                  <UimCalender className="h-3.5 w-3.5" />
                   Add Schedule
                 </Button>
               </>
@@ -606,7 +606,7 @@ export default function ExamsModule() {
           title="Exam Terms"
           value={examGroups.length.toString()}
           description="Active & scheduled sessions"
-          icon={CalendarCheck}
+          icon={UimCalender}
           iconColor="text-indigo-600 dark:text-indigo-400"
           iconBg="bg-indigo-500/15"
           accentClass="border-t-2 border-t-indigo-500 bg-gradient-to-br from-indigo-500/[0.05] to-card"
@@ -671,7 +671,7 @@ export default function ExamsModule() {
           onClick={() => setActiveTab("schedules")}
           className="h-9 px-3.5 rounded-lg text-xs font-semibold gap-2 cursor-pointer"
         >
-          <CalendarCheck className="h-4 w-4" />
+          <UimCalender className="h-4 w-4" />
           Examination Sessions &amp; Schedules
           <Badge
             variant={activeTab === "schedules" ? "ghost" : "outline"}
@@ -1017,7 +1017,7 @@ export default function ExamsModule() {
             <Card className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.05] via-card to-chart-5/[0.05] p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <CalendarCheck className="h-4 w-4 text-primary" />
+                  <UimCalender className="h-4 w-4 text-primary" />
                   Manage Examination Sessions &amp; Subject Schedules
                 </h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
@@ -1126,7 +1126,7 @@ export default function ExamsModule() {
                       </div>
                       <CardDescription className="text-xs text-muted-foreground flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-muted/60 border border-border/70 text-[11px] text-foreground/80">
-                          <Clock className="h-3 w-3 text-primary" />
+                          <UimClock className="h-3 w-3 text-primary" />
                           {new Date(group.startDate).toLocaleDateString()} &mdash;{" "}
                           {new Date(group.endDate).toLocaleDateString()}
                         </span>
@@ -1301,7 +1301,7 @@ export default function ExamsModule() {
                                     <div className="space-y-1.5">
                                       <div className="flex flex-wrap items-center gap-1.5">
                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/70 border border-border/80 text-[11px] font-semibold text-foreground">
-                                          <CalendarCheck className="h-3 w-3 text-primary" />
+                                          <UimCalender className="h-3 w-3 text-primary" />
                                           {new Date(schedule.examDate).toLocaleDateString()}
                                         </span>
                                         <Badge
@@ -1312,7 +1312,7 @@ export default function ExamsModule() {
                                         </Badge>
                                       </div>
                                       <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-foreground/85">
-                                        <Clock className="h-3 w-3 text-chart-2 shrink-0" />
+                                        <UimClock className="h-3 w-3 text-chart-2 shrink-0" />
                                         <span>
                                           {schedule.startTime || "10:00 AM"}
                                           {endTimeLabel ? ` – ${endTimeLabel}` : ""}
@@ -1686,7 +1686,7 @@ export default function ExamsModule() {
               ? "Update exam date, slot timing, duration, or pass/max marks."
               : "Schedule a subject paper under an exam session with date, timing, and marking criteria."
           }
-          icon={CalendarCheck}
+          icon={UimCalender}
           badgeText={editingSchedule ? "Update Schedule" : "New Schedule"}
           maxWidth="lg"
           footer={
@@ -1837,7 +1837,7 @@ export default function ExamsModule() {
 
               <div className="p-2.5 rounded-lg bg-card border border-chart-5/20 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-muted-foreground font-medium flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-chart-5" />
+                  <UimClock className="h-3.5 w-3.5 text-chart-5" />
                   Exam Time Slot Preview
                 </span>
                 <span className="font-bold text-foreground">

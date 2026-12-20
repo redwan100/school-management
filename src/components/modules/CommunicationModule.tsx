@@ -11,9 +11,9 @@ import {
   MessageSquare,
   Send,
   Users,
-  Clock,
   Sparkles,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -142,7 +142,7 @@ export default function CommunicationModule() {
           title="Response Latency"
           value="< 2 Hours"
           description="Average response time"
-          icon={Clock}
+          icon={UimClock}
         />
         <MetricCard
           title="Communication SLA"

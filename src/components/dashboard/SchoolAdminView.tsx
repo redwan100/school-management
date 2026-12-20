@@ -16,14 +16,11 @@ import {
   Plus,
   Search,
   Bell,
-  Calendar,
   DollarSign,
   ArrowRight,
   Sparkles,
   BookOpen,
-  CalendarDays,
   FileCheck2,
-  Clock,
   TrendingUp,
   AlertTriangle,
   ChevronLeft,
@@ -31,6 +28,7 @@ import {
   Layers,
   X,
 } from "lucide-react";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -191,7 +189,7 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
                   School Administration Portal
                 </Badge>
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-muted/70 text-muted-foreground border border-border/70">
-                  <Calendar className="h-3 w-3 text-primary" />
+                  <UimCalender className="h-3 w-3 text-primary" />
                   Academic Year 2026-2027
                 </span>
               </div>
@@ -737,7 +735,7 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
             <CardHeader className="p-5 pb-3 flex flex-row items-center justify-between">
               <div>
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-primary" />
+                  <UimCalender className="h-4 w-4 text-primary" />
                   Academic Schedule Overview
                 </CardTitle>
                 <CardDescription className="text-xs">Live classroom periods today</CardDescription>

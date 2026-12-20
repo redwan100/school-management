@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import { useCreateExamGroupMutation } from "@/redux/api/baseApi";
-import { CalendarCheck, CheckCircle2, AlertCircle } from "lucide-react";
+import { CheckCircle2, AlertCircle } from "lucide-react";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,7 +92,7 @@ export function CreateExamModal({
       }}
       title="Create Examination Term"
       description="Define a new examination session (e.g. Half-Yearly, Annual Final) for marks entry and result sheets."
-      icon={CalendarCheck}
+      icon={UimCalender}
       badgeText="Admin Only"
       maxWidth="md"
       footer={

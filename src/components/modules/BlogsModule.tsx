@@ -17,7 +17,6 @@ import {
   Plus,
   Search,
   CheckCircle2,
-  Clock,
   FileEdit,
   XCircle,
   Eye,
@@ -30,11 +29,12 @@ import {
   Loader2,
   ShieldCheck,
   AlertTriangle,
-  Calendar,
   Tag,
   Tags,
   MoreVertical,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { MetricCard } from "@/components/common/MetricCard";
 import { FormDialog } from "@/components/common/FormDialog";
@@ -111,7 +111,7 @@ function getStatusBadge(status: BlogStatusType) {
         label: "Pending Admin Approval",
         className:
           "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25",
-        icon: Clock,
+        icon: UimClock,
       };
     case "REJECTED":
       return {
@@ -511,7 +511,7 @@ export default function BlogsModule() {
           description={
             isAdmin ? "Waiting for admin acceptance" : "Submitted for admin review"
           }
-          icon={Clock}
+          icon={UimClock}
         />
         <MetricCard
           title="Saved Drafts"
@@ -563,7 +563,7 @@ export default function BlogsModule() {
             onClick={() => setStatusFilter("PENDING_APPROVAL")}
             className="h-8 rounded-xl text-xs font-semibold border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 cursor-pointer shadow-2xs"
           >
-            <Clock className="h-3.5 w-3.5 mr-1.5 animate-pulse" />
+            <UimClock className="h-3.5 w-3.5 mr-1.5 animate-pulse" />
             Review {counts.pending} Pending Submission{counts.pending > 1 ? "s" : ""}
           </Button>
         )}
@@ -1014,7 +1014,7 @@ export default function BlogsModule() {
                         </Badge>
                         <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
-                            <Calendar className="h-2.5 w-2.5 text-primary/70" />
+                            <UimCalender className="h-2.5 w-2.5 text-primary/70" />
                             {new Date(blog.publishedAt || blog.createdAt).toLocaleDateString()}
                           </span>
                           <span>&bull; {readMins} min read</span>
@@ -1049,7 +1049,7 @@ export default function BlogsModule() {
           <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             {isStudent ? (
               <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1.5 font-medium">
-                <Clock className="h-3.5 w-3.5 shrink-0" />
+                <UimClock className="h-3.5 w-3.5 shrink-0" />
                 Your submission goes live only after an Admin accepts it.
               </p>
             ) : (

@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { FormDialog } from "@/components/common/FormDialog";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import {
   GraduationCap,
   ShieldCheck,
@@ -18,7 +20,6 @@ import {
   BookOpen,
   Bell,
   ArrowRight,
-  Calendar,
   MapPin,
   Phone,
   Mail,
@@ -35,7 +36,6 @@ import {
   Bus,
   Monitor,
   Trophy,
-  Clock,
   Quote,
   Eye,
   Award,
@@ -551,7 +551,7 @@ export default function PublicSchoolLanding() {
                     <CardHeader className="pb-2">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                          <Calendar className="h-3 w-3" />
+                          <UimCalender className="h-3 w-3" />
                           {new Date(notice.createdAt).toLocaleDateString()}
                         </div>
                         {notice.isPinned && (
@@ -795,7 +795,7 @@ export default function PublicSchoolLanding() {
               {institution?.address || "Motijheel Academic Campus, Dhaka-1000, Bangladesh"}
             </p>
             <p className="text-muted-foreground flex items-center gap-2">
-              <Clock className="h-3.5 w-3.5 text-primary shrink-0" />
+              <UimClock className="h-3.5 w-3.5 text-primary shrink-0" />
               Sunday – Thursday: 8:00 AM – 4:00 PM
             </p>
           </div>

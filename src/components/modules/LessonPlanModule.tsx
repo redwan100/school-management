@@ -12,8 +12,6 @@ import {
   BookOpen,
   Plus,
   CheckCircle2,
-  Clock,
-  Calendar,
   Sparkles,
   FileText,
   Search,
@@ -22,6 +20,8 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -268,7 +268,7 @@ export default function LessonPlanModule() {
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-chart-4/15 text-chart-4 border border-chart-4/30 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-              <Clock className="h-5 w-5" />
+              <UimClock className="h-5 w-5" />
             </div>
           </div>
           <p className="mt-3 text-[11px] text-muted-foreground">Scheduled ahead this term</p>
@@ -508,7 +508,7 @@ export default function LessonPlanModule() {
                         {isCompleted ? (
                           <CheckCircle2 className="h-3 w-3" />
                         ) : (
-                          <Clock className="h-3 w-3" />
+                          <UimClock className="h-3 w-3" />
                         )}
                         {isCompleted ? "Completed" : "In Progress"}
                       </Badge>
@@ -548,7 +548,7 @@ export default function LessonPlanModule() {
 
                   <div className="pt-2.5 border-t border-border/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/8 text-primary border border-primary/20 font-semibold">
-                      <Calendar className="h-3.5 w-3.5 shrink-0" />
+                      <UimCalender className="h-3.5 w-3.5 shrink-0" />
                       Target: {new Date(plan.targetDate).toLocaleDateString()}
                     </span>
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-chart-2/10 text-chart-2 border border-chart-2/20 font-semibold">

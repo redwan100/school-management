@@ -4,7 +4,7 @@ import * as React from "react";
 import { useTheme } from "next-themes";
 import { Sun, Moon, Laptop } from "lucide-react";
 
-export function ThemeSwitcher() {
+export function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
 
@@ -14,7 +14,32 @@ export function ThemeSwitcher() {
 
   if (!mounted) {
     return (
-      <div className="h-9 w-24 rounded-lg bg-muted/60 animate-pulse border border-border" />
+      <div
+        className={`h-9 rounded-lg bg-muted/60 animate-pulse border border-border ${
+          compact ? "w-9" : "w-24"
+        }`}
+      />
+    );
+  }
+
+  if (compact) {
+    const nextTheme = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
+    return (
+      <button
+        type="button"
+        onClick={() => setTheme(nextTheme)}
+        title={`Theme: ${theme || "light"} (click to switch to ${nextTheme})`}
+        aria-label="Toggle theme"
+        className="h-9 w-full flex items-center justify-center rounded-lg border border-border bg-card hover:bg-muted text-foreground transition-colors cursor-pointer"
+      >
+        {theme === "dark" ? (
+          <Moon className="h-4 w-4 text-primary" />
+        ) : theme === "system" ? (
+          <Laptop className="h-4 w-4 text-chart-2" />
+        ) : (
+          <Sun className="h-4 w-4 text-amber-500" />
+        )}
+      </button>
     );
   }
 

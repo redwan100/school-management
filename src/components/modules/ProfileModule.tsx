@@ -14,7 +14,6 @@ import {
   Briefcase,
   Lock,
   AlertCircle,
-  Calendar,
   BookOpen,
   Coins,
   MapPin,
@@ -41,6 +40,7 @@ import { Label } from "@/components/ui/label";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { FormDialog } from "@/components/common/FormDialog";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 
 const BLOOD_GROUP_OPTIONS = [
   { value: "A_POSITIVE", label: "A+ (A Positive)" },
@@ -1115,7 +1115,7 @@ export default function ProfileModule() {
                   </div>
                   <div className="flex justify-between py-1.5">
                     <span className="text-muted-foreground flex items-center gap-1">
-                      <Calendar className="h-3.5 w-3.5 text-chart-3" /> Joining Date
+                      <UimCalender className="h-3.5 w-3.5 text-chart-3" /> Joining Date
                     </span>
                     <span className="text-foreground">
                       {staffProfile.joiningDate

@@ -10,12 +10,12 @@ import {
 import {
   BookOpen,
   Plus,
-  Calendar,
-  Clock,
   CheckCircle2,
   FileText,
   Users,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -139,7 +139,7 @@ export default function HomeworkModule() {
           title="Review Status"
           value="On Track"
           description="Grading in progress"
-          icon={Clock}
+          icon={UimClock}
         />
       </div>
 
@@ -179,7 +179,7 @@ export default function HomeworkModule() {
 
                 <div className="flex items-center gap-4 text-xs text-muted-foreground pt-2 border-t border-border/50">
                   <span className="flex items-center gap-1.5 font-medium">
-                    <Calendar className="h-3.5 w-3.5 text-primary" />
+                    <UimCalender className="h-3.5 w-3.5 text-primary" />
                     Due: {new Date(hw.dueDate).toLocaleDateString()}
                   </span>
                   <span className="flex items-center gap-1.5">

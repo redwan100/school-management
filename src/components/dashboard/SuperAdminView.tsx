@@ -7,7 +7,6 @@ import {
   ShieldCheck,
   Users,
   GraduationCap,
-  CalendarCheck,
   Receipt,
   BookOpen,
   Bell,
@@ -22,6 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { MetricCard } from "@/components/common/MetricCard";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
 import { currencyFormatter } from "@/utils/currencyFormatter";
@@ -70,7 +70,7 @@ export default function SuperAdminView({ onNavigate }: SuperAdminViewProps) {
       id: "attendance",
       title: "Attendance Administration",
       desc: "Mark, edit, or delete daily student and teacher attendance logs.",
-      icon: CalendarCheck,
+      icon: UimCalender,
       action: "Manage Attendance",
     },
     {

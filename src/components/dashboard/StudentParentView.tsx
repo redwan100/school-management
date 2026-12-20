@@ -13,9 +13,7 @@ import {
   useGetClassFeesQuery,
 } from "@/redux/api/baseApi";
 import {
-  Calendar,
   CheckCircle,
-  Clock,
   Receipt,
   FileText,
   CreditCard,
@@ -29,6 +27,8 @@ import {
   Eye,
   Image as ImageIcon,
 } from "lucide-react";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -216,7 +216,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
           title="Homework Assigned"
           value={`${homeworkList.length} Tasks`}
           description="Active curriculum homework"
-          icon={Clock}
+          icon={UimClock}
         />
         <MetricCard
           title="Outstanding Tuition"
@@ -611,7 +611,7 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
                     </div>
                     <p className="text-muted-foreground text-xs line-clamp-1">{hw.description}</p>
                     <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                      <Calendar className="h-3 w-3 text-primary" />
+                      <UimCalender className="h-3 w-3 text-primary" />
                       Due: {new Date(hw.dueDate).toLocaleDateString()} &bull; Teacher: {hw.teacher?.user?.name || "Faculty"}
                     </span>
                   </div>
