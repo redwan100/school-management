@@ -120,6 +120,19 @@ function ExpenseRowActionPopover({
   onDeleteDraft: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const st = STATUS_STYLE_MAP[expense.status] || STATUS_STYLE_MAP.DRAFT;
+  const canSubmit =
+    (expense.status === "DRAFT" || expense.status === "REJECTED") &&
+    (isTeacher || isFinanceStaff);
+  const canApproveOrReject =
+    isAdmin &&
+    (expense.status === "PENDING_APPROVAL" || expense.status === "DRAFT");
+  const canMarkPaid =
+    isFinanceStaff &&
+    expense.status !== "PAID" &&
+    expense.status !== "REJECTED";
+  const canDelete =
+    expense.status === "DRAFT" || expense.status === "REJECTED";
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -130,10 +143,11 @@ function ExpenseRowActionPopover({
             size="icon-sm"
             variant="outline"
             aria-label={`Actions for ${expense.title}`}
-            className={`h-8 w-8 rounded-xl border transition-all duration-150 cursor-pointer ${
+            title="Voucher Actions"
+            className={`h-8 w-8 rounded-xl border shadow-2xs transition-colors duration-150 cursor-pointer ${
               open
-                ? "border-primary/45 bg-primary/12 text-primary ring-2 ring-primary/15"
-                : "border-border/80 bg-card text-muted-foreground hover:text-primary hover:border-primary/35 hover:bg-primary/8"
+                ? "border-primary/50 bg-primary/12 text-primary ring-2 ring-primary/15"
+                : "border-border/80 bg-card text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/8"
             }`}
           >
             <MoreVertical className="h-4 w-4" />
@@ -142,99 +156,175 @@ function ExpenseRowActionPopover({
       />
       <PopoverContent
         align="start"
-        sideOffset={6}
-        className="w-56 p-2 rounded-2xl border border-border/80 bg-popover/95 backdrop-blur-md shadow-xl ring-1 ring-primary/10"
+        sideOffset={8}
+        className="w-64 p-0 gap-0 overflow-hidden rounded-2xl border border-border/85 bg-popover/95 backdrop-blur-xl shadow-xl ring-1 ring-primary/10"
       >
-        <div className="px-2.5 py-2 mb-1.5 rounded-xl bg-gradient-to-r from-primary/[0.08] via-muted/40 to-chart-5/[0.06] border border-border/60">
-          <p className="text-[9px] font-bold uppercase tracking-wider text-primary">
-            {expense.voucherNumber || "Voucher Actions"}
-          </p>
-          <p className="text-xs font-bold text-foreground truncate">{expense.title}</p>
+        {/* Top Voucher Summary Header */}
+        <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/[0.08] via-muted/35 to-chart-2/[0.05] border-b border-border/70 space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-primary truncate">
+              {expense.voucherNumber || "Voucher Actions"}
+            </span>
+            <Badge
+              variant="outline"
+              className={`text-[9px] font-semibold px-1.5 py-0 shrink-0 ${st.cls}`}
+            >
+              {st.label}
+            </Badge>
+          </div>
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-xs font-bold text-foreground truncate">
+              {expense.title}
+            </p>
+            <span className="text-[11px] font-bold text-primary shrink-0">
+              {currencyFormatter(Number(expense.amount || 0))}
+            </span>
+          </div>
         </div>
 
-        <div className="space-y-1">
+        {/* Action Items */}
+        <div className="p-1.5 space-y-0.5">
           <button
             type="button"
             onClick={() => {
               setOpen(false);
               onPrintVoucher();
             }}
-            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-semibold text-foreground hover:bg-chart-2/12 hover:text-chart-2 transition-colors cursor-pointer"
+            className="group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition-colors duration-150 hover:bg-chart-2/10 cursor-pointer"
           >
-            <span className="h-7 w-7 rounded-lg bg-chart-2/12 text-chart-2 flex items-center justify-center shrink-0">
+            <span className="h-7 w-7 rounded-lg bg-chart-2/12 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0">
               <KubaiDuotonePrinter className="h-3.5 w-3.5" />
             </span>
-            <span>Print Voucher</span>
+            <div className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold text-foreground group-hover:text-chart-2 transition-colors">
+                Print Voucher
+              </span>
+              <span className="block text-[10px] text-muted-foreground truncate">
+                Printable slip with sign-off blocks
+              </span>
+            </div>
           </button>
 
-          {(expense.status === "DRAFT" || expense.status === "REJECTED") &&
-            (isTeacher || isFinanceStaff) && (
+          {expense.receiptUrl && (
+            <a
+              href={expense.receiptUrl}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setOpen(false)}
+              className="group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition-colors duration-150 hover:bg-primary/10 cursor-pointer"
+            >
+              <span className="h-7 w-7 rounded-lg bg-primary/12 text-primary border border-primary/25 flex items-center justify-center shrink-0">
+                <Eye className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <span className="block text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
+                  View Receipt / Memo
+                </span>
+                <span className="block text-[10px] text-muted-foreground truncate">
+                  Inspect attached bill document
+                </span>
+              </div>
+            </a>
+          )}
+
+          {canSubmit && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onSubmitDraft();
+              }}
+              className="group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition-colors duration-150 hover:bg-primary/10 cursor-pointer"
+            >
+              <span className="h-7 w-7 rounded-lg bg-primary/12 text-primary border border-primary/25 flex items-center justify-center shrink-0">
+                <Send className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <span className="block text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
+                  Submit for Approval
+                </span>
+                <span className="block text-[10px] text-muted-foreground truncate">
+                  Route to Maker-Checker queue
+                </span>
+              </div>
+            </button>
+          )}
+
+          {canApproveOrReject && (
+            <>
+              <div className="my-1 border-t border-border/60" />
               <button
                 type="button"
                 onClick={() => {
                   setOpen(false);
-                  onSubmitDraft();
+                  onApprove();
                 }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-semibold text-foreground hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer"
+                className="group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition-colors duration-150 hover:bg-chart-2/10 cursor-pointer"
               >
-                <span className="h-7 w-7 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0">
-                  <Send className="h-3.5 w-3.5" />
+                <span className="h-7 w-7 rounded-lg bg-chart-2/12 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
                 </span>
-                <span>Submit for Approval</span>
+                <div className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-chart-2">
+                    Approve Claim
+                  </span>
+                  <span className="block text-[10px] text-muted-foreground truncate">
+                    Authorize for payment release
+                  </span>
+                </div>
               </button>
-            )}
-
-          {isAdmin &&
-            (expense.status === "PENDING_APPROVAL" || expense.status === "DRAFT") && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpen(false);
-                    onApprove();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-semibold text-chart-2 hover:bg-chart-2/12 transition-colors cursor-pointer"
-                >
-                  <span className="h-7 w-7 rounded-lg bg-chart-2/12 text-chart-2 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenReject();
+                }}
+                className="group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition-colors duration-150 hover:bg-destructive/10 cursor-pointer"
+              >
+                <span className="h-7 w-7 rounded-lg bg-destructive/12 text-destructive border border-destructive/25 flex items-center justify-center shrink-0">
+                  <XCircle className="h-3.5 w-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-destructive">
+                    Reject with Note
                   </span>
-                  <span>Approve Claim</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpen(false);
-                    onOpenReject();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                >
-                  <span className="h-7 w-7 rounded-lg bg-destructive/12 text-destructive flex items-center justify-center shrink-0">
-                    <XCircle className="h-3.5 w-3.5" />
+                  <span className="block text-[10px] text-destructive/75 truncate">
+                    Return with mandatory remark
                   </span>
-                  <span>Reject with Note</span>
-                </button>
-              </>
-            )}
+                </div>
+              </button>
+            </>
+          )}
 
-          {isFinanceStaff &&
-            expense.status !== "PAID" &&
-            expense.status !== "REJECTED" && (
+          {canMarkPaid && (
+            <>
+              {!canApproveOrReject && (
+                <div className="my-1 border-t border-border/60" />
+              )}
               <button
                 type="button"
                 onClick={() => {
                   setOpen(false);
                   onMarkPaid();
                 }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-semibold text-chart-3 hover:bg-chart-3/12 transition-colors cursor-pointer"
+                className="group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition-colors duration-150 hover:bg-chart-3/10 cursor-pointer"
               >
-                <span className="h-7 w-7 rounded-lg bg-chart-3/12 text-chart-3 flex items-center justify-center shrink-0">
+                <span className="h-7 w-7 rounded-lg bg-chart-3/12 text-chart-3 border border-chart-3/25 flex items-center justify-center shrink-0">
                   <Coins className="h-3.5 w-3.5" />
                 </span>
-                <span>Mark as Paid</span>
+                <div className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-chart-3">
+                    Mark as Paid
+                  </span>
+                  <span className="block text-[10px] text-muted-foreground truncate">
+                    Disburse &amp; update account ledger
+                  </span>
+                </div>
               </button>
-            )}
+            </>
+          )}
 
-          {(expense.status === "DRAFT" || expense.status === "REJECTED") && (
+          {canDelete && (
             <>
               <div className="my-1 border-t border-border/60" />
               <button
@@ -243,12 +333,19 @@ function ExpenseRowActionPopover({
                   setOpen(false);
                   onDeleteDraft();
                 }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                className="group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition-colors duration-150 hover:bg-destructive/10 cursor-pointer"
               >
-                <span className="h-7 w-7 rounded-lg bg-destructive/12 text-destructive flex items-center justify-center shrink-0">
+                <span className="h-7 w-7 rounded-lg bg-destructive/12 text-destructive border border-destructive/25 flex items-center justify-center shrink-0">
                   <IcTwotoneDelete className="h-3.5 w-3.5" />
                 </span>
-                <span>Delete Draft</span>
+                <div className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-destructive">
+                    Delete Draft
+                  </span>
+                  <span className="block text-[10px] text-destructive/75 truncate">
+                    Permanently remove entry
+                  </span>
+                </div>
               </button>
             </>
           )}
