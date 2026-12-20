@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetAttendanceQuery,
@@ -14,7 +15,6 @@ import {
 import {
   CheckCircle2,
   XCircle,
-  AlertCircle,
   Save,
   CheckCheck,
   UserCheck,
@@ -118,7 +118,6 @@ export default function AttendanceModule() {
   const todayStr = getLocalDateString();
   const [activeTab, setActiveTab] = useState<TabType>("STUDENTS");
   const [selectedDate, setSelectedDate] = useState(todayStr);
-  const [dateError, setDateError] = useState("");
   const [selectedSectionId, setSelectedSectionId] = useState("");
   const [showCreateClass, setShowCreateClass] = useState(false);
   const [staffSearchQuery, setStaffSearchQuery] = useState("");
@@ -133,7 +132,6 @@ export default function AttendanceModule() {
   const [targetWeekAnchorDate, setTargetWeekAnchorDate] = useState(todayStr);
   const [targetWeekDays, setTargetWeekDays] = useState<number[]>([5, 6]);
   const [newWeekendDateInput, setNewWeekendDateInput] = useState("");
-  const [weekendError, setWeekendError] = useState("");
 
   // Student Attendance State
   const [studentSheet, setStudentSheet] = useState<Record<string, AttendanceStatus>>({});
@@ -141,8 +139,6 @@ export default function AttendanceModule() {
   const [staffSheet, setStaffSheet] = useState<
     Record<string, { status: AttendanceStatus; checkIn?: string; checkOut?: string; remarks?: string }>
   >({});
-
-  const [feedback, setFeedback] = useState("");
 
   // Edit / Delete Dialog State
   const [editingRecord, setEditingRecord] = useState<any | null>(null);
@@ -280,7 +276,6 @@ export default function AttendanceModule() {
   const handleDateChange = (nextDate: string, allowEmpty = false, setter = setSelectedDate) => {
     if (!nextDate) {
       if (allowEmpty) {
-        setDateError("");
         setter("");
       } else {
         setter(
@@ -291,8 +286,8 @@ export default function AttendanceModule() {
     }
 
     if (nextDate > todayStr) {
-      setDateError(
-        `Advanced / future date (${nextDate}) is not allowed. Date has been kept within today (${todayStr}).`
+      toast.error(
+        `Future date (${nextDate}) is not allowed. Date kept within today (${todayStr}).`
       );
       setter(
         allowEmpty
@@ -306,19 +301,18 @@ export default function AttendanceModule() {
       const dow = getDayOfWeekFromIsoDate(nextDate);
       const isSpecific = weekendDates.includes(nextDate);
       const eff = getEffectiveWeekendDaysForDate(nextDate, weekendDays, weekendMonths, weekendWeeks);
-      setDateError(
+      toast.error(
         isSpecific
-          ? `${nextDate} (${getWeekdayName(dow)}) is configured as a specific weekend/off-date and cannot be selected.`
+          ? `${nextDate} (${getWeekdayName(dow)}) is configured as a specific off-date.`
           : eff.source === "WEEK"
-          ? `${getWeekdayName(dow)} (${nextDate}) is configured as a weekend for that week and cannot be selected.`
+          ? `${getWeekdayName(dow)} (${nextDate}) is configured as a weekend for that week.`
           : eff.source === "MONTH"
-          ? `${getWeekdayName(dow)} (${nextDate}) is configured as a weekend for ${nextDate.slice(0, 7)} and cannot be selected.`
-          : `${getWeekdayName(dow)} (${nextDate}) is configured as a weekend and cannot be selected for attendance.`
+          ? `${getWeekdayName(dow)} (${nextDate}) is configured as a weekend for ${nextDate.slice(0, 7)}.`
+          : `${getWeekdayName(dow)} (${nextDate}) is a configured weekend.`
       );
       return;
     }
 
-    setDateError("");
     setter(nextDate);
   };
 
@@ -335,19 +329,17 @@ export default function AttendanceModule() {
     setTargetWeekDays(weekendWeeks[initWk] ? [...weekendWeeks[initWk]] : [...weekendDays]);
     setWeekendConfigTab("WEEKLY");
     setNewWeekendDateInput("");
-    setWeekendError("");
     setShowWeekendModal(true);
   };
 
   const handleAddSpecificWeekendDate = () => {
-    setWeekendError("");
     const clean = newWeekendDateInput.trim().slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
-      setWeekendError("Please choose a valid specific date first.");
+      toast.error("Please choose a valid specific date first.");
       return;
     }
     if (draftWeekendDates.includes(clean)) {
-      setWeekendError(`${clean} is already added in specific weekend dates.`);
+      toast.error(`${clean} is already added in specific weekend dates.`);
       return;
     }
     setDraftWeekendDates((prev) => [...prev, clean].sort());
@@ -362,13 +354,12 @@ export default function AttendanceModule() {
     dayIndex: number,
     setter: React.Dispatch<React.SetStateAction<number[]>>
   ) => {
-    setWeekendError("");
     setter((prev) => {
       if (prev.includes(dayIndex)) {
         return prev.filter((d) => d !== dayIndex);
       }
       if (prev.length >= 6) {
-        setWeekendError("At least 1 active weekday is required in a week.");
+        toast.error("At least 1 active weekday is required in a week.");
         return prev;
       }
       return [...prev, dayIndex].sort((a, b) => a - b);
@@ -378,19 +369,19 @@ export default function AttendanceModule() {
   const toggleDraftWeekendDay = (dayIndex: number) => toggleDayInList(dayIndex, setDraftWeekends);
 
   const handleApplyMonthRule = () => {
-    setWeekendError("");
     if (!/^\d{4}-\d{2}$/.test(targetMonthKey)) {
-      setWeekendError("Please select a valid month.");
+      toast.error("Please select a valid month.");
       return;
     }
     if (targetMonthDays.length >= 7) {
-      setWeekendError("At least 1 active weekday is required for the month.");
+      toast.error("At least 1 active weekday is required for the month.");
       return;
     }
     setDraftWeekendMonths((prev) => ({
       ...prev,
       [targetMonthKey]: [...targetMonthDays].sort((a, b) => a - b),
     }));
+    toast.success(`Prepared weekend rule for ${formatMonthLabel(targetMonthKey)}. Click Save to persist.`);
   };
 
   const handleRemoveMonthRule = (monthKey: string) => {
@@ -402,13 +393,12 @@ export default function AttendanceModule() {
   };
 
   const handleApplyWeekRule = () => {
-    setWeekendError("");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(targetWeekAnchorDate)) {
-      setWeekendError("Please pick a date inside the target week.");
+      toast.error("Please pick a date inside the target week.");
       return;
     }
     if (targetWeekDays.length >= 7) {
-      setWeekendError("At least 1 active weekday is required for the week.");
+      toast.error("At least 1 active weekday is required for the week.");
       return;
     }
     const wkStart = getWeekStartIso(targetWeekAnchorDate);
@@ -416,6 +406,7 @@ export default function AttendanceModule() {
       ...prev,
       [wkStart]: [...targetWeekDays].sort((a, b) => a - b),
     }));
+    toast.success(`Prepared weekend rule for ${formatWeekRangeLabel(wkStart)}. Click Save to persist.`);
   };
 
   const handleRemoveWeekRule = (weekStartIso: string) => {
@@ -428,9 +419,8 @@ export default function AttendanceModule() {
 
   const handleSaveWeekendDays = async (e: React.FormEvent) => {
     e.preventDefault();
-    setWeekendError("");
     if (draftWeekends.length >= 7) {
-      setWeekendError("At least 1 active weekday is required.");
+      toast.error("At least 1 active weekday is required.");
       return;
     }
     try {
@@ -445,13 +435,11 @@ export default function AttendanceModule() {
       }).unwrap();
       if (res?.success) {
         setShowWeekendModal(false);
-        setFeedback(res.message || "Weekend schedule updated!");
         refetchStudentAtt();
         if (!isStudentOrParent) refetchStaffAtt();
-        setTimeout(() => setFeedback(""), 3500);
       }
-    } catch (err: any) {
-      setWeekendError(err?.data?.message || "Failed to update weekend settings.");
+    } catch {
+      // toastMiddleware handles API errors automatically
     }
   };
 
@@ -533,19 +521,19 @@ export default function AttendanceModule() {
 
   const handleSaveStudentAttendance = async () => {
     if (selectedDate > todayStr) {
-      setDateError(`Future dates cannot be saved. Please choose ${todayStr} or earlier.`);
+      toast.error(`Future dates cannot be saved. Please choose ${todayStr} or earlier.`);
       return;
     }
 
     if (isSelectedDateWeekend) {
-      setDateError(
-        `Cannot save attendance on ${selectedDate} because it is configured as a weekend (${formatWeekendSummary(weekendDays)}).`
+      toast.error(
+        `Cannot save attendance on ${selectedDate} because it is configured as a weekend (${formatWeekendSummary(weekendDays, weekendDates, weekendMonths, weekendWeeks)}).`
       );
       return;
     }
 
     if (!selectedSectionId) {
-      setFeedback("Please select a valid class section.");
+      toast.error("Please select a valid class section.");
       return;
     }
 
@@ -555,7 +543,7 @@ export default function AttendanceModule() {
     }));
 
     if (records.length === 0) {
-      setFeedback("No students to record attendance for.");
+      toast.error("No students to record attendance for.");
       return;
     }
 
@@ -568,12 +556,10 @@ export default function AttendanceModule() {
       }).unwrap();
 
       if (res?.success) {
-        setFeedback("Student roll call successfully saved and synchronized with database!");
         refetchStudentAtt();
-        setTimeout(() => setFeedback(""), 3500);
       }
-    } catch (err: any) {
-      setFeedback(err?.data?.message || "Failed to submit student attendance.");
+    } catch {
+      // toastMiddleware handles API errors automatically
     }
   };
 
@@ -603,12 +589,12 @@ export default function AttendanceModule() {
 
   const handleSaveStaffAttendance = async () => {
     if (selectedDate > todayStr) {
-      setDateError(`Future dates cannot be saved. Please choose ${todayStr} or earlier.`);
+      toast.error(`Future dates cannot be saved. Please choose ${todayStr} or earlier.`);
       return;
     }
 
     if (isSelectedDateWeekend) {
-      setDateError(
+      toast.error(
         `Cannot save faculty attendance on ${selectedDate} because it is a configured weekend.`
       );
       return;
@@ -621,7 +607,7 @@ export default function AttendanceModule() {
     }));
 
     if (records.length === 0) {
-      setFeedback("No faculty members found to record attendance.");
+      toast.error("No faculty members found to record attendance.");
       return;
     }
 
@@ -634,12 +620,10 @@ export default function AttendanceModule() {
       }).unwrap();
 
       if (res?.success) {
-        setFeedback("Faculty & Staff daily attendance roster successfully saved!");
         refetchStaffAtt();
-        setTimeout(() => setFeedback(""), 3500);
       }
-    } catch (err: any) {
-      setFeedback(err?.data?.message || "Failed to save staff attendance.");
+    } catch {
+      // toastMiddleware handles API errors automatically
     }
   };
 
@@ -688,15 +672,13 @@ export default function AttendanceModule() {
 
       const res = await updateAttendance(payload).unwrap();
       if (res.success) {
-        setFeedback("Attendance record updated successfully!");
         setEditingRecord(null);
         refetchStudentAtt();
         refetchStaffAtt();
         refetchHistoryAtt();
-        setTimeout(() => setFeedback(""), 3500);
       }
-    } catch (err: any) {
-      setFeedback(err?.data?.message || "Failed to update attendance record.");
+    } catch {
+      // toastMiddleware handles API errors automatically
     }
   };
 
@@ -711,15 +693,13 @@ export default function AttendanceModule() {
       }).unwrap();
 
       if (res.success) {
-        setFeedback("Attendance entry deleted successfully!");
         setDeletingRecord(null);
         refetchStudentAtt();
         refetchStaffAtt();
         refetchHistoryAtt();
-        setTimeout(() => setFeedback(""), 3500);
       }
-    } catch (err: any) {
-      setFeedback(err?.data?.message || "Failed to delete attendance record.");
+    } catch {
+      // toastMiddleware handles API errors automatically
     }
   };
 
@@ -900,43 +880,6 @@ export default function AttendanceModule() {
         )}
       </div>
 
-      {/* Future / Advanced Date Validation Alert */}
-      {dateError && (
-        <div
-          role="alert"
-          className="p-3.5 rounded-xl text-xs font-medium flex items-center justify-between gap-2 bg-destructive/10 text-destructive border border-destructive/30 animate-in fade-in-50"
-        >
-          <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{dateError}</span>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setDateError("")}
-            className="h-6 px-2 text-[11px] text-destructive hover:bg-destructive/15 cursor-pointer"
-          >
-            Dismiss
-          </Button>
-        </div>
-      )}
-
-      {feedback && (
-        <div
-          className={`p-3.5 rounded-xl text-xs font-medium flex items-center gap-2 animate-in fade-in-50 ${
-            feedback.includes("success") ||
-            feedback.includes("saved") ||
-            feedback.includes("synchronized")
-              ? "bg-chart-2/12 text-chart-2 border border-chart-2/30"
-              : "bg-destructive/10 text-destructive border border-destructive/25"
-          }`}
-        >
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{feedback}</span>
-        </div>
-      )}
-
       {/* TAB 1: STUDENT ATTENDANCE */}
       {activeTab === "STUDENTS" && (
         <div className="space-y-6">
@@ -1071,52 +1014,64 @@ export default function AttendanceModule() {
             </Card>
           ) : (
           <>
-          <Card className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.04] via-card to-chart-5/[0.04] p-4 shadow-xs">
-            <div className="flex flex-col md:flex-row items-stretch md:items-end justify-between gap-4">
-              <div className="flex flex-wrap items-end gap-3">
-                <div className="space-y-1.5 min-w-[180px]">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label className="text-[11px] font-semibold text-foreground/85">
-                      Select Date
-                    </Label>
-                    <Badge
-                      variant="outline"
-                      className="text-[9px] py-0 px-1.5 bg-primary/10 text-primary border-primary/25"
-                    >
-                      Max: Today
-                    </Badge>
-                  </div>
+          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+            {/* Subtle Schedule Status Strip */}
+            <div className="px-4 py-2.5 bg-gradient-to-r from-primary/[0.06] via-muted/25 to-chart-2/[0.05] border-b border-border/60 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[11px]">
+                <span className="h-2 w-2 rounded-full bg-chart-2 shrink-0" />
+                <span className="font-semibold text-foreground">
+                  {getWeekdayName(getDayOfWeekFromIsoDate(selectedDate))} &bull;{" "}
+                  {formatSpecificDateLabel(selectedDate).replace(/\s*\([^)]*\)$/, "")}
+                </span>
+                <span className="text-muted-foreground hidden sm:inline">&bull;</span>
+                <span className="text-muted-foreground">
+                  Weekends disabled ({formatWeekendDayList(effectiveForSelectedDate.days)}
+                  {effectiveForSelectedDate.source === "WEEK"
+                    ? " • Week Rule"
+                    : effectiveForSelectedDate.source === "MONTH"
+                    ? " • Month Rule"
+                    : ""}
+                  )
+                </span>
+              </div>
+              <Badge
+                variant="outline"
+                className="text-[10px] font-semibold py-0.5 px-2 bg-primary/10 text-primary border-primary/25"
+              >
+                Max Date: Today
+              </Badge>
+            </div>
+
+            {/* Aligned Controls & Actions Row */}
+            <div className="p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-end gap-3 flex-1">
+                <div className="space-y-1.5 lg:w-56">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <UimCalender className="h-3.5 w-3.5 text-primary" />
+                    Select Date
+                  </Label>
                   <DatePicker
                     value={selectedDate}
                     maxDate={todayStr}
                     isDateDisabled={isDateWeekend}
                     onChange={(val) => handleDateChange(val)}
                     placeholder="Select weekday"
-                    className={
-                      dateError ? "border-destructive ring-1 ring-destructive/30" : ""
-                    }
+                    className="h-10 rounded-xl bg-background/80 border-border/80 font-medium shadow-2xs hover:border-primary/40 transition-colors"
                   />
-                  <p className="text-[10px] text-muted-foreground">
-                    Weekends disabled ({formatWeekendDayList(effectiveForSelectedDate.days)}
-                    {effectiveForSelectedDate.source === "WEEK"
-                      ? " • Week Rule"
-                      : effectiveForSelectedDate.source === "MONTH"
-                      ? " • Month Rule"
-                      : ""})
-                  </p>
                 </div>
 
-                <div className="space-y-1.5 min-w-[230px]">
-                  <Label className="text-[11px] font-semibold text-foreground/85">
+                <div className="space-y-1.5 lg:flex-1 lg:max-w-sm">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <GraduationCap className="h-3.5 w-3.5 text-primary" />
                     Class &amp; Section
                   </Label>
                   <div className="flex items-center gap-2">
-                    <div className="flex-1">
+                    <div className="flex-1 min-w-0">
                       <ShadcnSelect
                         value={selectedSectionId}
                         onValueChange={setSelectedSectionId}
                         disabled={allSections.length === 0}
-                        className="bg-card border-border/80"
+                        className="w-full h-10 rounded-xl bg-background/80 border-border/80 font-medium shadow-2xs"
                         placeholder={
                           allSections.length === 0
                             ? "No Class / Section Available"
@@ -1140,7 +1095,7 @@ export default function AttendanceModule() {
                         size="sm"
                         onClick={() => setShowCreateClass(true)}
                         title="Create new class"
-                        className="h-9 px-2.5 rounded-lg text-xs font-medium shrink-0 cursor-pointer bg-card border-primary/25 text-primary hover:bg-primary/10"
+                        className="h-10 px-3 rounded-xl text-xs font-semibold shrink-0 cursor-pointer bg-card border-primary/25 text-primary hover:bg-primary/10"
                       >
                         <Plus className="h-3.5 w-3.5 mr-1" />
                         Class
@@ -1155,7 +1110,7 @@ export default function AttendanceModule() {
               )}
 
               {canActivityModify ? (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Button
                     variant="outline"
                     size="sm"
@@ -1166,7 +1121,7 @@ export default function AttendanceModule() {
                         ? "Select a class with enrolled students to mark attendance"
                         : "Mark all students present"
                     }
-                    className="h-9 rounded-lg px-3.5 text-xs font-semibold cursor-pointer bg-card border-chart-2/30 text-chart-2 hover:bg-chart-2/10 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="h-10 rounded-xl px-4 text-xs font-semibold cursor-pointer bg-card border-chart-2/30 text-chart-2 hover:bg-chart-2/10 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <CheckCheck className="h-3.5 w-3.5 mr-1.5" />
                     Mark All Present
@@ -1180,7 +1135,7 @@ export default function AttendanceModule() {
                         ? "Select a class with enrolled students to save roll call"
                         : "Save attendance roll call"
                     }
-                    className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="h-10 rounded-xl px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Save className="h-3.5 w-3.5 mr-1.5" />
                     {isSubmitting ? "Saving..." : "Save Roll Call"}
@@ -1481,57 +1436,69 @@ export default function AttendanceModule() {
           </div>
 
           {/* Controls & Search */}
-          <Card className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/[0.04] via-card to-chart-5/[0.04] p-4 shadow-xs">
-            <div className="flex flex-col md:flex-row items-stretch md:items-end justify-between gap-4">
-              <div className="flex flex-wrap items-end gap-3">
-                <div className="space-y-1.5 min-w-[180px]">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label className="text-[11px] font-semibold text-foreground/85">
-                      Select Date
-                    </Label>
-                    <Badge
-                      variant="outline"
-                      className="text-[9px] py-0 px-1.5 bg-primary/10 text-primary border-primary/25"
-                    >
-                      Max: Today
-                    </Badge>
-                  </div>
+          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+            <div className="px-4 py-2.5 bg-gradient-to-r from-primary/[0.06] via-muted/25 to-chart-5/[0.04] border-b border-border/60 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[11px]">
+                <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
+                <span className="font-semibold text-foreground">
+                  {getWeekdayName(getDayOfWeekFromIsoDate(selectedDate))} &bull;{" "}
+                  {formatSpecificDateLabel(selectedDate).replace(/\s*\([^)]*\)$/, "")}
+                </span>
+                <span className="text-muted-foreground">&bull;</span>
+                <span className="text-muted-foreground">
+                  Weekends disabled ({formatWeekendDayList(effectiveForSelectedDate.days)})
+                </span>
+              </div>
+              <Badge
+                variant="outline"
+                className="text-[10px] font-semibold py-0.5 px-2 bg-primary/10 text-primary border-primary/25"
+              >
+                Max Date: Today
+              </Badge>
+            </div>
+
+            <div className="p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-end gap-3 flex-1">
+                <div className="space-y-1.5 lg:w-56">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <UimCalender className="h-3.5 w-3.5 text-primary" />
+                    Select Date
+                  </Label>
                   <DatePicker
                     value={selectedDate}
                     maxDate={todayStr}
                     isDateDisabled={isDateWeekend}
                     onChange={(val) => handleDateChange(val)}
                     placeholder="Select weekday"
-                    className={
-                      dateError ? "border-destructive ring-1 ring-destructive/30" : ""
-                    }
+                    className="h-10 rounded-xl bg-background/80 border-border/80 font-medium shadow-2xs hover:border-primary/40 transition-colors"
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label className="text-[11px] font-semibold text-foreground/85">
+                <div className="space-y-1.5 lg:flex-1 lg:max-w-xs">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Search className="h-3.5 w-3.5 text-primary" />
                     Search Faculty
                   </Label>
                   <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary" />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary/75" />
                     <Input
                       type="text"
-                      placeholder="Search by name, Emp ID, or department..."
+                      placeholder="Search by name, Emp ID, or dept..."
                       value={staffSearchQuery}
                       onChange={(e) => setStaffSearchQuery(e.target.value)}
-                      className="h-9 rounded-lg text-xs pl-8 w-64 bg-card border-border/80"
+                      className="h-10 rounded-xl text-xs pl-8 w-full bg-background/80 border-border/80 shadow-2xs"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={markAllStaffPresent}
                   disabled={filteredStaffList.length === 0 || selectedDate > todayStr || isSelectedDateWeekend}
-                  className="h-9 rounded-lg px-3.5 text-xs font-semibold cursor-pointer bg-card border-chart-2/30 text-chart-2 hover:bg-chart-2/10 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="h-10 rounded-xl px-4 text-xs font-semibold cursor-pointer bg-card border-chart-2/30 text-chart-2 hover:bg-chart-2/10 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <CheckCheck className="h-3.5 w-3.5 mr-1.5" />
                   Quick All Staff Present
@@ -1540,7 +1507,7 @@ export default function AttendanceModule() {
                   size="sm"
                   onClick={handleSaveStaffAttendance}
                   disabled={isSubmitting || staffList.length === 0 || selectedDate > todayStr || isSelectedDateWeekend}
-                  className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                  className="h-10 rounded-xl px-5 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5 mr-1.5" />
                   {isSubmitting ? "Saving..." : "Save Faculty Attendance"}
@@ -1812,7 +1779,6 @@ export default function AttendanceModule() {
                   size="sm"
                   onClick={() => {
                     setHistoryDate("");
-                    setDateError("");
                     refetchHistoryAtt();
                   }}
                   className="h-9 rounded-lg px-3.5 text-xs font-medium cursor-pointer bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30"
@@ -2310,7 +2276,6 @@ export default function AttendanceModule() {
         open={showWeekendModal}
         onOpenChange={(open) => {
           setShowWeekendModal(open);
-          if (!open) setWeekendError("");
         }}
         title="Configure Institutional Weekends & Off-Dates"
         description="Set default weekly off-days, override weekends for a specific month or specific week, or block individual dates. Weekend dates cannot be selected and are excluded from working weekday counts."
@@ -2355,13 +2320,6 @@ export default function AttendanceModule() {
         }
       >
         <form id="configure-weekend-form" onSubmit={handleSaveWeekendDays} className="space-y-4">
-          {weekendError && (
-            <div className="p-3 rounded-xl text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{weekendError}</span>
-            </div>
-          )}
-
           {/* 4-Scope Segmented Switcher */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-muted/60 border border-border/70">
             {[
@@ -2376,7 +2334,6 @@ export default function AttendanceModule() {
                   key={tab.id}
                   type="button"
                   onClick={() => {
-                    setWeekendError("");
                     setWeekendConfigTab(tab.id as any);
                   }}
                   className={`px-3 py-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
@@ -2409,7 +2366,6 @@ export default function AttendanceModule() {
                     size="sm"
                     variant="outline"
                     onClick={() => {
-                      setWeekendError("");
                       setDraftWeekends([5, 6]);
                     }}
                     className="h-7 px-2.5 rounded-lg text-[11px] cursor-pointer"
@@ -2421,7 +2377,6 @@ export default function AttendanceModule() {
                     size="sm"
                     variant="outline"
                     onClick={() => {
-                      setWeekendError("");
                       setDraftWeekends([0, 6]);
                     }}
                     className="h-7 px-2.5 rounded-lg text-[11px] cursor-pointer"
@@ -2433,7 +2388,6 @@ export default function AttendanceModule() {
                     size="sm"
                     variant="outline"
                     onClick={() => {
-                      setWeekendError("");
                       setDraftWeekends([5]);
                     }}
                     className="h-7 px-2.5 rounded-lg text-[11px] cursor-pointer"
