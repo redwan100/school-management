@@ -19,6 +19,17 @@ export async function GET(request: Request) {
     const examGroups = await prisma.examGroup.findMany({
       where,
       include: {
+        tenant: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            address: true,
+            city: true,
+            country: true,
+          },
+        },
         schedules: {
           ...(scope.isScoped ? { where: { gradeLevelId: { in: scope.gradeLevelIds } } } : {}),
           include: {
@@ -37,7 +48,7 @@ export async function GET(request: Request) {
               },
             },
           },
-          orderBy: [{ gradeLevel: { orderIndex: "asc" } }, { examDate: "asc" }],
+          orderBy: [{ gradeLevel: { orderIndex: "asc" } }, { examDate: "asc" }, { startTime: "asc" }],
         },
         reportCards: {
           ...(scope.isScoped ? { where: { studentId: { in: scope.studentIds } } } : {}),
@@ -117,7 +128,123 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, data: report, message: "Report Card generated!" });
     }
 
-    // 2. Create Exam Schedule (Subject paper for an Exam Session + Class)
+    // 2. Class-Wise Bulk Exam Routine Create / Upsert
+    if (type === "CREATE_CLASS_ROUTINE") {
+      const callerRole = String(request.headers.get("x-user-role") || "").toUpperCase();
+      if (callerRole === "STUDENT" || callerRole === "PARENT") {
+        return NextResponse.json(
+          { success: false, message: "Only faculty and administrators can create exam routines." },
+          { status: 403 }
+        );
+      }
+
+      const { gradeLevelId, items } = body;
+      if (!examGroupId || !gradeLevelId || !Array.isArray(items) || items.length === 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Exam session, class, and at least one subject schedule row are required.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const validItems = items.filter((item: any) => item?.subjectId && item?.examDate);
+
+      if (validItems.length === 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Each selected subject must have a valid exam date.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const toExamDate = (raw: unknown): Date => {
+        const str = String(raw || "").trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+          return new Date(`${str}T00:00:00.000Z`);
+        }
+        return new Date(str);
+      };
+
+      for (const item of validItems) {
+        if (Number.isNaN(toExamDate(item.examDate).getTime())) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: `Invalid exam date provided ("${item.examDate}").`,
+            },
+            { status: 400 }
+          );
+        }
+      }
+
+      const grade = await prisma.gradeLevel.findUnique({
+        where: { id: gradeLevelId },
+        select: { id: true, name: true },
+      });
+
+      const savedSchedules = await prisma.$transaction(
+        validItems.map((item: any) => {
+          const parsedDate = toExamDate(item.examDate);
+          const cleanDuration = Number(item.durationMinutes) || 120;
+          const cleanTotal = Number(item.totalMarks) || 100;
+          const cleanPass = Number.isFinite(Number(item.passMarks)) ? Number(item.passMarks) : 33;
+          const cleanRoom = item.roomNumber ? String(item.roomNumber).trim() : null;
+          const cleanNotes = item.instructions ? String(item.instructions).trim() : null;
+          const cleanStartTime = String(item.startTime || "10:00 AM").trim();
+
+          return prisma.examSchedule.upsert({
+            where: {
+              examGroupId_gradeLevelId_subjectId: {
+                examGroupId,
+                gradeLevelId,
+                subjectId: item.subjectId,
+              },
+            },
+            update: {
+              examDate: parsedDate,
+              startTime: cleanStartTime,
+              durationMinutes: cleanDuration,
+              roomNumber: cleanRoom,
+              instructions: cleanNotes,
+              totalMarks: cleanTotal,
+              passMarks: cleanPass,
+            },
+            create: {
+              examGroupId,
+              gradeLevelId,
+              subjectId: item.subjectId,
+              examDate: parsedDate,
+              startTime: cleanStartTime,
+              durationMinutes: cleanDuration,
+              roomNumber: cleanRoom,
+              instructions: cleanNotes,
+              totalMarks: cleanTotal,
+              passMarks: cleanPass,
+              tenantId,
+            },
+            include: {
+              subject: true,
+              gradeLevel: true,
+            },
+          });
+        })
+      );
+
+      return NextResponse.json(
+        {
+          success: true,
+          data: savedSchedules,
+          message: `Saved ${grade?.name || "Class"} exam routine (${savedSchedules.length} subject${savedSchedules.length === 1 ? "" : "s"})!`,
+        },
+        { status: 201 }
+      );
+    }
+
+    // 3. Create Single Exam Schedule (Subject paper for an Exam Session + Class)
     if (type === "CREATE_SCHEDULE") {
       const {
         gradeLevelId,
@@ -125,6 +252,8 @@ export async function POST(request: Request) {
         examDate,
         startTime,
         durationMinutes,
+        roomNumber,
+        instructions,
         totalMarks,
         passMarks,
       } = body;
@@ -167,6 +296,8 @@ export async function POST(request: Request) {
           examDate: new Date(examDate),
           startTime: String(startTime || "10:00 AM").trim(),
           durationMinutes: Number(durationMinutes) || 120,
+          roomNumber: roomNumber ? String(roomNumber).trim() : null,
+          instructions: instructions ? String(instructions).trim() : null,
           totalMarks: Number(totalMarks) || 100,
           passMarks: Number(passMarks) || 33,
           tenantId,
@@ -246,8 +377,10 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error);
+    console.error("POST /api/exams error:", error);
     return NextResponse.json(
-      { success: false, message: "Failed to process exam operation", error: String(error) },
+      { success: false, message: `Failed to process exam operation: ${errMsg}`, error: errMsg },
       { status: 500 }
     );
   }
@@ -263,13 +396,15 @@ export async function PATCH(request: Request) {
     }
 
     if (type === "UPDATE_SCHEDULE") {
-      const { examDate, startTime, durationMinutes, totalMarks, passMarks } = body;
+      const { examDate, startTime, durationMinutes, roomNumber, instructions, totalMarks, passMarks } = body;
       const updated = await prisma.examSchedule.update({
         where: { id },
         data: {
           ...(examDate ? { examDate: new Date(examDate) } : {}),
           ...(startTime !== undefined ? { startTime: String(startTime).trim() } : {}),
           ...(durationMinutes !== undefined ? { durationMinutes: Number(durationMinutes) || 120 } : {}),
+          ...(roomNumber !== undefined ? { roomNumber: roomNumber ? String(roomNumber).trim() : null } : {}),
+          ...(instructions !== undefined ? { instructions: instructions ? String(instructions).trim() : null } : {}),
           ...(totalMarks !== undefined ? { totalMarks: Number(totalMarks) || 100 } : {}),
           ...(passMarks !== undefined ? { passMarks: Number(passMarks) || 33 } : {}),
         },
@@ -313,6 +448,34 @@ export async function DELETE(request: Request) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     const type = searchParams.get("type") || "schedule";
+    const examGroupId = searchParams.get("examGroupId");
+    const gradeLevelId = searchParams.get("gradeLevelId");
+
+    const callerRole = String(request.headers.get("x-user-role") || "").toUpperCase();
+    if (callerRole === "STUDENT" || callerRole === "PARENT") {
+      return NextResponse.json(
+        { success: false, message: "Only faculty and administrators can delete exam routines." },
+        { status: 403 }
+      );
+    }
+
+    if (type === "class_routine") {
+      if (!examGroupId || !gradeLevelId) {
+        return NextResponse.json(
+          { success: false, message: "examGroupId and gradeLevelId are required" },
+          { status: 400 }
+        );
+      }
+
+      const deleted = await prisma.examSchedule.deleteMany({
+        where: { examGroupId, gradeLevelId },
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Deleted ${deleted.count} paper schedule(s) for this class routine!`,
+      });
+    }
 
     if (!id) {
       return NextResponse.json({ success: false, message: "Record id is required" }, { status: 400 });

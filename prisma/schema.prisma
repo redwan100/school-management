@@ -716,6 +716,8 @@ model ExamSchedule {
   examDate     DateTime     @db.Date
   startTime    String       // "10:00 AM"
   durationMinutes Int       @default(120)
+  roomNumber   String?      // Exam Hall / Room No e.g. "Room 204"
+  instructions String?      // Paper / Seat plan note
   totalMarks   Decimal      @default(100.0) @db.Decimal(5, 2)
   passMarks    Decimal      @default(33.0) @db.Decimal(5, 2)
   tenantId     String

@@ -341,6 +341,14 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["Exam", "Result", "Stats"],
     }),
+    saveClassExamRoutine: builder.mutation<any, any>({
+      query: (routineData) => ({
+        url: "/exams",
+        method: "POST",
+        body: { type: "CREATE_CLASS_ROUTINE", ...routineData },
+      }),
+      invalidatesTags: ["Exam", "Result", "Stats"],
+    }),
     updateExamSchedule: builder.mutation<any, any>({
       query: (scheduleData) => ({
         url: "/exams",
@@ -349,11 +357,25 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["Exam", "Result", "Stats"],
     }),
-    deleteExamEntity: builder.mutation<any, { id: string; type: "schedule" | "group" }>({
-      query: ({ id, type }) => ({
-        url: `/exams?type=${type}&id=${encodeURIComponent(id)}`,
-        method: "DELETE",
-      }),
+    deleteExamEntity: builder.mutation<
+      any,
+      {
+        id?: string;
+        type: "schedule" | "group" | "class_routine";
+        examGroupId?: string;
+        gradeLevelId?: string;
+      }
+    >({
+      query: ({ id, type, examGroupId, gradeLevelId }) => {
+        const params = new URLSearchParams({ type });
+        if (id) params.append("id", id);
+        if (examGroupId) params.append("examGroupId", examGroupId);
+        if (gradeLevelId) params.append("gradeLevelId", gradeLevelId);
+        return {
+          url: `/exams?${params.toString()}`,
+          method: "DELETE",
+        };
+      },
       invalidatesTags: ["Exam", "Result", "Stats"],
     }),
 
@@ -999,6 +1021,7 @@ export const {
   useGenerateReportCardMutation,
   useCreateExamGroupMutation,
   useCreateExamScheduleMutation,
+  useSaveClassExamRoutineMutation,
   useUpdateExamScheduleMutation,
   useDeleteExamEntityMutation,
   useGetResultsQuery,

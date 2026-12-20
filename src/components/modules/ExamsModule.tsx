@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
+import { printClassExamRoutine } from "@/lib/print-exam-routine";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1023,6 +1025,17 @@ export default function ExamsModule() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Link href="/dashboard/exam-routine">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-9 rounded-lg px-3 text-xs font-semibold gap-1.5 cursor-pointer border-chart-2/35 text-chart-2 hover:bg-chart-2/12 bg-card"
+                  >
+                    <KubaiDuotonePrinter className="h-4 w-4" />
+                    Class-Wise Exam Routine &amp; Print
+                  </Button>
+                </Link>
                 <Button
                   type="button"
                   size="sm"
@@ -1120,38 +1133,93 @@ export default function ExamsModule() {
                       </CardDescription>
                     </div>
 
-                    {canCreateOrEditExams && (
-                      <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
+                    <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
+                      {group.filteredSchedules.length > 0 && (
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
-                          onClick={() => openCreateScheduleModal(group.id)}
-                          className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 text-primary hover:bg-primary hover:text-primary-foreground bg-card"
+                          onClick={() => {
+                            const selectedClsName =
+                              classFilter !== "ALL"
+                                ? classes.find((c: any) => c.id === classFilter)?.name || "Selected Class"
+                                : "All Classes";
+                            printClassExamRoutine({
+                              schoolName: group.tenant?.name || activeTenantName || "Ideal International School",
+                              schoolAddress: [group.tenant?.address, group.tenant?.city, group.tenant?.country]
+                                .filter(Boolean)
+                                .join(", "),
+                              schoolContact: [group.tenant?.phone, group.tenant?.email]
+                                .filter(Boolean)
+                                .join(" • "),
+                              examName: group.name,
+                              examDateRange: `${new Date(group.startDate).toLocaleDateString()} – ${new Date(
+                                group.endDate
+                              ).toLocaleDateString()}`,
+                              classTitle: selectedClsName,
+                              showClassColumn: classFilter === "ALL",
+                              rows: group.filteredSchedules.map((sch: any, i: number) => ({
+                                sl: i + 1,
+                                className: sch.gradeLevel?.name || "Class",
+                                subjectName: sch.subject?.name || "Subject",
+                                subjectCode: sch.subject?.code || "",
+                                examDate: new Date(sch.examDate).toLocaleDateString("en-GB", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                }),
+                                dayName: new Date(sch.examDate).toLocaleDateString("en-US", {
+                                  weekday: "long",
+                                }),
+                                startTime: sch.startTime || "10:00 AM",
+                                endTime: computeEndTime(sch.startTime, sch.durationMinutes || 120),
+                                durationLabel: formatDurationHours(sch.durationMinutes || 120),
+                                roomNumber: sch.roomNumber || "",
+                                totalMarks: Number(sch.totalMarks || 100),
+                                passMarks: Number(sch.passMarks || 33),
+                                instructions: sch.instructions || "",
+                              })),
+                            });
+                          }}
+                          className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-chart-2/35 text-chart-2 hover:bg-chart-2/12 bg-card"
                         >
-                          <Plus className="h-3.5 w-3.5" />
-                          Add Schedule
+                          <KubaiDuotonePrinter className="h-4 w-4" />
+                          Print Routine
                         </Button>
-                        {canManageExams && (
+                      )}
+                      {canCreateOrEditExams && (
+                        <>
                           <Button
                             type="button"
                             size="sm"
-                            variant="ghost"
-                            title="Delete Exam Session"
-                            onClick={() =>
-                              setDeletingTarget({
-                                type: "group",
-                                id: group.id,
-                                label: group.name,
-                              })
-                            }
-                            className="h-8 w-8 p-0 rounded-lg text-destructive/80 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                            variant="outline"
+                            onClick={() => openCreateScheduleModal(group.id)}
+                            className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 text-primary hover:bg-primary hover:text-primary-foreground bg-card"
                           >
-                            <IcTwotoneDelete className="h-4 w-4" />
+                            <Plus className="h-3.5 w-3.5" />
+                            Add Schedule
                           </Button>
-                        )}
-                      </div>
-                    )}
+                          {canManageExams && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              title="Delete Exam Session"
+                              onClick={() =>
+                                setDeletingTarget({
+                                  type: "group",
+                                  id: group.id,
+                                  label: group.name,
+                                })
+                              }
+                              className="h-8 w-8 p-0 rounded-lg text-destructive/80 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                            >
+                              <IcTwotoneDelete className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </CardHeader>
                   <CardContent className="p-0">
                     <div className="overflow-x-auto">
@@ -1275,24 +1343,22 @@ export default function ExamsModule() {
                                         >
                                           <WithiconsEditDuo className="h-4 w-4" />
                                         </Button>
-                                        {canManageExams && (
-                                          <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="ghost"
-                                            title="Delete Schedule"
-                                            onClick={() =>
-                                              setDeletingTarget({
-                                                type: "schedule",
-                                                id: schedule.id,
-                                                label: `${schedule.subject?.name || "Subject"} (${schedule.gradeLevel?.name || "Class"})`,
-                                              })
-                                            }
-                                            className="h-8 w-8 p-0 rounded-lg text-destructive/80 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                                          >
-                                            <IcTwotoneDelete className="h-4 w-4" />
-                                          </Button>
-                                        )}
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="ghost"
+                                          title="Delete Schedule"
+                                          onClick={() =>
+                                            setDeletingTarget({
+                                              type: "schedule",
+                                              id: schedule.id,
+                                              label: `${schedule.subject?.name || "Subject"} (${schedule.gradeLevel?.name || "Class"})`,
+                                            })
+                                          }
+                                          className="h-8 w-8 p-0 rounded-lg text-destructive/80 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                                        >
+                                          <IcTwotoneDelete className="h-4 w-4" />
+                                        </Button>
                                       </div>
                                     </TableCell>
                                   )}
@@ -1788,7 +1854,7 @@ export default function ExamsModule() {
       )}
 
       {/* Delete Confirmation Modal for Exam Session / Schedule */}
-      {canManageExams && (
+      {canCreateOrEditExams && (
         <FormDialog
           open={Boolean(deletingTarget)}
           onOpenChange={(open) => !open && setDeletingTarget(null)}

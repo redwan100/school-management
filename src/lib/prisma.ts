@@ -10,14 +10,23 @@ const connectionString =
 const pool = new Pool({ connectionString });
 const adapter = new PrismaPg(pool);
 
+const SCHEMA_VERSION = "2026-12-20-exam-routine-v2";
+
 const globalForPrisma = globalThis as unknown as {
   prisma: InstanceType<typeof PrismaClient> | undefined;
+  prismaSchemaVersion?: string;
 };
 
-export const prisma =
-  globalForPrisma.prisma ??
-  new PrismaClient({ adapter });
+const hasCurrentClient =
+  globalForPrisma.prisma && globalForPrisma.prismaSchemaVersion === SCHEMA_VERSION;
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+export const prisma = hasCurrentClient
+  ? globalForPrisma.prisma!
+  : new PrismaClient({ adapter });
+
+if (process.env.NODE_ENV !== "production") {
+  globalForPrisma.prisma = prisma;
+  globalForPrisma.prismaSchemaVersion = SCHEMA_VERSION;
+}
 
 export default prisma;
