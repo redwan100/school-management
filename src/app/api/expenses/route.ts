@@ -10,6 +10,7 @@ import {
   resolveExpenseCaller,
 } from "@/lib/expense-helpers";
 import { ExpenseStatus, PaymentMethod, VoucherType } from "@/generated/prisma/client";
+import { createAuditLog } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -387,6 +388,30 @@ export async function POST(request: Request) {
         newState: { approvalThreshold: nextThreshold, receiptRequiredAbove: nextReceiptLimit },
         note: `Updated approval threshold to ${nextThreshold} and receipt limit to ${nextReceiptLimit}`,
         tenantId,
+      });
+
+      await createAuditLog({
+        tenantId,
+        actorId: caller.userId,
+        actorName: caller.userName,
+        actorRole: caller.role,
+        action: "UPDATE",
+        module: "EXPENSES",
+        entityType: "FinanceSetting",
+        entityId: updated.id,
+        severity: "CRITICAL",
+        summary: `Updated financial approval threshold (${nextThreshold}) & receipt requirement (${nextReceiptLimit})`,
+        before: prev
+          ? {
+              approvalThreshold: Number(prev.approvalThreshold),
+              receiptRequiredAbove: Number(prev.receiptRequiredAbove),
+            }
+          : null,
+        after: {
+          approvalThreshold: nextThreshold,
+          receiptRequiredAbove: nextReceiptLimit,
+        },
+        request,
       });
 
       return NextResponse.json({
@@ -973,6 +998,21 @@ export async function PATCH(request: Request) {
         note: body.note || "Approved via Maker-Checker workflow",
         tenantId: effectiveTenantId,
       });
+      await createAuditLog({
+        tenantId: effectiveTenantId,
+        actorId: caller.userId,
+        actorName: caller.userName,
+        actorRole: caller.role,
+        action: "APPROVE",
+        module: "EXPENSES",
+        entityType: "ExpenseVoucher",
+        entityId: id,
+        severity: "WARNING",
+        summary: `Approved expense voucher ${existing.voucherNumber || existing.title} (${numAmount})`,
+        oldValues: { status: existing.status },
+        newValues: { status: "APPROVED", approvedBy: caller.userName },
+        request,
+      });
       return NextResponse.json({
         success: true,
         data: updated,
@@ -1015,6 +1055,21 @@ export async function PATCH(request: Request) {
         newState: { status: "REJECTED", rejectionReason },
         note: rejectionReason,
         tenantId: effectiveTenantId,
+      });
+      await createAuditLog({
+        tenantId: effectiveTenantId,
+        actorId: caller.userId,
+        actorName: caller.userName,
+        actorRole: caller.role,
+        action: "REJECT",
+        module: "EXPENSES",
+        entityType: "ExpenseVoucher",
+        entityId: id,
+        severity: "WARNING",
+        summary: `Rejected expense voucher ${existing.voucherNumber || existing.title}: ${rejectionReason}`,
+        oldValues: { status: existing.status },
+        newValues: { status: "REJECTED", rejectionReason },
+        request,
       });
       return NextResponse.json({
         success: true,
@@ -1094,6 +1149,25 @@ export async function PATCH(request: Request) {
             },
           });
         }
+
+        await createAuditLog(
+          {
+            tenantId: effectiveTenantId,
+            actorId: caller.userId,
+            actorName: caller.userName,
+            actorRole: caller.role,
+            action: "UPDATE",
+            module: "EXPENSES",
+            entityType: "ExpenseVoucher",
+            entityId: id,
+            severity: "CRITICAL",
+            summary: `Disbursed payment (${numAmount}) for expense voucher ${voucherNumber}`,
+            oldValues: { status: existing.status, accountId: existing.accountId },
+            newValues: { status: "PAID", voucherNumber, accountId: payAccountId },
+            request,
+          },
+          tx
+        );
 
         return exp;
       });

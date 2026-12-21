@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
 import { isClassFeePaid } from "@/lib/fee-matching";
+import { createAuditLog, resolveAuditActor } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -601,25 +602,81 @@ export async function PUT(request: Request) {
         ? String(frequency).toUpperCase()
         : undefined;
 
-    const updated = await prisma.classFee.update({
+    const existingFee = await prisma.classFee.findUnique({
       where: { id },
-      data: {
-        ...(cleanTitle !== undefined ? { title: cleanTitle } : {}),
-        ...(numericAmount !== undefined ? { amount: numericAmount } : {}),
-        ...(cleanFrequency ? { frequency: cleanFrequency } : {}),
-        ...(parsedDueDate !== undefined ? { dueDate: parsedDueDate } : {}),
-        ...(description !== undefined
-          ? { description: description ? String(description).trim() : null }
-          : {}),
-        ...(imageUrl !== undefined
-          ? { imageUrl: imageUrl ? String(imageUrl).trim() : null }
-          : {}),
-        ...(typeof isActive === "boolean" ? { isActive } : {}),
-        ...(gradeLevelId ? { gradeLevelId: String(gradeLevelId).trim() } : {}),
-      },
-      include: {
-        gradeLevel: { select: { id: true, name: true, orderIndex: true } },
-      },
+      include: { gradeLevel: { select: { name: true } } },
+    });
+
+    if (!existingFee) {
+      return NextResponse.json(
+        { success: false, message: "Class fee not found." },
+        { status: 404 }
+      );
+    }
+
+    const actor = await resolveAuditActor(request);
+    const beforeSnapshot = {
+      title: existingFee.title,
+      amount: Number(existingFee.amount),
+      frequency: existingFee.frequency,
+      dueDate: existingFee.dueDate,
+      description: existingFee.description,
+      isActive: existingFee.isActive,
+      gradeLevelId: existingFee.gradeLevelId,
+    };
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const nextFee = await tx.classFee.update({
+        where: { id },
+        data: {
+          ...(cleanTitle !== undefined ? { title: cleanTitle } : {}),
+          ...(numericAmount !== undefined ? { amount: numericAmount } : {}),
+          ...(cleanFrequency ? { frequency: cleanFrequency } : {}),
+          ...(parsedDueDate !== undefined ? { dueDate: parsedDueDate } : {}),
+          ...(description !== undefined
+            ? { description: description ? String(description).trim() : null }
+            : {}),
+          ...(imageUrl !== undefined
+            ? { imageUrl: imageUrl ? String(imageUrl).trim() : null }
+            : {}),
+          ...(typeof isActive === "boolean" ? { isActive } : {}),
+          ...(gradeLevelId ? { gradeLevelId: String(gradeLevelId).trim() } : {}),
+        },
+        include: {
+          gradeLevel: { select: { id: true, name: true, orderIndex: true } },
+        },
+      });
+
+      const afterSnapshot = {
+        title: nextFee.title,
+        amount: Number(nextFee.amount),
+        frequency: nextFee.frequency,
+        dueDate: nextFee.dueDate,
+        description: nextFee.description,
+        isActive: nextFee.isActive,
+        gradeLevelId: nextFee.gradeLevelId,
+      };
+
+      await createAuditLog(
+        {
+          tenantId: nextFee.tenantId,
+          actorId: actor.actorId,
+          actorName: actor.actorName,
+          actorRole: actor.actorRole,
+          action: "UPDATE",
+          module: "FEES",
+          entityType: "ClassFee",
+          entityId: nextFee.id,
+          severity: "CRITICAL",
+          summary: `Updated class fee "${nextFee.title}" (${nextFee.gradeLevel?.name || "Class"}) — amount ${Number(nextFee.amount)}`,
+          before: beforeSnapshot,
+          after: afterSnapshot,
+          request,
+        },
+        tx
+      );
+
+      return nextFee;
     });
 
     const isStatusOnlyToggle =
@@ -664,9 +721,23 @@ export async function DELETE(request: Request) {
       );
     }
 
+    const existingFee = await prisma.classFee.findUnique({
+      where: { id },
+      include: { gradeLevel: { select: { name: true } } },
+    });
+
+    if (!existingFee) {
+      return NextResponse.json(
+        { success: false, message: "Class fee not found." },
+        { status: 404 }
+      );
+    }
+
+    const actor = await resolveAuditActor(request);
+
     await prisma.$transaction(async (tx) => {
       // Clean up auto-generated unpaid invoices tied solely to this fee
-      await tx.studentInvoice.deleteMany({
+      const deletedInvoices = await tx.studentInvoice.deleteMany({
         where: {
           status: "UNPAID",
           paidAmount: 0,
@@ -677,6 +748,30 @@ export async function DELETE(request: Request) {
       });
 
       await tx.classFee.delete({ where: { id } });
+
+      await createAuditLog(
+        {
+          tenantId: existingFee.tenantId,
+          actorId: actor.actorId,
+          actorName: actor.actorName,
+          actorRole: actor.actorRole,
+          action: "DELETE",
+          module: "FEES",
+          entityType: "ClassFee",
+          entityId: existingFee.id,
+          severity: "CRITICAL",
+          summary: `Deleted class fee "${existingFee.title}" (${existingFee.gradeLevel?.name || "Class"}) & voided ${deletedInvoices.count} unpaid invoice(s)`,
+          oldValues: {
+            title: existingFee.title,
+            amount: Number(existingFee.amount),
+            frequency: existingFee.frequency,
+            gradeLevel: existingFee.gradeLevel?.name || null,
+            voidedUnpaidInvoices: deletedInvoices.count,
+          },
+          request,
+        },
+        tx
+      );
     });
 
     return NextResponse.json({

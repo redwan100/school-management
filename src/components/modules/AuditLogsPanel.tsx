@@ -1,0 +1,951 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
+import {
+  Activity,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Eye,
+  FileSpreadsheet,
+  Globe,
+  Loader2,
+  Monitor,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  UserCheck,
+  X,
+} from "lucide-react";
+import { useAppSelector } from "@/redux/hooks";
+import { useGetAuditLogsQuery } from "@/redux/api/baseApi";
+import { UimClock } from "@/components/icons/UimClockIcon";
+import { UimCalender } from "@/components/icons/UimCalenderIcon";
+import { MetricCard } from "@/components/common/MetricCard";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ShadcnSelect } from "@/components/ui/form-field";
+import { DatePicker } from "@/components/ui/date-picker";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+
+interface AuditLogRecord {
+  id: string;
+  tenantId: string | null;
+  tenant?: { id: string; name: string; slug: string } | null;
+  actorId: string | null;
+  actorName: string;
+  actorRole: string;
+  action: string;
+  module: string;
+  entityType: string;
+  entityId: string | null;
+  severity: "INFO" | "WARNING" | "CRITICAL";
+  summary: string;
+  oldValues: Record<string, unknown> | null;
+  newValues: Record<string, unknown> | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: string;
+}
+
+const MODULE_OPTIONS = [
+  { value: "ALL", label: "All Modules" },
+  { value: "FEES", label: "Fees & Invoices" },
+  { value: "EXAMS", label: "Exams & Marksheet" },
+  { value: "EXPENSES", label: "Expense Tracker" },
+  { value: "PAYROLL", label: "Staff Payroll" },
+  { value: "STAFF", label: "Staff & Faculty" },
+  { value: "STUDENTS", label: "Students" },
+  { value: "ATTENDANCE", label: "Attendance" },
+  { value: "SECURITY", label: "Access & Security" },
+];
+
+const ACTION_OPTIONS = [
+  { value: "ALL", label: "All Actions" },
+  { value: "CREATE", label: "Create" },
+  { value: "UPDATE", label: "Update" },
+  { value: "DELETE", label: "Delete" },
+  { value: "APPROVE", label: "Approve" },
+  { value: "REJECT", label: "Reject" },
+  { value: "PERMISSION_CHANGE", label: "Permission Change" },
+  { value: "EXPORT", label: "Export" },
+  { value: "LOGIN", label: "Login" },
+  { value: "LOGOUT", label: "Logout" },
+];
+
+const SEVERITY_OPTIONS = [
+  { value: "ALL", label: "All Severities" },
+  { value: "INFO", label: "Info" },
+  { value: "WARNING", label: "Warning" },
+  { value: "CRITICAL", label: "Critical" },
+];
+
+const PAGE_SIZE_OPTIONS = [
+  { value: "10", label: "10 / page" },
+  { value: "15", label: "15 / page" },
+  { value: "25", label: "25 / page" },
+  { value: "50", label: "50 / page" },
+];
+
+function formatRelativeTime(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return "Unknown";
+  const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (diffSec < 60) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function formatExactDateTime(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return isoDate;
+  return date.toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function getActionBadgeTone(action: string): string {
+  switch (action) {
+    case "CREATE":
+      return "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25";
+    case "UPDATE":
+      return "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25";
+    case "DELETE":
+      return "bg-destructive/12 text-destructive border-destructive/30";
+    case "APPROVE":
+      return "bg-chart-2/12 text-chart-2 border-chart-2/30";
+    case "REJECT":
+      return "bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/25";
+    case "PERMISSION_CHANGE":
+      return "bg-purple-500/12 text-purple-700 dark:text-purple-300 border-purple-500/25";
+    case "EXPORT":
+      return "bg-chart-4/12 text-chart-4 border-chart-4/30";
+    case "LOGIN":
+    case "LOGOUT":
+      return "bg-primary/12 text-primary border-primary/25";
+    default:
+      return "bg-muted text-muted-foreground border-border";
+  }
+}
+
+function getSeverityBadgeTone(severity: string): string {
+  switch (severity) {
+    case "CRITICAL":
+      return "bg-destructive/12 text-destructive border-destructive/30";
+    case "WARNING":
+      return "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30";
+    default:
+      return "bg-primary/10 text-primary border-primary/25";
+  }
+}
+
+function formatDiffValue(val: unknown): string {
+  if (val === undefined) return "—";
+  if (val === null) return "null";
+  if (typeof val === "object") {
+    try {
+      return JSON.stringify(val, null, 2);
+    } catch {
+      return String(val);
+    }
+  }
+  return String(val);
+}
+
+export function AuditLogsPanel() {
+  const { activeTenantId, activeRole, user } = useAppSelector((state) => state.auth);
+  const canViewLogs = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
+
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [moduleFilter, setModuleFilter] = useState("ALL");
+  const [actionFilter, setActionFilter] = useState("ALL");
+  const [severityFilter, setSeverityFilter] = useState("ALL");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+  const [isExporting, setIsExporting] = useState(false);
+  const [selectedLog, setSelectedLog] = useState<AuditLogRecord | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const {
+    data: auditResponse,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useGetAuditLogsQuery(
+    {
+      tenantId: activeTenantId,
+      page,
+      limit: pageSize,
+      search: debouncedSearch || undefined,
+      module: moduleFilter,
+      action: actionFilter,
+      severity: severityFilter,
+      fromDate: fromDate || undefined,
+      toDate: toDate || undefined,
+    },
+    { skip: !canViewLogs }
+  );
+
+  const logs: AuditLogRecord[] = auditResponse?.data || [];
+  const summary = auditResponse?.summary || {
+    totalToday: 0,
+    criticalCount: 0,
+    financialChangesCount: 0,
+    totalFiltered: 0,
+  };
+  const pagination = auditResponse?.pagination || {
+    page,
+    limit: pageSize,
+    total: 0,
+    totalPages: 1,
+    hasNextPage: false,
+    hasPrevPage: false,
+  };
+
+  const moduleOptions = useMemo(() => {
+    const existingValues = new Set(MODULE_OPTIONS.map((o) => o.value));
+    const dynamicModules: string[] = auditResponse?.meta?.modules || [];
+    const extras = dynamicModules
+      .filter((m) => m && !existingValues.has(m))
+      .map((m) => ({ value: m, label: m }));
+    return [...MODULE_OPTIONS, ...extras];
+  }, [auditResponse?.meta?.modules]);
+
+  const hasActiveFilters =
+    Boolean(searchInput.trim()) ||
+    moduleFilter !== "ALL" ||
+    actionFilter !== "ALL" ||
+    severityFilter !== "ALL" ||
+    Boolean(fromDate) ||
+    Boolean(toDate);
+
+  const resetFilters = () => {
+    setSearchInput("");
+    setDebouncedSearch("");
+    setModuleFilter("ALL");
+    setActionFilter("ALL");
+    setSeverityFilter("ALL");
+    setFromDate("");
+    setToDate("");
+    setPage(1);
+  };
+
+  const handleExportCsv = async () => {
+    if (!canViewLogs || isExporting) return;
+    setIsExporting(true);
+    try {
+      const params = new URLSearchParams();
+      if (activeTenantId) params.append("tenantId", activeTenantId);
+      if (debouncedSearch) params.append("search", debouncedSearch);
+      if (moduleFilter !== "ALL") params.append("module", moduleFilter);
+      if (actionFilter !== "ALL") params.append("action", actionFilter);
+      if (severityFilter !== "ALL") params.append("severity", severityFilter);
+      if (fromDate) params.append("fromDate", fromDate);
+      if (toDate) params.append("toDate", toDate);
+
+      const res = await fetch(`/api/audit-logs/export?${params.toString()}`, {
+        headers: {
+          ...(activeTenantId ? { "x-tenant-id": activeTenantId } : {}),
+          ...(activeRole ? { "x-user-role": activeRole } : {}),
+          ...(user?.id ? { "x-user-id": user.id } : {}),
+          ...(user?.email ? { "x-user-email": user.email } : {}),
+        },
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        throw new Error(errJson?.message || "Failed to export audit logs.");
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+
+      toast.success("Audit logs exported to CSV!");
+      refetch();
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Unable to export audit logs."
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const diffKeys = useMemo(() => {
+    if (!selectedLog) return [];
+    const oldKeys = selectedLog.oldValues ? Object.keys(selectedLog.oldValues) : [];
+    const newKeys = selectedLog.newValues ? Object.keys(selectedLog.newValues) : [];
+    return Array.from(new Set([...oldKeys, ...newKeys]));
+  }, [selectedLog]);
+
+  if (!canViewLogs) {
+    return (
+      <Card className="rounded-2xl border-border/80 bg-card p-8 text-center space-y-2">
+        <ShieldAlert className="h-8 w-8 text-destructive mx-auto" />
+        <p className="text-sm font-semibold text-foreground">Restricted Access</p>
+        <p className="text-xs text-muted-foreground">
+          Only Super Admin and School Admin accounts can inspect or export institutional audit logs.
+        </p>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Top KPI Strip (3 compact cards) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <MetricCard
+          title="Events Today"
+          value={summary.totalToday}
+          description="Immutable actions logged since midnight"
+          icon={Activity}
+          iconColor="text-primary"
+          iconBg="bg-primary/10"
+        />
+        <MetricCard
+          title="Critical Alerts"
+          value={summary.criticalCount}
+          description="Deletions, published mark edits & permission shifts"
+          icon={AlertTriangle}
+          iconColor="text-destructive"
+          iconBg="bg-destructive/12"
+        />
+        <MetricCard
+          title="Financial & Exam Edits"
+          value={summary.financialChangesCount}
+          description="Tracked fee, expense, payroll & marksheet updates"
+          icon={ShieldCheck}
+          iconColor="text-amber-600 dark:text-amber-400"
+          iconBg="bg-amber-500/12"
+        />
+      </div>
+
+      {/* Filter Bar */}
+      <Card className="rounded-2xl border-border/80 bg-card shadow-xs">
+        <CardContent className="p-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+            <div className="lg:col-span-4 space-y-1.5">
+              <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                Search Trail
+              </Label>
+              <div className="relative">
+                <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <Input
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Summary, actor name, entity ID..."
+                  className="h-9 pl-9 pr-8 text-xs rounded-xl bg-background"
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchInput("")}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="lg:col-span-2 space-y-1.5">
+              <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                Module
+              </Label>
+              <ShadcnSelect
+                value={moduleFilter}
+                onValueChange={(val) => {
+                  setModuleFilter(val);
+                  setPage(1);
+                }}
+                options={moduleOptions}
+                className="h-9 text-xs rounded-xl bg-background"
+              />
+            </div>
+
+            <div className="lg:col-span-2 space-y-1.5">
+              <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                Action
+              </Label>
+              <ShadcnSelect
+                value={actionFilter}
+                onValueChange={(val) => {
+                  setActionFilter(val);
+                  setPage(1);
+                }}
+                options={ACTION_OPTIONS}
+                className="h-9 text-xs rounded-xl bg-background"
+              />
+            </div>
+
+            <div className="lg:col-span-2 space-y-1.5">
+              <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                Severity
+              </Label>
+              <ShadcnSelect
+                value={severityFilter}
+                onValueChange={(val) => {
+                  setSeverityFilter(val);
+                  setPage(1);
+                }}
+                options={SEVERITY_OPTIONS}
+                className="h-9 text-xs rounded-xl bg-background"
+              />
+            </div>
+
+            <div className="lg:col-span-2 flex items-center gap-2 justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => refetch()}
+                disabled={isFetching}
+                title="Refresh audit trail"
+                className="h-9 px-3 rounded-xl text-xs cursor-pointer"
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleExportCsv}
+                disabled={isExporting || logs.length === 0}
+                className="h-9 px-3.5 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer flex-1 sm:flex-initial"
+              >
+                {isExporting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Download className="h-3.5 w-3.5" />
+                )}
+                Export CSV
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-end justify-between gap-3 pt-2 border-t border-border/60">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-44 space-y-1">
+                <Label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                  <UimCalender className="h-3 w-3 text-primary" />
+                  From Date
+                </Label>
+                <DatePicker
+                  value={fromDate}
+                  onChange={(v) => {
+                    setFromDate(v);
+                    setPage(1);
+                  }}
+                  maxDate={toDate || undefined}
+                  placeholder="Start date"
+                  clearable
+                  className="h-8 text-xs rounded-lg"
+                />
+              </div>
+              <div className="w-44 space-y-1">
+                <Label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                  <UimCalender className="h-3 w-3 text-primary" />
+                  To Date
+                </Label>
+                <DatePicker
+                  value={toDate}
+                  onChange={(v) => {
+                    setToDate(v);
+                    setPage(1);
+                  }}
+                  minDate={fromDate || undefined}
+                  placeholder="End date"
+                  clearable
+                  className="h-8 text-xs rounded-lg"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={resetFilters}
+                  className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer gap-1"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Reset Filters
+                </Button>
+              )}
+              <Badge variant="outline" className="h-7 px-2.5 text-[11px] font-semibold bg-muted/40">
+                {pagination.total} Event{pagination.total === 1 ? "" : "s"}
+              </Badge>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Activity Trail Table */}
+      <Card className="rounded-2xl border-border/80 bg-card shadow-xs overflow-hidden">
+        <CardHeader className="py-4 px-5 border-b border-border/70 flex flex-row items-center justify-between gap-3">
+          <div>
+            <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
+              <FileSpreadsheet className="h-4 w-4 text-primary" />
+              Tamper-Proof Activity Trail
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Append-only forensic record with automatic secret redaction and field-level diffing.
+            </CardDescription>
+          </div>
+          <Badge
+            variant="outline"
+            className="text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 shrink-0"
+          >
+            Append-Only Ledger
+          </Badge>
+        </CardHeader>
+
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader className="bg-muted/40">
+                <TableRow className="hover:bg-transparent border-border/70">
+                  <TableHead className="pl-5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[155px]">
+                    Timestamp
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[195px]">
+                    Actor
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[140px]">
+                    Action
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Module &amp; Summary
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[110px]">
+                    Severity
+                  </TableHead>
+                  <TableHead className="pr-5 text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[130px]">
+                    Details
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {isLoading ? (
+                  Array.from({ length: 6 }).map((_, idx) => (
+                    <TableRow key={`skeleton-${idx}`} className="border-border/60">
+                      <TableCell className="pl-5 py-3.5">
+                        <div className="h-3.5 w-20 rounded bg-muted animate-pulse" />
+                        <div className="h-2.5 w-28 rounded bg-muted/70 animate-pulse mt-1.5" />
+                      </TableCell>
+                      <TableCell className="py-3.5">
+                        <div className="h-3.5 w-28 rounded bg-muted animate-pulse" />
+                        <div className="h-4 w-16 rounded bg-muted/70 animate-pulse mt-1.5" />
+                      </TableCell>
+                      <TableCell className="py-3.5">
+                        <div className="h-5 w-20 rounded-full bg-muted animate-pulse" />
+                      </TableCell>
+                      <TableCell className="py-3.5">
+                        <div className="h-3.5 w-full max-w-md rounded bg-muted animate-pulse" />
+                        <div className="h-2.5 w-36 rounded bg-muted/70 animate-pulse mt-1.5" />
+                      </TableCell>
+                      <TableCell className="py-3.5">
+                        <div className="h-5 w-16 rounded-full bg-muted animate-pulse" />
+                      </TableCell>
+                      <TableCell className="pr-5 py-3.5 text-right">
+                        <div className="h-7 w-24 rounded-lg bg-muted animate-pulse ml-auto" />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : logs.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="py-12 text-center">
+                      <div className="max-w-sm mx-auto space-y-2">
+                        <ShieldCheck className="h-8 w-8 text-muted-foreground/60 mx-auto" />
+                        <p className="text-sm font-semibold text-foreground">
+                          No matching audit events found
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {hasActiveFilters
+                            ? "Try adjusting your search query, module, severity, or date range filters."
+                            : "High-risk operations such as fee edits, marksheet updates, expense approvals, and logins appear here automatically."}
+                        </p>
+                        {hasActiveFilters && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={resetFilters}
+                            className="mt-2 h-8 rounded-lg text-xs cursor-pointer"
+                          >
+                            Clear Filters
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  logs.map((log) => (
+                    <TableRow
+                      key={log.id}
+                      className="border-border/60 hover:bg-muted/30 transition-colors"
+                    >
+                      <TableCell className="pl-5 py-3 align-top">
+                        <div
+                          title={formatExactDateTime(log.createdAt)}
+                          className="space-y-0.5 cursor-default"
+                        >
+                          <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                            <UimClock className="h-3.5 w-3.5 text-primary shrink-0" />
+                            {formatRelativeTime(log.createdAt)}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {new Date(log.createdAt).toLocaleTimeString(undefined, {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}{" "}
+                            •{" "}
+                            {new Date(log.createdAt).toLocaleDateString(undefined, {
+                              month: "short",
+                              day: "2-digit",
+                            })}
+                          </p>
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="py-3 align-top">
+                        <div className="space-y-1 min-w-0">
+                          <p className="text-xs font-semibold text-foreground truncate">
+                            {log.actorName}
+                          </p>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] font-semibold px-1.5 py-0 bg-muted/60 text-muted-foreground border-border"
+                          >
+                            {log.actorRole}
+                          </Badge>
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="py-3 align-top">
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "text-[10px] font-bold tracking-wide",
+                            getActionBadgeTone(log.action)
+                          )}
+                        >
+                          {log.action.replace("_", " ")}
+                        </Badge>
+                      </TableCell>
+
+                      <TableCell className="py-3 align-top max-w-md">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] font-semibold bg-primary/8 text-primary border-primary/20"
+                            >
+                              {log.module}
+                            </Badge>
+                            <span className="text-[11px] text-muted-foreground font-medium">
+                              {log.entityType}
+                              {log.entityId ? ` #${log.entityId.slice(-8)}` : ""}
+                            </span>
+                          </div>
+                          <p className="text-xs text-foreground leading-relaxed line-clamp-2">
+                            {log.summary}
+                          </p>
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="py-3 align-top">
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "text-[10px] font-bold",
+                            getSeverityBadgeTone(log.severity)
+                          )}
+                        >
+                          {log.severity}
+                        </Badge>
+                      </TableCell>
+
+                      <TableCell className="pr-5 py-3 text-right align-top">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setSelectedLog(log)}
+                          className="h-8 rounded-lg px-2.5 text-xs font-medium gap-1.5 cursor-pointer hover:bg-primary/10 hover:text-primary hover:border-primary/30"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          View Details
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+
+          {/* Pagination Footer */}
+          <div className="px-5 py-3.5 border-t border-border/70 flex flex-wrap items-center justify-between gap-3 bg-muted/20">
+            <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
+              <span>
+                Page <strong className="text-foreground">{pagination.page}</strong> of{" "}
+                <strong className="text-foreground">{pagination.totalPages}</strong> (
+                {pagination.total} total)
+              </span>
+              <div className="w-28">
+                <ShadcnSelect
+                  value={String(pageSize)}
+                  onValueChange={(v) => {
+                    setPageSize(Number(v));
+                    setPage(1);
+                  }}
+                  options={PAGE_SIZE_OPTIONS}
+                  className="h-8 text-xs rounded-lg bg-card"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!pagination.hasPrevPage || isFetching}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="h-8 px-2.5 rounded-lg text-xs cursor-pointer gap-1"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Prev
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!pagination.hasNextPage || isFetching}
+                onClick={() => setPage((p) => p + 1)}
+                className="h-8 px-2.5 rounded-lg text-xs cursor-pointer gap-1"
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Forensic Detail & Before/After Diff Viewer Modal */}
+      <Dialog open={Boolean(selectedLog)} onOpenChange={(open) => !open && setSelectedLog(null)}>
+        <DialogContent className="sm:max-w-3xl max-h-[88vh] overflow-y-auto rounded-2xl p-5 sm:p-6 gap-4">
+          {selectedLog && (
+            <>
+              <DialogHeader className="min-w-0 pr-6">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    variant="outline"
+                    className={cn("text-[10px] font-bold", getActionBadgeTone(selectedLog.action))}
+                  >
+                    {selectedLog.action.replace("_", " ")}
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "text-[10px] font-bold",
+                      getSeverityBadgeTone(selectedLog.severity)
+                    )}
+                  >
+                    {selectedLog.severity}
+                  </Badge>
+                  <Badge variant="outline" className="text-[10px] font-semibold">
+                    {selectedLog.module}
+                  </Badge>
+                </div>
+                <DialogTitle className="text-base font-bold text-foreground pt-1">
+                  {selectedLog.summary}
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground">
+                  Event ID: {selectedLog.id} &bull; {formatExactDateTime(selectedLog.createdAt)}
+                </DialogDescription>
+              </DialogHeader>
+
+              {/* Metadata Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border/80 bg-muted/30 p-3.5 text-xs">
+                <div className="space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                    <UserCheck className="h-3 w-3 text-primary" />
+                    Actor Snapshot
+                  </p>
+                  <p className="font-semibold text-foreground">
+                    {selectedLog.actorName}{" "}
+                    <span className="text-muted-foreground font-normal">
+                      ({selectedLog.actorRole})
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Actor ID: {selectedLog.actorId || "System"}
+                  </p>
+                </div>
+
+                <div className="space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                    <ShieldCheck className="h-3 w-3 text-primary" />
+                    Target Entity
+                  </p>
+                  <p className="font-semibold text-foreground">{selectedLog.entityType}</p>
+                  <p className="text-[11px] text-muted-foreground break-all">
+                    Entity ID: {selectedLog.entityId || "N/A"}
+                  </p>
+                </div>
+
+                <div className="space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                    <Globe className="h-3 w-3 text-primary" />
+                    IP Address &amp; Scope
+                  </p>
+                  <p className="font-medium text-foreground">
+                    {selectedLog.ipAddress || "Not captured"}
+                  </p>
+                  {selectedLog.tenant?.name && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Institution: {selectedLog.tenant.name}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                    <Monitor className="h-3 w-3 text-primary" />
+                    User Agent
+                  </p>
+                  <p className="text-[11px] text-muted-foreground break-words line-clamp-3">
+                    {selectedLog.userAgent || "Not captured"}
+                  </p>
+                </div>
+              </div>
+
+              {/* Side-by-Side Before vs. After Diff Viewer */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-foreground">
+                    Before vs. After Field Diff
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    Sensitive tokens &amp; passwords are automatically redacted
+                  </span>
+                </div>
+
+                {diffKeys.length === 0 ? (
+                  <div className="rounded-xl border border-border/70 bg-muted/20 p-4 text-center text-xs text-muted-foreground">
+                    No field-level diff payload recorded for this {selectedLog.action.toLowerCase()} event.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="hidden sm:grid sm:grid-cols-12 gap-2 px-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <div className="col-span-3">Field</div>
+                      <div className="col-span-4 text-destructive">Before (Old Value)</div>
+                      <div className="col-span-5 text-emerald-600 dark:text-emerald-400">
+                        After (New Value)
+                      </div>
+                    </div>
+
+                    {diffKeys.map((fieldKey) => {
+                      const hasOld = Boolean(
+                        selectedLog.oldValues && fieldKey in selectedLog.oldValues
+                      );
+                      const hasNew = Boolean(
+                        selectedLog.newValues && fieldKey in selectedLog.newValues
+                      );
+                      const oldVal = hasOld ? selectedLog.oldValues?.[fieldKey] : undefined;
+                      const newVal = hasNew ? selectedLog.newValues?.[fieldKey] : undefined;
+
+                      return (
+                        <div
+                          key={fieldKey}
+                          className="grid grid-cols-1 sm:grid-cols-12 gap-2 rounded-xl border border-border/80 bg-card p-3 items-start"
+                        >
+                          <div className="sm:col-span-3">
+                            <p className="text-xs font-bold text-foreground break-words">
+                              {fieldKey}
+                            </p>
+                          </div>
+
+                          <div className="sm:col-span-4 rounded-lg border border-destructive/25 bg-destructive/8 px-2.5 py-2">
+                            <p className="sm:hidden text-[10px] font-bold uppercase text-destructive mb-1">
+                              Before
+                            </p>
+                            <pre className="text-[11px] text-destructive whitespace-pre-wrap break-words font-sans m-0">
+                              {formatDiffValue(oldVal)}
+                            </pre>
+                          </div>
+
+                          <div className="sm:col-span-5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-2">
+                            <p className="sm:hidden text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 mb-1">
+                              After
+                            </p>
+                            <pre className="text-[11px] text-emerald-700 dark:text-emerald-300 whitespace-pre-wrap break-words font-sans m-0">
+                              {formatDiffValue(newVal)}
+                            </pre>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

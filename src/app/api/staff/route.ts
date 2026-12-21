@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
 import { hashPassword } from "@/lib/auth";
 import { sendStaffOnboardingEmail } from "@/lib/email";
+import { createAuditLog, resolveAuditActor } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -279,6 +280,22 @@ export async function PUT(request: Request) {
       return NextResponse.json({ success: false, message: "Staff member not found" }, { status: 404 });
     }
 
+    const actor = await resolveAuditActor(request);
+    const roleChanged =
+      (role !== undefined && String(role) !== String(currentStaff.user.role)) ||
+      (roleLabel !== undefined &&
+        (roleLabel ? String(roleLabel).trim() : null) !== (currentStaff.roleLabel || null));
+
+    const beforeSnapshot = {
+      name: currentStaff.user.name,
+      email: currentStaff.user.email,
+      phone: currentStaff.user.phone,
+      role: String(currentStaff.user.role),
+      roleLabel: currentStaff.roleLabel,
+      designation: currentStaff.designation,
+      baseSalary: Number(currentStaff.baseSalary),
+    };
+
     // Update User identity info
     if (name || email || phone || role || avatarUrl !== undefined) {
       await prisma.user.update({
@@ -333,6 +350,32 @@ export async function PUT(request: Request) {
       },
     });
 
+    await createAuditLog({
+      tenantId: updatedStaff.tenantId,
+      actorId: actor.actorId,
+      actorName: actor.actorName,
+      actorRole: actor.actorRole,
+      action: roleChanged ? "PERMISSION_CHANGE" : "UPDATE",
+      module: roleChanged ? "SECURITY" : "STAFF",
+      entityType: "StaffProfile",
+      entityId: updatedStaff.id,
+      severity: roleChanged ? "CRITICAL" : "INFO",
+      summary: roleChanged
+        ? `Updated role/permissions for ${updatedStaff.user.name} (${String(currentStaff.user.role)} → ${String(updatedStaff.user.role)})`
+        : `Updated staff profile for ${updatedStaff.user.name} (${updatedStaff.employeeId})`,
+      before: beforeSnapshot,
+      after: {
+        name: updatedStaff.user.name,
+        email: updatedStaff.user.email,
+        phone: updatedStaff.user.phone,
+        role: String(updatedStaff.user.role),
+        roleLabel: updatedStaff.roleLabel,
+        designation: updatedStaff.designation,
+        baseSalary: Number(updatedStaff.baseSalary),
+      },
+      request,
+    });
+
     return NextResponse.json({
       success: true,
       data: updatedStaff,
@@ -358,16 +401,44 @@ export async function DELETE(request: Request) {
 
     const staff = await prisma.staffProfile.findUnique({
       where: { id },
-      select: { userId: true },
+      select: {
+        id: true,
+        userId: true,
+        employeeId: true,
+        tenantId: true,
+        user: { select: { name: true, email: true, role: true } },
+      },
     });
 
     if (!staff) {
       return NextResponse.json({ success: false, message: "Staff member not found" }, { status: 404 });
     }
 
+    const actor = await resolveAuditActor(request);
+
     // Cascade delete via User relation removes staff profile and links
     await prisma.user.delete({
       where: { id: staff.userId },
+    });
+
+    await createAuditLog({
+      tenantId: staff.tenantId,
+      actorId: actor.actorId,
+      actorName: actor.actorName,
+      actorRole: actor.actorRole,
+      action: "DELETE",
+      module: "STAFF",
+      entityType: "StaffProfile",
+      entityId: staff.id,
+      severity: "CRITICAL",
+      summary: `Deleted staff member ${staff.user.name} (${staff.employeeId}, ${String(staff.user.role)})`,
+      oldValues: {
+        name: staff.user.name,
+        email: staff.user.email,
+        role: String(staff.user.role),
+        employeeId: staff.employeeId,
+      },
+      request,
     });
 
     return NextResponse.json({

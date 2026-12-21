@@ -46,6 +46,7 @@ export const baseApi = createApi({
     "Leave",
     "Expense",
     "ExpenseTracker",
+    "AuditLog",
     "Message",
   ],
   endpoints: (builder) => ({
@@ -1104,6 +1105,50 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["Message"],
     }),
+
+    // Enterprise Audit Logs (Append-Only / Read-Only)
+    getAuditLogs: builder.query<
+      any,
+      {
+        tenantId?: string | null;
+        page?: number;
+        limit?: number;
+        search?: string;
+        module?: string;
+        action?: string;
+        severity?: string;
+        actorId?: string;
+        fromDate?: string;
+        toDate?: string;
+      }
+    >({
+      query: ({
+        tenantId,
+        page = 1,
+        limit = 15,
+        search,
+        module,
+        action,
+        severity,
+        actorId,
+        fromDate,
+        toDate,
+      }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        params.append("page", String(page));
+        params.append("limit", String(limit));
+        if (search) params.append("search", search);
+        if (module && module !== "ALL") params.append("module", module);
+        if (action && action !== "ALL") params.append("action", action);
+        if (severity && severity !== "ALL") params.append("severity", severity);
+        if (actorId) params.append("actorId", actorId);
+        if (fromDate) params.append("fromDate", fromDate);
+        if (toDate) params.append("toDate", toDate);
+        return `/audit-logs?${params.toString()}`;
+      },
+      providesTags: ["AuditLog"],
+    }),
   }),
 });
 
@@ -1206,4 +1251,5 @@ export const {
   useGetConversationsQuery,
   useSendMessageMutation,
   useDeleteConversationMutation,
+  useGetAuditLogsQuery,
 } = baseApi;

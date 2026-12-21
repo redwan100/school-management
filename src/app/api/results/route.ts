@@ -6,6 +6,8 @@ import {
   calculateGradeFromPercentage,
   calculateOverallGradeFromSubjects,
 } from "@/lib/grading";
+import { Prisma } from "@/generated/prisma/client";
+import { createAuditLog, resolveAuditActor } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -17,25 +19,28 @@ interface SubjectMarkPayload {
   marksObtained?: number | string;
 }
 
-async function upsertSubjectMarks({
-  examGroupId,
-  studentId,
-  tenantId,
-  subjectMarks,
-}: {
-  examGroupId: string;
-  studentId: string;
-  tenantId: string;
-  subjectMarks: SubjectMarkPayload[];
-}) {
+async function upsertSubjectMarks(
+  {
+    examGroupId,
+    studentId,
+    tenantId,
+    subjectMarks,
+  }: {
+    examGroupId: string;
+    studentId: string;
+    tenantId: string;
+    subjectMarks: SubjectMarkPayload[];
+  },
+  db: Prisma.TransactionClient = prisma as unknown as Prisma.TransactionClient
+) {
   if (!Array.isArray(subjectMarks) || subjectMarks.length === 0) return;
 
   const [student, examGroup] = await Promise.all([
-    prisma.studentProfile.findUnique({
+    db.studentProfile.findUnique({
       where: { id: studentId },
       select: { gradeLevelId: true },
     }),
-    prisma.examGroup.findUnique({
+    db.examGroup.findUnique({
       where: { id: examGroupId },
       select: { startDate: true },
     }),
@@ -53,7 +58,7 @@ async function upsertSubjectMarks({
     let maxMarks = Number(item.maxMarks || 100);
 
     if (scheduleId) {
-      const existingSchedule = await prisma.examSchedule.findUnique({
+      const existingSchedule = await db.examSchedule.findUnique({
         where: { id: scheduleId },
         select: { totalMarks: true },
       });
@@ -71,7 +76,7 @@ async function upsertSubjectMarks({
           "-" +
           Math.floor(100 + Math.random() * 900);
 
-      let subject = await prisma.subject.findFirst({
+      let subject = await db.subject.findFirst({
         where: {
           tenantId,
           gradeLevelId: student.gradeLevelId,
@@ -80,7 +85,7 @@ async function upsertSubjectMarks({
       });
 
       if (!subject) {
-        subject = await prisma.subject.create({
+        subject = await db.subject.create({
           data: {
             name: cleanName,
             code: rawCode,
@@ -90,7 +95,7 @@ async function upsertSubjectMarks({
         });
       }
 
-      const schedule = await prisma.examSchedule.upsert({
+      const schedule = await db.examSchedule.upsert({
         where: {
           examGroupId_gradeLevelId_subjectId: {
             examGroupId,
@@ -121,7 +126,7 @@ async function upsertSubjectMarks({
     const pct = maxMarks > 0 ? (score / maxMarks) * 100 : score;
     const graded = calculateGradeFromPercentage(pct);
 
-    await prisma.examMark.upsert({
+    await db.examMark.upsert({
       where: {
         examScheduleId_studentId: {
           examScheduleId: scheduleId,
@@ -391,7 +396,21 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const existing = await prisma.reportCard.findUnique({ where: { id } });
+    const existing = await prisma.reportCard.findUnique({
+      where: { id },
+      include: {
+        examGroup: { select: { name: true, isPublished: true } },
+        student: {
+          select: {
+            rollNumber: true,
+            user: { select: { name: true } },
+            examMarks: {
+              include: { examSchedule: { include: { subject: { select: { name: true } } } } },
+            },
+          },
+        },
+      },
+    });
     if (!existing) {
       return NextResponse.json(
         { success: false, message: "Result sheet not found" },
@@ -400,15 +419,24 @@ export async function PATCH(request: Request) {
     }
 
     const tenantId = await resolveTenantId(rawTenantId || existing.tenantId);
+    const actor = await resolveAuditActor(request);
 
-    if (Array.isArray(subjectMarks) && subjectMarks.length > 0) {
-      await upsertSubjectMarks({
-        examGroupId: existing.examGroupId,
-        studentId: existing.studentId,
-        tenantId,
-        subjectMarks,
-      });
-    }
+    const beforeSubjectMarksMap = Object.fromEntries(
+      existing.student.examMarks
+        .filter((m) => m.examSchedule?.examGroupId === existing.examGroupId)
+        .map((m) => [m.examSchedule?.subject?.name || m.examScheduleId, Number(m.marksObtained)])
+    );
+
+    const beforeSnapshot: Record<string, unknown> = {
+      totalMarks: existing.totalMarks !== null ? Number(existing.totalMarks) : null,
+      gpa: existing.gpa !== null ? Number(existing.gpa) : null,
+      letterGrade: existing.letterGrade,
+      meritRank: existing.meritRank,
+      attendanceRatio: existing.attendanceRatio,
+      remarks: existing.remarks,
+      isFinalized: existing.isFinalized,
+      subjectMarks: beforeSubjectMarksMap,
+    };
 
     const updateData: any = {};
     if (totalMarks !== undefined && totalMarks !== "") updateData.totalMarks = Number(totalMarks);
@@ -421,19 +449,80 @@ export async function PATCH(request: Request) {
     if (remarks !== undefined) updateData.remarks = remarks || null;
     if (isFinalized !== undefined) updateData.isFinalized = Boolean(isFinalized);
 
-    const updated = await prisma.reportCard.update({
-      where: { id },
-      data: updateData,
-      include: {
-        examGroup: { select: { id: true, name: true } },
-        student: {
-          include: {
-            user: { select: { name: true, email: true } },
-            gradeLevel: { select: { name: true } },
-            section: { select: { name: true } },
+    const updated = await prisma.$transaction(async (tx) => {
+      if (Array.isArray(subjectMarks) && subjectMarks.length > 0) {
+        await upsertSubjectMarks(
+          {
+            examGroupId: existing.examGroupId,
+            studentId: existing.studentId,
+            tenantId,
+            subjectMarks,
+          },
+          tx
+        );
+      }
+
+      const nextCard = await tx.reportCard.update({
+        where: { id },
+        data: updateData,
+        include: {
+          examGroup: { select: { id: true, name: true } },
+          student: {
+            include: {
+              user: { select: { name: true, email: true } },
+              gradeLevel: { select: { name: true } },
+              section: { select: { name: true } },
+              examMarks: {
+                include: { examSchedule: { include: { subject: { select: { name: true } } } } },
+              },
+            },
           },
         },
-      },
+      });
+
+      const afterSubjectMarksMap = Object.fromEntries(
+        nextCard.student.examMarks
+          .filter((m) => m.examSchedule?.examGroupId === existing.examGroupId)
+          .map((m) => [m.examSchedule?.subject?.name || m.examScheduleId, Number(m.marksObtained)])
+      );
+
+      const afterSnapshot: Record<string, unknown> = {
+        totalMarks: nextCard.totalMarks !== null ? Number(nextCard.totalMarks) : null,
+        gpa: nextCard.gpa !== null ? Number(nextCard.gpa) : null,
+        letterGrade: nextCard.letterGrade,
+        meritRank: nextCard.meritRank,
+        attendanceRatio: nextCard.attendanceRatio,
+        remarks: nextCard.remarks,
+        isFinalized: nextCard.isFinalized,
+        subjectMarks: afterSubjectMarksMap,
+      };
+
+      const studentLabel = `${nextCard.student?.user?.name || "Student"}${
+        existing.student?.rollNumber ? ` (Roll #${existing.student.rollNumber})` : ""
+      }`;
+
+      await createAuditLog(
+        {
+          tenantId,
+          actorId: actor.actorId,
+          actorName: actor.actorName,
+          actorRole: actor.actorRole,
+          action: "UPDATE",
+          module: "EXAMS",
+          entityType: "ReportCard",
+          entityId: id,
+          severity: "CRITICAL",
+          summary: `Modified ${existing.examGroup?.name || "Exam"} marks/result for ${studentLabel}${
+            existing.isFinalized || existing.examGroup?.isPublished ? " (Published/Finalized)" : ""
+          }`,
+          before: beforeSnapshot,
+          after: afterSnapshot,
+          request,
+        },
+        tx
+      );
+
+      return nextCard;
     });
 
     return NextResponse.json({
@@ -470,7 +559,53 @@ export async function DELETE(request: Request) {
       );
     }
 
-    await prisma.reportCard.delete({ where: { id } });
+    const existing = await prisma.reportCard.findUnique({
+      where: { id },
+      include: {
+        examGroup: { select: { name: true } },
+        student: {
+          select: { rollNumber: true, user: { select: { name: true } } },
+        },
+      },
+    });
+
+    if (!existing) {
+      return NextResponse.json(
+        { success: false, message: "Result sheet not found" },
+        { status: 404 }
+      );
+    }
+
+    const actor = await resolveAuditActor(request);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.reportCard.delete({ where: { id } });
+
+      await createAuditLog(
+        {
+          tenantId: existing.tenantId,
+          actorId: actor.actorId,
+          actorName: actor.actorName,
+          actorRole: actor.actorRole,
+          action: "DELETE",
+          module: "EXAMS",
+          entityType: "ReportCard",
+          entityId: id,
+          severity: "CRITICAL",
+          summary: `Deleted ${existing.examGroup?.name || "Exam"} result sheet for ${
+            existing.student?.user?.name || "Student"
+          }${existing.student?.rollNumber ? ` (Roll #${existing.student.rollNumber})` : ""}`,
+          oldValues: {
+            totalMarks: existing.totalMarks !== null ? Number(existing.totalMarks) : null,
+            gpa: existing.gpa !== null ? Number(existing.gpa) : null,
+            letterGrade: existing.letterGrade,
+            isFinalized: existing.isFinalized,
+          },
+          request,
+        },
+        tx
+      );
+    });
 
     return NextResponse.json({
       success: true,

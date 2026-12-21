@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
 import { currencyFormatter } from "@/utils/currencyFormatter";
+import { createAuditLog, resolveAuditActor } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -133,6 +134,7 @@ export async function POST(request: Request) {
     }
 
     const tenantId = await resolveTenantId(rawTenantId);
+    const actor = await resolveAuditActor(request);
 
     // 1. Process payment on an invoice
     if (type === "PAYMENT") {
@@ -149,22 +151,54 @@ export async function POST(request: Request) {
       const newPaidTotal = Number(invoice.paidAmount) + paidAmountNum;
       const isFull = newPaidTotal >= Number(invoice.totalAmount);
 
-      const txn = await prisma.paymentTransaction.create({
-        data: {
-          invoiceId,
-          amount: paidAmountNum,
-          paymentMethod: paymentMethod || "BKASH",
-          transactionRef: `TXN-${paymentMethod || "BKASH"}-${Date.now().toString().slice(-6)}`,
-          tenantId,
-        },
-      });
+      const txn = await prisma.$transaction(async (tx) => {
+        const createdTxn = await tx.paymentTransaction.create({
+          data: {
+            invoiceId,
+            amount: paidAmountNum,
+            paymentMethod: paymentMethod || "BKASH",
+            transactionRef: `TXN-${paymentMethod || "BKASH"}-${Date.now().toString().slice(-6)}`,
+            tenantId,
+          },
+        });
 
-      await prisma.studentInvoice.update({
-        where: { id: invoiceId },
-        data: {
-          paidAmount: newPaidTotal,
-          status: isFull ? "PAID" : "PARTIALLY_PAID",
-        },
+        await tx.studentInvoice.update({
+          where: { id: invoiceId },
+          data: {
+            paidAmount: newPaidTotal,
+            status: isFull ? "PAID" : "PARTIALLY_PAID",
+          },
+        });
+
+        await createAuditLog(
+          {
+            tenantId,
+            actorId: actor.actorId,
+            actorName: actor.actorName,
+            actorRole: actor.actorRole,
+            action: "CREATE",
+            module: "FEES",
+            entityType: "PaymentTransaction",
+            entityId: createdTxn.id,
+            severity: isFull ? "INFO" : "WARNING",
+            summary: `Collected fee payment ${currencyFormatter(paidAmountNum)} for ${invoice.invoiceNumber} via ${paymentMethod || "BKASH"}`,
+            oldValues: {
+              paidAmount: Number(invoice.paidAmount),
+              status: invoice.status,
+            },
+            newValues: {
+              paidAmount: newPaidTotal,
+              status: isFull ? "PAID" : "PARTIALLY_PAID",
+              paymentAmount: paidAmountNum,
+              paymentMethod: paymentMethod || "BKASH",
+              transactionRef: createdTxn.transactionRef,
+            },
+            request,
+          },
+          tx
+        );
+
+        return createdTxn;
       });
 
       return NextResponse.json({
@@ -200,35 +234,63 @@ export async function POST(request: Request) {
     const cleanDescription = String(description || "Monthly Tuition Fee").trim();
     const parsedDueDate = dueDate ? new Date(dueDate) : new Date(Date.now() + 15 * 86400000);
 
-    const invoice = await prisma.studentInvoice.create({
-      data: {
-        invoiceNumber: invNumber,
-        studentId,
-        academicYearId: resolvedYearId,
-        dueDate: Number.isNaN(parsedDueDate.getTime())
-          ? new Date(Date.now() + 15 * 86400000)
-          : parsedDueDate,
-        subTotal: subTotalNum,
-        totalAmount: subTotalNum,
-        paidAmount: 0,
-        status: "UNPAID",
-        tenantId,
-        items: {
-          create: [
-            {
-              description: cleanDescription,
-              amount: subTotalNum,
-              ...(classFeeId ? { classFeeId: String(classFeeId).trim() } : {}),
-            },
-          ],
+    const invoice = await prisma.$transaction(async (tx) => {
+      const createdInvoice = await tx.studentInvoice.create({
+        data: {
+          invoiceNumber: invNumber,
+          studentId,
+          academicYearId: resolvedYearId,
+          dueDate: Number.isNaN(parsedDueDate.getTime())
+            ? new Date(Date.now() + 15 * 86400000)
+            : parsedDueDate,
+          subTotal: subTotalNum,
+          totalAmount: subTotalNum,
+          paidAmount: 0,
+          status: "UNPAID",
+          tenantId,
+          items: {
+            create: [
+              {
+                description: cleanDescription,
+                amount: subTotalNum,
+                ...(classFeeId ? { classFeeId: String(classFeeId).trim() } : {}),
+              },
+            ],
+          },
         },
-      },
-      include: {
-        student: {
-          include: { user: true, gradeLevel: true, section: true },
+        include: {
+          student: {
+            include: { user: true, gradeLevel: true, section: true },
+          },
+          items: true,
         },
-        items: true,
-      },
+      });
+
+      await createAuditLog(
+        {
+          tenantId,
+          actorId: actor.actorId,
+          actorName: actor.actorName,
+          actorRole: actor.actorRole,
+          action: "CREATE",
+          module: "FEES",
+          entityType: "StudentInvoice",
+          entityId: createdInvoice.id,
+          severity: "INFO",
+          summary: `Generated fee invoice ${invNumber} (${currencyFormatter(subTotalNum)}) for ${createdInvoice.student?.user?.name || studentId}`,
+          newValues: {
+            invoiceNumber: invNumber,
+            studentId,
+            totalAmount: subTotalNum,
+            description: cleanDescription,
+            status: "UNPAID",
+          },
+          request,
+        },
+        tx
+      );
+
+      return createdInvoice;
     });
 
     return NextResponse.json(

@@ -24,6 +24,7 @@ export const PORTAL_TAB_ROUTES = {
   messages: "/dashboard/messages",
   profile: "/dashboard/profile",
   security: "/dashboard/security",
+  "audit-logs": "/dashboard/audit-logs",
 } as const;
 
 export type PortalTab = keyof typeof PORTAL_TAB_ROUTES;
@@ -104,6 +105,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     "messages",
     "lessons",
     "security",
+    "audit-logs",
   ],
   ACCOUNTANT: [
     "overview",
@@ -150,6 +152,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     "messages",
     "lessons",
     "security",
+    "audit-logs",
   ],
 };
 

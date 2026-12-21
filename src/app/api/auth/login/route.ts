@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sanitizeUser, verifyPassword } from "@/lib/auth";
+import { createAuditLog } from "@/lib/audit";
 
 async function sanitizeWithDefaultTenant(user: any) {
   const sanitized = sanitizeUser(user);
@@ -51,6 +52,21 @@ export async function POST(request: Request) {
 
       const sanitized = await sanitizeWithDefaultTenant(user);
 
+      await createAuditLog({
+        tenantId: sanitized.tenantId,
+        actorId: sanitized.id,
+        actorName: sanitized.name,
+        actorRole: String(sanitized.role),
+        action: "LOGIN",
+        module: "SECURITY",
+        entityType: "User",
+        entityId: sanitized.id,
+        severity: "INFO",
+        summary: `${sanitized.name} (${String(sanitized.role)}) signed in via email authentication`,
+        newValues: { email: sanitized.email, authMethod: "PASSWORD" },
+        request,
+      });
+
       return NextResponse.json({
         success: true,
         user: sanitized,
@@ -71,6 +87,20 @@ export async function POST(request: Request) {
 
       if (demoUser) {
         const sanitized = await sanitizeWithDefaultTenant(demoUser);
+        await createAuditLog({
+          tenantId: sanitized.tenantId,
+          actorId: sanitized.id,
+          actorName: sanitized.name,
+          actorRole: String(sanitized.role),
+          action: "LOGIN",
+          module: "SECURITY",
+          entityType: "User",
+          entityId: sanitized.id,
+          severity: "INFO",
+          summary: `${sanitized.name} (${String(sanitized.role)}) signed in via quick role switch`,
+          newValues: { email: sanitized.email, authMethod: "QUICK_ROLE_LOGIN" },
+          request,
+        });
         return NextResponse.json({
           success: true,
           user: sanitized,
