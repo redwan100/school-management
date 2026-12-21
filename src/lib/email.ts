@@ -161,6 +161,153 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#39;");
 }
 
+interface EmailDetailRow {
+  label: string;
+  value: string;
+  badgeColor?: "danger" | "primary";
+}
+
+function renderDetailRows(rows: EmailDetailRow[]): string {
+  return rows
+    .map((r, index) => {
+      const borderBottom =
+        index < rows.length - 1 ? "border-bottom: 1px solid #E2E8F0;" : "";
+      const valueHtml =
+        r.badgeColor === "danger"
+          ? `<span style="display: inline-block; padding: 3px 10px; border-radius: 9999px; background-color: #FEF2F2; border: 1px solid #FECACA; color: #DC2626; font-size: 12px; font-weight: 700;">${escapeHtml(r.value)}</span>`
+          : r.badgeColor === "primary"
+          ? `<span style="display: inline-block; padding: 3px 10px; border-radius: 8px; background-color: #EEF2FF; border: 1px solid #C7D2FE; color: #1D4ED8; font-size: 13px; font-weight: 700; letter-spacing: 0.3px;">${escapeHtml(r.value)}</span>`
+          : escapeHtml(r.value);
+
+      return `
+        <tr>
+          <td class="email-label" style="padding: 8px 10px 8px 0; font-size: 13px; color: #64748B; font-weight: 500; width: 138px; vertical-align: top; ${borderBottom}">${escapeHtml(r.label)}</td>
+          <td class="email-val" style="padding: 8px 0; font-size: 13.5px; color: #0F172A; font-weight: 600; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; ${borderBottom}">${valueHtml}</td>
+        </tr>`;
+    })
+    .join("");
+}
+
+function renderModernEmailShell({
+  docTitle,
+  badgeLabel,
+  schoolName,
+  bodyHtml,
+  footerNote,
+  supportPhone,
+  supportEmail,
+}: {
+  docTitle: string;
+  badgeLabel: string;
+  schoolName: string;
+  bodyHtml: string;
+  footerNote: string;
+  supportPhone?: string | null;
+  supportEmail?: string | null;
+}): string {
+  const safeDocTitle = escapeHtml(docTitle);
+  const safeBadge = escapeHtml(badgeLabel);
+  const safeSchoolName = escapeHtml(schoolName);
+  const safeSupportPhone = escapeHtml((supportPhone || "+880 1XXX-XXXXXX").trim());
+  const rawSupportEmail = (supportEmail || "info@yourschool.com").trim();
+  const safeSupportEmail = escapeHtml(rawSupportEmail);
+
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeDocTitle}</title>
+  <style>
+    @media only screen and (max-width: 600px) {
+      .email-outer {
+        padding: 10px 8px !important;
+      }
+      .email-card {
+        border-radius: 12px !important;
+      }
+      .email-header {
+        padding: 20px 16px !important;
+      }
+      .email-title {
+        font-size: 19px !important;
+      }
+      .email-body {
+        padding: 18px 16px !important;
+      }
+      .email-box {
+        padding: 12px 14px !important;
+        margin-bottom: 16px !important;
+      }
+      .email-label {
+        width: 110px !important;
+        font-size: 12px !important;
+        padding: 6px 8px 6px 0 !important;
+      }
+      .email-val {
+        font-size: 13px !important;
+        padding: 6px 0 !important;
+      }
+      .email-cta {
+        display: block !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        text-align: center !important;
+        padding: 12px 16px !important;
+      }
+      .email-footer {
+        padding: 14px 16px !important;
+      }
+    }
+  </style>
+</head>
+<body style="margin: 0; padding: 0; background-color: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1E293B; -webkit-text-size-adjust: 100%;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F1F5F9;">
+    <tr>
+      <td align="center" class="email-outer" style="padding: 24px 12px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="email-card" style="max-width: 600px; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; overflow: hidden; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);">
+          <tr>
+            <td class="email-header" style="background-color: #174BD7; background-image: linear-gradient(135deg, #174BD7 0%, #2563EB 60%, #3B82F6 100%); padding: 26px 28px; text-align: center;">
+              <span style="display: inline-block; margin: 0 0 10px 0; padding: 4px 12px; border-radius: 9999px; background-color: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.28); font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: #EFF6FF; font-weight: 700;">
+                ${safeBadge}
+              </span>
+              <h1 class="email-title" style="margin: 0; font-size: 22px; line-height: 1.3; color: #FFFFFF; font-weight: 700; letter-spacing: -0.2px;">
+                ${safeSchoolName}
+              </h1>
+            </td>
+          </tr>
+          <tr>
+            <td class="email-body" style="padding: 26px 28px;">
+              ${bodyHtml}
+              <div style="margin-top: 22px; padding-top: 16px; border-top: 1px solid #E2E8F0;">
+                <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #475569;">
+                  Warm regards,<br />
+                  <strong style="color: #1D4ED8;">${safeSchoolName} Administration</strong>
+                </p>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td class="email-footer" style="background-color: #F8FAFC; padding: 18px 24px; text-align: center; border-top: 1px solid #E2E8F0;">
+              <p style="margin: 0 0 6px 0; font-size: 12.5px; line-height: 1.5; color: #64748B;">
+                Need assistance? Call <strong style="color: #334155;">${safeSupportPhone}</strong> or email
+                <a href="mailto:${safeSupportEmail}" style="color: #1D4ED8; text-decoration: none; font-weight: 600;">${safeSupportEmail}</a>
+              </p>
+              <p style="margin: 0; font-size: 11.5px; line-height: 1.5; color: #94A3B8;">
+                ${escapeHtml(footerNote)}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `.trim();
+}
+
 /**
  * Generates the formatted Student Absence & Attendance Update HTML email template
  * with dynamic institution, student, and attendance values.
@@ -176,137 +323,71 @@ export function getStudentAbsenceEmail({
   attendanceSummaryLine = null,
 }: StudentAbsenceEmailParams): string {
   const safeStudentName = escapeHtml((studentName || "Student").trim());
-  const safeDate = escapeHtml((date || "Recent Session").trim());
-  const safeClassName = escapeHtml((className || "Class").trim());
-  const safeSchoolName = escapeHtml((schoolName || "Our School").trim());
-  const safeSupportPhone = escapeHtml((supportPhone || "+880 1XXX-XXXXXX").trim());
+  const resolvedSchoolName = (schoolName || "Our School").trim();
   const rawSupportEmail = (supportEmail || "info@yourschool.com").trim();
   const safeSupportEmail = escapeHtml(rawSupportEmail);
-  const safeStatusLabel = escapeHtml((statusLabel || "Absent").trim());
-  const safeSummaryLine = attendanceSummaryLine ? escapeHtml(attendanceSummaryLine) : null;
 
-  return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Student Absence Notice</title>
-</head>
-<body style="margin: 0; padding: 0; background-color: #F4F6FB; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1F2937;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F4F6FB; padding: 32px 16px;">
-    <tr>
-      <td align="center">
-        <!-- Main Card -->
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #FFFFFF; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 16px rgba(23, 75, 215, 0.08);">
-          
-          <!-- Header -->
-          <tr>
-            <td style="background-color: #174BD7; padding: 28px 32px; text-align: center;">
-              <p style="margin: 0 0 6px 0; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #BFD0FF; font-weight: 600;">
-                Attendance Update
-              </p>
-              <h1 style="margin: 0; font-size: 22px; line-height: 1.3; color: #FFFFFF; font-weight: 700;">
-                ${safeSchoolName}
-              </h1>
-            </td>
-          </tr>
+  const detailRows: EmailDetailRow[] = [
+    { label: "Student Name", value: (studentName || "Student").trim() },
+    { label: "Class & Section", value: (className || "Class").trim() },
+    { label: "Date / Period", value: (date || "Recent Session").trim() },
+    { label: "Status", value: (statusLabel || "Absent").trim(), badgeColor: "danger" },
+    ...(attendanceSummaryLine
+      ? [{ label: "Record Summary", value: attendanceSummaryLine.trim() }]
+      : []),
+  ];
 
-          <!-- Body -->
-          <tr>
-            <td style="padding: 32px;">
-              <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6; color: #111827;">
-                Dear <strong>${safeStudentName}</strong>,
-              </p>
+  const bodyHtml = `
+    <p style="margin: 0 0 12px 0; font-size: 15.5px; line-height: 1.6; color: #0F172A;">
+      Dear <strong>${safeStudentName}</strong>,
+    </p>
+    <p style="margin: 0 0 12px 0; font-size: 14.5px; line-height: 1.65; color: #334155;">
+      We missed you in class! Every student brings a unique spark to our classroom, and your presence truly makes a difference.
+    </p>
+    <p style="margin: 0 0 20px 0; font-size: 14.5px; line-height: 1.65; color: #334155;">
+      This is a gentle note regarding <strong>${safeStudentName}</strong>&apos;s attendance record. We sincerely hope everything is well and that you are safe and healthy.
+    </p>
 
-              <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.7; color: #374151;">
-                We missed you in class! Every student brings a unique spark to our classroom, and your presence truly makes a difference.
-              </p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F8FAFF; border: 1px solid #DBEAFE; border-radius: 12px; margin-bottom: 20px;">
+      <tr>
+        <td class="email-box" style="padding: 14px 18px;">
+          <p style="margin: 0 0 8px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.9px; color: #1D4ED8; font-weight: 700;">
+            Attendance Snapshot
+          </p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            ${renderDetailRows(detailRows)}
+          </table>
+        </td>
+      </tr>
+    </table>
 
-              <p style="margin: 0 0 24px 0; font-size: 15px; line-height: 1.7; color: #374151;">
-                This is a gentle note regarding <strong>${safeStudentName}</strong>&apos;s attendance record. We sincerely hope everything is well and that you are safe and healthy.
-              </p>
+    <p style="margin: 0 0 12px 0; font-size: 14.5px; line-height: 1.65; color: #334155;">
+      If this absence was unplanned or if you are feeling unwell, please let us know so we can support you and help you smoothly catch up on lessons once you return.
+    </p>
+    <p style="margin: 0 0 22px 0; font-size: 14.5px; line-height: 1.65; color: #334155;">
+      Regular attendance helps build strong learning habits, and we look forward to welcoming you back very soon!
+    </p>
 
-              <!-- Details Box -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F0F4FF; border-left: 4px solid #174BD7; border-radius: 6px; margin-bottom: 24px;">
-                <tr>
-                  <td style="padding: 16px 20px;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                      <tr>
-                        <td style="padding: 4px 0; font-size: 14px; color: #4B5563; width: 130px;">Student Name:</td>
-                        <td style="padding: 4px 0; font-size: 14px; color: #111827; font-weight: 600;">${safeStudentName}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 4px 0; font-size: 14px; color: #4B5563;">Class / Section:</td>
-                        <td style="padding: 4px 0; font-size: 14px; color: #111827; font-weight: 600;">${safeClassName}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 4px 0; font-size: 14px; color: #4B5563;">Date / Period:</td>
-                        <td style="padding: 4px 0; font-size: 14px; color: #111827; font-weight: 600;">${safeDate}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 4px 0; font-size: 14px; color: #4B5563;">Status:</td>
-                        <td style="padding: 4px 0; font-size: 14px; color: #DC2626; font-weight: 600;">${safeStatusLabel}</td>
-                      </tr>
-                      ${
-                        safeSummaryLine
-                          ? `<tr>
-                              <td style="padding: 4px 0; font-size: 14px; color: #4B5563;">Record Summary:</td>
-                              <td style="padding: 4px 0; font-size: 14px; color: #111827; font-weight: 600;">${safeSummaryLine}</td>
-                            </tr>`
-                          : ""
-                      }
-                    </table>
-                  </td>
-                </tr>
-              </table>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      <tr>
+        <td align="center">
+          <a href="mailto:${safeSupportEmail}?subject=Absence%20Update%20-%20${encodeURIComponent(studentName)}" class="email-cta" style="display: inline-block; padding: 12px 26px; background-color: #174BD7; background-image: linear-gradient(135deg, #174BD7 0%, #2563EB 100%); border-radius: 10px; font-size: 14px; font-weight: 600; color: #FFFFFF; text-decoration: none; box-shadow: 0 4px 12px rgba(23, 75, 215, 0.22);">
+            Reply to School Office
+          </a>
+        </td>
+      </tr>
+    </table>
+  `;
 
-              <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.7; color: #374151;">
-                If this absence was unplanned or if you are feeling unwell, please let us know so we can support you and help you smoothly catch up on lessons once you return.
-              </p>
-
-              <p style="margin: 0 0 28px 0; font-size: 15px; line-height: 1.7; color: #374151;">
-                Regular attendance helps build strong learning habits, and we look forward to welcoming you back with a big smile very soon!
-              </p>
-
-              <!-- CTA Button -->
-              <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 auto 24px auto;">
-                <tr>
-                  <td align="center" style="background-color: #174BD7; border-radius: 8px;">
-                    <a href="mailto:${safeSupportEmail}?subject=Absence%20Update%20-%20${encodeURIComponent(studentName)}" style="display: inline-block; padding: 12px 28px; font-size: 14px; font-weight: 600; color: #FFFFFF; text-decoration: none;">
-                      Reply to School Office
-                    </a>
-                  </td>
-                </tr>
-              </table>
-
-              <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #374151;">
-                Warm regards,<br />
-                <strong style="color: #174BD7;">${safeSchoolName} Administration</strong>
-              </p>
-            </td>
-          </tr>
-
-          <!-- Footer -->
-          <tr>
-            <td style="background-color: #F9FAFB; padding: 20px 32px; text-align: center; border-top: 1px solid #E5E7EB;">
-              <p style="margin: 0 0 6px 0; font-size: 13px; color: #6B7280;">
-                Need assistance? Call us at <strong>${safeSupportPhone}</strong> or email 
-                <a href="mailto:${safeSupportEmail}" style="color: #174BD7; text-decoration: none;">${safeSupportEmail}</a>
-              </p>
-              <p style="margin: 0; font-size: 12px; color: #9CA3AF;">
-                If you have already informed the school about this absence, please disregard this message.
-              </p>
-            </td>
-          </tr>
-
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>
-  `.trim();
+  return renderModernEmailShell({
+    docTitle: "Student Absence Notice",
+    badgeLabel: "Attendance Update",
+    schoolName: resolvedSchoolName,
+    bodyHtml,
+    footerNote: "If you have already informed the school about this absence, please disregard this message.",
+    supportPhone,
+    supportEmail,
+  });
 }
 
 function buildEmailContent(params: SendAttendanceAlertParams) {
@@ -488,116 +569,66 @@ function buildOnboardingEmailShell({
   supportPhone?: string | null;
   supportEmail?: string | null;
 }): string {
-  const safeSchoolName = escapeHtml(schoolName);
-  const safeBadge = escapeHtml(badgeLabel);
   const safeRecipientName = escapeHtml(recipientName);
   const safeIntro = escapeHtml(introLine);
-  const safeEmail = escapeHtml(email);
-  const safePassword = escapeHtml(defaultPassword);
   const safeClosing = escapeHtml(closingLine);
-  const safeSupportPhone = escapeHtml((supportPhone || "+880 1XXX-XXXXXX").trim());
-  const rawSupportEmail = (supportEmail || "info@yourschool.com").trim();
-  const safeSupportEmail = escapeHtml(rawSupportEmail);
 
-  const detailRowsHtml = rows
-    .map(
-      (r) => `
-        <tr>
-          <td style="padding: 5px 0; font-size: 14px; color: #4B5563; width: 150px;">${escapeHtml(r.label)}:</td>
-          <td style="padding: 5px 0; font-size: 14px; color: #111827; font-weight: 600;">${escapeHtml(r.value)}</td>
-        </tr>`
-    )
-    .join("");
+  const credentialRows: EmailDetailRow[] = [
+    { label: "Login Email", value: email },
+    { label: "Default Password", value: defaultPassword, badgeColor: "primary" },
+  ];
 
-  return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${safeBadge}</title>
-</head>
-<body style="margin: 0; padding: 0; background-color: #F4F6FB; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1F2937;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F4F6FB; padding: 32px 16px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #FFFFFF; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 16px rgba(23, 75, 215, 0.08);">
-          <tr>
-            <td style="background-color: #174BD7; padding: 28px 32px; text-align: center;">
-              <p style="margin: 0 0 6px 0; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #BFD0FF; font-weight: 600;">
-                ${safeBadge}
-              </p>
-              <h1 style="margin: 0; font-size: 22px; line-height: 1.3; color: #FFFFFF; font-weight: 700;">
-                ${safeSchoolName}
-              </h1>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding: 32px;">
-              <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6; color: #111827;">
-                Dear <strong>${safeRecipientName}</strong>,
-              </p>
-              <p style="margin: 0 0 24px 0; font-size: 15px; line-height: 1.7; color: #374151;">
-                ${safeIntro}
-              </p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F0F4FF; border-left: 4px solid #174BD7; border-radius: 6px; margin-bottom: 20px;">
-                <tr>
-                  <td style="padding: 16px 20px;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                      ${detailRowsHtml}
-                    </table>
-                  </td>
-                </tr>
-              </table>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 8px; margin-bottom: 24px;">
-                <tr>
-                  <td style="padding: 16px 20px;">
-                    <p style="margin: 0 0 10px 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: #174BD7; font-weight: 700;">
-                      Portal Login Credentials
-                    </p>
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                      <tr>
-                        <td style="padding: 4px 0; font-size: 14px; color: #4B5563; width: 150px;">Login Email:</td>
-                        <td style="padding: 4px 0; font-size: 14px; color: #111827; font-weight: 600;">${safeEmail}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 4px 0; font-size: 14px; color: #4B5563;">Default Password:</td>
-                        <td style="padding: 4px 0; font-size: 14px; color: #111827; font-weight: 700;">${safePassword}</td>
-                      </tr>
-                    </table>
-                    <p style="margin: 10px 0 0 0; font-size: 12px; color: #6B7280;">
-                      For your security, please update your password after signing in from your Profile page.
-                    </p>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin: 0 0 24px 0; font-size: 15px; line-height: 1.7; color: #374151;">
-                ${safeClosing}
-              </p>
-              <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #374151;">
-                Warm regards,<br />
-                <strong style="color: #174BD7;">${safeSchoolName} Administration</strong>
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td style="background-color: #F9FAFB; padding: 20px 32px; text-align: center; border-top: 1px solid #E5E7EB;">
-              <p style="margin: 0 0 6px 0; font-size: 13px; color: #6B7280;">
-                Need assistance? Call us at <strong>${safeSupportPhone}</strong> or email
-                <a href="mailto:${safeSupportEmail}" style="color: #174BD7; text-decoration: none;">${safeSupportEmail}</a>
-              </p>
-              <p style="margin: 0; font-size: 12px; color: #9CA3AF;">
-                This is an automated confirmation from ${safeSchoolName}.
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>
-  `.trim();
+  const bodyHtml = `
+    <p style="margin: 0 0 12px 0; font-size: 15.5px; line-height: 1.6; color: #0F172A;">
+      Dear <strong>${safeRecipientName}</strong>,
+    </p>
+    <p style="margin: 0 0 20px 0; font-size: 14.5px; line-height: 1.65; color: #334155;">
+      ${safeIntro}
+    </p>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F8FAFF; border: 1px solid #DBEAFE; border-radius: 12px; margin-bottom: 16px;">
+      <tr>
+        <td class="email-box" style="padding: 14px 18px;">
+          <p style="margin: 0 0 8px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.9px; color: #1D4ED8; font-weight: 700;">
+            Account Overview
+          </p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            ${renderDetailRows(rows)}
+          </table>
+        </td>
+      </tr>
+    </table>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 20px;">
+      <tr>
+        <td class="email-box" style="padding: 14px 18px;">
+          <p style="margin: 0 0 8px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.9px; color: #0F172A; font-weight: 700;">
+            Portal Login Credentials
+          </p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            ${renderDetailRows(credentialRows)}
+          </table>
+          <p style="margin: 10px 0 0 0; font-size: 12px; line-height: 1.5; color: #64748B;">
+            For security, please change your password from your Profile page after your first sign-in.
+          </p>
+        </td>
+      </tr>
+    </table>
+
+    <p style="margin: 0; font-size: 14.5px; line-height: 1.65; color: #334155;">
+      ${safeClosing}
+    </p>
+  `;
+
+  return renderModernEmailShell({
+    docTitle: badgeLabel,
+    badgeLabel,
+    schoolName,
+    bodyHtml,
+    footerNote: `This is an automated confirmation from ${schoolName}.`,
+    supportPhone,
+    supportEmail,
+  });
 }
 
 /**
