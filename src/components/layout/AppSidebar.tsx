@@ -28,7 +28,6 @@ import {
   ChevronDown,
   PanelLeftClose,
   PanelLeftOpen,
-  History,
   X,
 } from "lucide-react";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
@@ -150,7 +149,6 @@ export default function AppSidebar({
             { id: "blogs", label: "Campus Blogs", icon: Newspaper },
             { id: "messages", label: "Consultation & Chat", icon: MessageSquare },
             { id: "profile", label: "My Profile", icon: UserCircle },
-            { id: "audit-logs", label: "Audit Logs", icon: History },
             { id: "security", label: "Access & Security", icon: ShieldCheck },
           ],
         },

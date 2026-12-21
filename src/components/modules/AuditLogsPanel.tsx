@@ -31,7 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShadcnSelect } from "@/components/ui/form-field";
-import { DatePicker } from "@/components/ui/date-picker";
+import { DatePicker, formatDateToIsoLocal } from "@/components/ui/date-picker";
 import {
   Table,
   TableBody,
@@ -369,20 +369,80 @@ export function AuditLogsPanel() {
       </div>
 
       {/* Filter Bar */}
-      <Card className="rounded-2xl border-border/80 bg-card shadow-xs">
-        <CardContent className="p-4 space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-            <div className="lg:col-span-4 space-y-1.5">
-              <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+      <Card className="rounded-2xl border-border/80 bg-card shadow-xs overflow-hidden">
+        <div className="px-5 py-3 border-b border-border/60 bg-gradient-to-r from-primary/[0.05] via-card to-card flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+              <span className="text-xs font-bold text-foreground">Audit Trail Filters</span>
+              <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                &bull; Filter by keyword, module, action, severity, or date range
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Badge
+              variant="outline"
+              className="h-8 px-3 rounded-lg text-[11px] font-semibold bg-background border-border/80"
+            >
+              {pagination.total} Event{pagination.total === 1 ? "" : "s"}
+            </Badge>
+            {hasActiveFilters && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={resetFilters}
+                className="h-8 px-2.5 rounded-lg text-xs text-muted-foreground hover:text-foreground cursor-pointer gap-1"
+              >
+                <X className="h-3.5 w-3.5" />
+                Reset
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              title="Refresh audit trail"
+              className="h-8 w-8 p-0 rounded-lg cursor-pointer bg-background"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleExportCsv}
+              disabled={isExporting || logs.length === 0}
+              className="h-8 px-3.5 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer"
+            >
+              {isExporting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              Export CSV
+            </Button>
+          </div>
+        </div>
+
+        <CardContent className="p-4 sm:p-5 space-y-3.5">
+          {/* Row 1: Search & Core Dropdowns (strictly top-aligned with uniform h-9 controls) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-start">
+            <div className="lg:col-span-6 flex flex-col gap-1.5">
+              <Label className="h-4 flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                <Search className="h-3 w-3 text-primary" />
                 Search Trail
               </Label>
               <div className="relative">
-                <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <Input
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Summary, actor name, entity ID..."
-                  className="h-9 pl-9 pr-8 text-xs rounded-xl bg-background"
+                  className="h-9 pl-9 pr-8 text-xs rounded-lg bg-background border-border/80"
                 />
                 {searchInput && (
                   <button
@@ -397,8 +457,8 @@ export function AuditLogsPanel() {
               </div>
             </div>
 
-            <div className="lg:col-span-2 space-y-1.5">
-              <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+            <div className="lg:col-span-2 flex flex-col gap-1.5">
+              <Label className="h-4 flex items-center text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                 Module
               </Label>
               <ShadcnSelect
@@ -408,12 +468,12 @@ export function AuditLogsPanel() {
                   setPage(1);
                 }}
                 options={moduleOptions}
-                className="h-9 text-xs rounded-xl bg-background"
+                className="h-9 text-xs rounded-lg bg-background border-border/80"
               />
             </div>
 
-            <div className="lg:col-span-2 space-y-1.5">
-              <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+            <div className="lg:col-span-2 flex flex-col gap-1.5">
+              <Label className="h-4 flex items-center text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                 Action
               </Label>
               <ShadcnSelect
@@ -423,12 +483,12 @@ export function AuditLogsPanel() {
                   setPage(1);
                 }}
                 options={ACTION_OPTIONS}
-                className="h-9 text-xs rounded-xl bg-background"
+                className="h-9 text-xs rounded-lg bg-background border-border/80"
               />
             </div>
 
-            <div className="lg:col-span-2 space-y-1.5">
-              <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+            <div className="lg:col-span-2 flex flex-col gap-1.5">
+              <Label className="h-4 flex items-center text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                 Severity
               </Label>
               <ShadcnSelect
@@ -438,93 +498,145 @@ export function AuditLogsPanel() {
                   setPage(1);
                 }}
                 options={SEVERITY_OPTIONS}
-                className="h-9 text-xs rounded-xl bg-background"
+                className="h-9 text-xs rounded-lg bg-background border-border/80"
               />
-            </div>
-
-            <div className="lg:col-span-2 flex items-center gap-2 justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => refetch()}
-                disabled={isFetching}
-                title="Refresh audit trail"
-                className="h-9 px-3 rounded-xl text-xs cursor-pointer"
-              >
-                <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleExportCsv}
-                disabled={isExporting || logs.length === 0}
-                className="h-9 px-3.5 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer flex-1 sm:flex-initial"
-              >
-                {isExporting ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Download className="h-3.5 w-3.5" />
-                )}
-                Export CSV
-              </Button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-end justify-between gap-3 pt-2 border-t border-border/60">
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="w-44 space-y-1">
-                <Label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                  <UimCalender className="h-3 w-3 text-primary" />
-                  From Date
-                </Label>
-                <DatePicker
-                  value={fromDate}
-                  onChange={(v) => {
-                    setFromDate(v);
-                    setPage(1);
-                  }}
-                  maxDate={toDate || undefined}
-                  placeholder="Start date"
-                  clearable
-                  className="h-8 text-xs rounded-lg"
-                />
-              </div>
-              <div className="w-44 space-y-1">
-                <Label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                  <UimCalender className="h-3 w-3 text-primary" />
-                  To Date
-                </Label>
-                <DatePicker
-                  value={toDate}
-                  onChange={(v) => {
-                    setToDate(v);
-                    setPage(1);
-                  }}
-                  minDate={fromDate || undefined}
-                  placeholder="End date"
-                  clearable
-                  className="h-8 text-xs rounded-lg"
-                />
-              </div>
+          {/* Row 2: Date Range & Quick Presets */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-start pt-3 border-t border-border/60">
+            <div className="lg:col-span-3 flex flex-col gap-1.5">
+              <Label className="h-4 flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                <UimCalender className="h-3 w-3 text-primary" />
+                From Date
+              </Label>
+              <DatePicker
+                value={fromDate}
+                onChange={(v) => {
+                  setFromDate(v);
+                  setPage(1);
+                }}
+                maxDate={toDate || undefined}
+                placeholder="Start date"
+                clearable
+                className="h-9 text-xs rounded-lg bg-background border-border/80"
+              />
             </div>
 
-            <div className="flex items-center gap-2">
-              {hasActiveFilters && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={resetFilters}
-                  className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer gap-1"
-                >
-                  <X className="h-3.5 w-3.5" />
-                  Reset Filters
-                </Button>
-              )}
-              <Badge variant="outline" className="h-7 px-2.5 text-[11px] font-semibold bg-muted/40">
-                {pagination.total} Event{pagination.total === 1 ? "" : "s"}
-              </Badge>
+            <div className="lg:col-span-3 flex flex-col gap-1.5">
+              <Label className="h-4 flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                <UimCalender className="h-3 w-3 text-primary" />
+                To Date
+              </Label>
+              <DatePicker
+                value={toDate}
+                onChange={(v) => {
+                  setToDate(v);
+                  setPage(1);
+                }}
+                minDate={fromDate || undefined}
+                placeholder="End date"
+                clearable
+                className="h-9 text-xs rounded-lg bg-background border-border/80"
+              />
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-6 flex flex-col gap-1.5">
+              <Label className="h-4 flex items-center text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                Quick Presets
+              </Label>
+              <div className="min-h-9 flex flex-wrap items-center gap-2">
+                {(() => {
+                  const todayIso = formatDateToIsoLocal(new Date());
+                  const sevenDaysAgo = new Date();
+                  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+                  const weekIso = formatDateToIsoLocal(sevenDaysAgo);
+
+                  const isTodayActive = fromDate === todayIso && toDate === todayIso;
+                  const isWeekActive = fromDate === weekIso && toDate === todayIso;
+                  const isCriticalActive = severityFilter === "CRITICAL";
+
+                  return (
+                    <>
+                      <Button
+                        type="button"
+                        variant={isTodayActive ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => {
+                          if (isTodayActive) {
+                            setFromDate("");
+                            setToDate("");
+                          } else {
+                            setFromDate(todayIso);
+                            setToDate(todayIso);
+                          }
+                          setPage(1);
+                        }}
+                        className="h-9 px-3 rounded-lg text-xs font-medium cursor-pointer"
+                      >
+                        Today
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={isWeekActive ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => {
+                          if (isWeekActive) {
+                            setFromDate("");
+                            setToDate("");
+                          } else {
+                            setFromDate(weekIso);
+                            setToDate(todayIso);
+                          }
+                          setPage(1);
+                        }}
+                        className="h-9 px-3 rounded-lg text-xs font-medium cursor-pointer"
+                      >
+                        Last 7 Days
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={isCriticalActive ? "destructive" : "outline"}
+                        size="sm"
+                        onClick={() => {
+                          setSeverityFilter(isCriticalActive ? "ALL" : "CRITICAL");
+                          setPage(1);
+                        }}
+                        className={cn(
+                          "h-9 px-3 rounded-lg text-xs font-medium cursor-pointer",
+                          !isCriticalActive && "text-destructive border-destructive/30 hover:bg-destructive/10"
+                        )}
+                      >
+                        Critical Only
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={moduleFilter === "EXAMS" ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => {
+                          setModuleFilter(moduleFilter === "EXAMS" ? "ALL" : "EXAMS");
+                          setPage(1);
+                        }}
+                        className="h-9 px-3 rounded-lg text-xs font-medium cursor-pointer"
+                      >
+                        Exam Edits
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={moduleFilter === "FEES" ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => {
+                          setModuleFilter(moduleFilter === "FEES" ? "ALL" : "FEES");
+                          setPage(1);
+                        }}
+                        className="h-9 px-3 rounded-lg text-xs font-medium cursor-pointer"
+                      >
+                        Fee Activity
+                      </Button>
+                    </>
+                  );
+                })()}
+              </div>
             </div>
           </div>
         </CardContent>
