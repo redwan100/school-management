@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { FormDialog } from "@/components/common/FormDialog";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 
 export interface DocumentItem {
   id?: string;
@@ -100,6 +101,7 @@ export function DocumentUploaderCard({
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<DocumentItem | null>(null);
+  const [confirmDeleteDoc, setConfirmDeleteDoc] = useState<DocumentItem | null>(null);
 
   const {
     data: docsRes,
@@ -206,10 +208,12 @@ export function DocumentUploaderCard({
     onChange?.(next);
   };
 
-  const handleDeletePersisted = async (docId?: string) => {
+  const handleConfirmDeletePersisted = async () => {
+    const docId = confirmDeleteDoc?.id;
     if (!docId || mode !== "persisted") return;
     try {
       await deleteDocument({ id: docId }).unwrap();
+      setConfirmDeleteDoc(null);
       refetch();
     } catch {
       // toastMiddleware handles API error notification
@@ -401,7 +405,7 @@ export function DocumentUploaderCard({
                         onClick={() =>
                           mode === "staged"
                             ? handleRemoveStaged(idx)
-                            : handleDeletePersisted(doc.id)
+                            : setConfirmDeleteDoc(doc)
                         }
                         title="Remove document"
                         className="h-7 w-7 rounded-lg border-destructive/25 bg-destructive/5 text-destructive hover:bg-destructive/15 cursor-pointer"
@@ -496,6 +500,28 @@ export function DocumentUploaderCard({
           </div>
         )}
       </FormDialog>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteDoc)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDeleteDoc(null);
+        }}
+        onConfirm={handleConfirmDeletePersisted}
+        title="Delete Document"
+        description="Are you sure you want to permanently remove this document from the profile?"
+        itemName={confirmDeleteDoc?.title || confirmDeleteDoc?.fileName}
+        itemMeta={
+          confirmDeleteDoc
+            ? [confirmDeleteDoc.fileName, formatFileSize(confirmDeleteDoc.fileSize)]
+                .filter(Boolean)
+                .join(" • ")
+            : undefined
+        }
+        warningText="This document will be permanently removed from the user's records."
+        confirmLabel="Delete Document"
+        isLoading={isDeletingDoc}
+        badgeText="Permanent Removal"
+      />
     </>
   );
 }

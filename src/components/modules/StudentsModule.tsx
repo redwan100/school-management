@@ -43,6 +43,7 @@ import {
 import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { StudentAdmissionModal } from "@/components/modules/StudentAdmissionModal";
 import { Label } from "@/components/ui/label";
 import { FormCheckbox } from "@/components/ui/form-field";
@@ -91,6 +92,7 @@ export default function StudentsModule() {
   const [openActionRowId, setOpenActionRowId] = useState<string | null>(null);
   const [showEnrollModal, setShowEnrollModal] = useState(false);
   const [editingStudent, setEditingStudent] = useState<any | null>(null);
+  const [deletingStudent, setDeletingStudent] = useState<any | null>(null);
   const [resetTarget, setResetTarget] = useState<any | null>(null);
   const [resetMode, setResetMode] = useState<"DEFAULT" | "CUSTOM">("DEFAULT");
   const [customPassword, setCustomPassword] = useState("");
@@ -110,7 +112,7 @@ export default function StudentsModule() {
     tenantId: activeTenantId,
   });
 
-  const [deleteStudent] = useDeleteStudentMutation();
+  const [deleteStudent, { isLoading: isDeletingStudent }] = useDeleteStudentMutation();
   const [resetStudentPassword, { isLoading: isResettingPassword }] =
     useResetStudentPasswordMutation();
   const students: any[] = studentsResponse?.data || [];
@@ -152,10 +154,13 @@ export default function StudentsModule() {
     setShowEnrollModal(true);
   };
 
-  const handleDelete = async (id: string, stName: string) => {
-    if (!canModify) return;
-    if (confirm(`Are you sure you want to delete ${stName}?`)) {
-      await deleteStudent(id);
+  const handleConfirmDelete = async () => {
+    if (!canModify || !deletingStudent?.id) return;
+    try {
+      await deleteStudent(deletingStudent.id).unwrap();
+      setDeletingStudent(null);
+    } catch {
+      // Handled by rtkQueryToastMiddleware
     }
   };
 
@@ -517,7 +522,7 @@ export default function StudentsModule() {
                                       type="button"
                                       onClick={() => {
                                         setOpenActionRowId(null);
-                                        handleDelete(st.id, sName);
+                                        setDeletingStudent(st);
                                       }}
                                       className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-destructive/12 transition-colors cursor-pointer group/item"
                                     >
@@ -876,6 +881,29 @@ export default function StudentsModule() {
           )}
         </form>
       </FormDialog>
+
+      {/* Reusable Shadcn Confirm Delete Student Dialog */}
+      <ConfirmDialog
+        open={Boolean(deletingStudent)}
+        onOpenChange={(open) => !open && setDeletingStudent(null)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Student Account"
+        description="Are you sure you want to permanently remove this student record?"
+        badgeText="Irreversible Action"
+        itemName={deletingStudent?.user?.name || "Student"}
+        itemMeta={[
+          deletingStudent?.gradeLevel?.name,
+          deletingStudent?.rollNumber ? `Roll #${deletingStudent.rollNumber}` : null,
+          deletingStudent?.user?.email,
+        ]
+          .filter(Boolean)
+          .join(" • ")}
+        warningText="This action cannot be undone. All linked enrollment, attendance, and student portal access records will be permanently removed."
+        confirmLabel={isDeletingStudent ? "Deleting..." : "Delete Student"}
+        cancelLabel="Cancel"
+        variant="destructive"
+        isLoading={isDeletingStudent}
+      />
     </div>
   );
 }
