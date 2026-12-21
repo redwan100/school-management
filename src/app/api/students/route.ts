@@ -4,6 +4,7 @@ import { hashPassword } from "@/lib/auth";
 import { resolveTenantId } from "@/lib/tenantHelper";
 import { getCallerStudentScope } from "@/lib/student-scope";
 import { computeNextClassRoll } from "@/utils/rollNumber";
+import { buildStudentAdmissionSms, sendTextBeeSms } from "@/lib/sms";
 
 export const dynamic = "force-dynamic";
 
@@ -386,11 +387,38 @@ export async function POST(request: Request) {
       },
     });
 
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { name: true },
+    });
+
+    const smsResult = await sendTextBeeSms({
+      recipients: [phone, guardianPhone, fatherPhone, motherPhone],
+      message: buildStudentAdmissionSms({
+        schoolName: tenant?.name || "Our School",
+        studentName: fullName,
+        className: student.gradeLevel?.name,
+        sectionName: student.section?.name,
+        rollNumber: student.rollNumber,
+        admissionNumber: student.admissionNumber,
+        email: student.user.email,
+      }),
+    });
+
+    if (smsResult.attempted && !smsResult.sent) {
+      console.warn("Student admission SMS failed:", smsResult.reason);
+    }
+
     return NextResponse.json(
       {
         success: true,
         data: student,
-        message: `Student ${fullName} successfully enrolled!`,
+        sms: smsResult,
+        message: smsResult.sent
+          ? `Student ${fullName} enrolled & admission SMS sent!`
+          : smsResult.attempted && smsResult.reason
+          ? `Student ${fullName} enrolled! (SMS not sent: ${smsResult.reason})`
+          : `Student ${fullName} successfully enrolled!`,
       },
       { status: 201 }
     );

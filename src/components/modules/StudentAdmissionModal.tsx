@@ -437,7 +437,14 @@ export function StudentAdmissionModal({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[11px] font-semibold text-foreground/85">Contact Phone</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[11px] font-semibold text-foreground/85">Contact Phone</Label>
+                {!isEditMode && (
+                  <span className="text-[10px] text-primary font-medium">
+                    Receives Admission SMS
+                  </span>
+                )}
+              </div>
               <Input
                 placeholder="+8801700000000"
                 value={phone}

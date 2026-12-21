@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
 import { hashPassword } from "@/lib/auth";
+import { buildStaffOnboardingSms, sendTextBeeSms } from "@/lib/sms";
 
 export const dynamic = "force-dynamic";
 
@@ -198,11 +199,38 @@ export async function POST(request: Request) {
       });
     });
 
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { name: true },
+    });
+
+    const smsResult = await sendTextBeeSms({
+      recipients: [phone],
+      message: buildStaffOnboardingSms({
+        schoolName: tenant?.name || "Our School",
+        name: staff.user.name,
+        role: staff.user.role,
+        roleLabel: staff.roleLabel,
+        designation: staff.designation,
+        employeeId: staff.employeeId,
+        email: staff.user.email,
+      }),
+    });
+
+    if (smsResult.attempted && !smsResult.sent) {
+      console.warn("Staff onboarding SMS failed:", smsResult.reason);
+    }
+
     return NextResponse.json(
       {
         success: true,
         data: staff,
-        message: `Staff ${name} created successfully! Default password: 'teacher123'`,
+        sms: smsResult,
+        message: smsResult.sent
+          ? `${staff.user.name} created & welcome SMS sent! Default password: 'teacher123'`
+          : smsResult.attempted && smsResult.reason
+          ? `${staff.user.name} created! (SMS not sent: ${smsResult.reason})`
+          : `Staff ${name} created successfully! Default password: 'teacher123'`,
       },
       { status: 201 }
     );

@@ -819,9 +819,16 @@ export default function StaffModule() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-[11px] font-semibold text-foreground/85">
-                  Primary Phone
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Primary Phone
+                  </Label>
+                  {!isEditMode && (
+                    <span className="text-[10px] text-chart-2 font-medium">
+                      Receives Welcome SMS
+                    </span>
+                  )}
+                </div>
                 <Input
                   placeholder="+8801700112233"
                   value={phone}
