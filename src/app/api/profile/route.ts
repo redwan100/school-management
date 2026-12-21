@@ -24,6 +24,9 @@ export async function GET(request: Request) {
         tenant: {
           select: { id: true, name: true, slug: true, email: true, phone: true, address: true },
         },
+        documents: {
+          orderBy: { createdAt: "desc" },
+        },
         staffProfile: {
           include: {
             department: true,

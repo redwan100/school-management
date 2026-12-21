@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, type ReactNode } from "react";
+import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetStudentsQuery,
@@ -12,8 +13,6 @@ import {
   GraduationCap,
   Sparkles,
   RefreshCw,
-  CheckCircle2,
-  AlertCircle,
   User,
   Users,
   HeartPulse,
@@ -27,6 +26,8 @@ import { DatePicker, formatDateToIsoLocal } from "@/components/ui/date-picker";
 import { FormSwitch, ShadcnSelect } from "@/components/ui/form-field";
 import { FormDialog } from "@/components/common/FormDialog";
 import { AddressFieldsCard, parseAddressString } from "@/components/common/AddressFieldsCard";
+import { PhotoUploadField } from "@/components/common/PhotoUploadField";
+import { DocumentUploaderCard, type DocumentItem } from "@/components/common/DocumentUploaderCard";
 import { computeNextClassRoll } from "@/utils/rollNumber";
 
 const GENDER_OPTIONS = [
@@ -141,7 +142,8 @@ export function StudentAdmissionModal({
   const [isRollManuallyEdited, setIsRollManuallyEdited] = useState(false);
   const [gradeLevelId, setGradeLevelId] = useState("");
   const [sectionId, setSectionId] = useState("");
-  const [feedback, setFeedback] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [stagedDocuments, setStagedDocuments] = useState<DocumentItem[]>([]);
 
   const students = studentsResponse?.data || [];
   const classes = classesResponse?.data || [];
@@ -196,12 +198,13 @@ export function StudentAdmissionModal({
     setPostalCode("");
     setAdmissionNo("");
     setRollNo("");
+    setAvatarUrl("");
+    setStagedDocuments([]);
     setIsRollManuallyEdited(false);
   };
 
   useEffect(() => {
     if (!open) return;
-    setFeedback("");
     setIsRollManuallyEdited(false);
 
     if (student?.id) {
@@ -244,6 +247,8 @@ export function StudentAdmissionModal({
       setRollNo(student.rollNumber || "");
       setGradeLevelId(student.gradeLevelId || student.gradeLevel?.id || "");
       setSectionId(student.sectionId || student.section?.id || "");
+      setAvatarUrl(student.user?.avatarUrl || "");
+      setStagedDocuments([]);
     } else {
       resetForm();
       const initialSection = allSections[0];
@@ -272,7 +277,10 @@ export function StudentAdmissionModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firstName.trim() || (!isEditMode && !lastName.trim()) || !email.trim()) return;
+    if (!firstName.trim() || (!isEditMode && !lastName.trim()) || !email.trim()) {
+      toast.error("Please fill in the required name and email fields.");
+      return;
+    }
 
     let chosenSection = sectionId;
     let chosenGrade = gradeLevelId;
@@ -313,6 +321,7 @@ export function StudentAdmissionModal({
         rollNumber: rollNo || nextRollNo,
         gradeLevelId: chosenGrade || undefined,
         sectionId: chosenSection || undefined,
+        avatarUrl: avatarUrl || undefined,
       };
 
       if (isEditMode && student?.id) {
@@ -320,25 +329,19 @@ export function StudentAdmissionModal({
           id: student.id,
           ...payload,
         }).unwrap();
-        setFeedback(`Successfully updated student ${fullName}!`);
       } else {
         await createStudent({
           ...payload,
+          documents: stagedDocuments.length > 0 ? stagedDocuments : undefined,
           tenantId: activeTenantId || "ideal-school",
         }).unwrap();
-        setFeedback(`Successfully enrolled student ${fullName}!`);
         resetForm();
       }
 
       onSuccess?.();
-      setTimeout(() => {
-        onOpenChange(false);
-        setFeedback("");
-      }, 1100);
-    } catch (err: any) {
-      setFeedback(
-        err?.data?.message || (isEditMode ? "Failed to update student" : "Failed to enroll student")
-      );
+      onOpenChange(false);
+    } catch {
+      // Handled automatically by rtkQueryToastMiddleware
     }
   };
 
@@ -379,23 +382,6 @@ export function StudentAdmissionModal({
       }
     >
       <form id="student-admission-form" onSubmit={handleSubmit} className="space-y-4">
-        {feedback && (
-          <div
-            className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
-              feedback.includes("Success") || feedback.includes("enrolled") || feedback.includes("updated")
-                ? "bg-chart-2/12 text-chart-2 border border-chart-2/30"
-                : "bg-destructive/10 text-destructive border border-destructive/25"
-            }`}
-          >
-            {feedback.includes("Success") || feedback.includes("enrolled") || feedback.includes("updated") ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-            ) : (
-              <AlertCircle className="h-4 w-4 shrink-0" />
-            )}
-            <span>{feedback}</span>
-          </div>
-        )}
-
         {/* 1. Student Identity & Contact */}
         <FormSectionCard
           title="Student Identity & Contact"
@@ -404,6 +390,13 @@ export function StudentAdmissionModal({
           iconClass="bg-primary/15 text-primary"
           titleClass="text-primary"
         >
+          <PhotoUploadField
+            value={avatarUrl}
+            onChange={setAvatarUrl}
+            fallbackInitials={`${firstName.trim()[0] || "S"}${lastName.trim()[0] || ""}`.toUpperCase()}
+            label="Student Photo (Optional)"
+            description="PNG, JPG, WebP up to 5MB"
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label className="text-[11px] font-semibold text-foreground/85">First Name *</Label>
@@ -758,6 +751,26 @@ export function StudentAdmissionModal({
             </div>
           </div>
         </FormSectionCard>
+
+        {/* 6. Student Supporting Documents (Optional — Single or Multiple) */}
+        {isEditMode && student?.user?.id ? (
+          <DocumentUploaderCard
+            mode="persisted"
+            userId={student.user.id}
+            title="Student Documents & Certificates"
+            description="Upload or manage single or multiple student files (Birth Certificate, TC, Marksheets, Photo ID)."
+            optionalBadge={true}
+          />
+        ) : (
+          <DocumentUploaderCard
+            mode="staged"
+            documents={stagedDocuments}
+            onChange={setStagedDocuments}
+            title="Student Documents (Optional)"
+            description="Attach 1 or multiple supporting files (Birth Certificate, Previous Marksheet, TC — PDF/Images/Docs)."
+            optionalBadge={true}
+          />
+        )}
       </form>
     </FormDialog>
   );

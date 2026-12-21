@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import toast from "react-hot-toast";
 import { useAppSelector, useAppDispatch } from "@/redux/hooks";
 import { updateUserProfile } from "@/redux/features/authSlice";
 import { useGetProfileQuery, useUpdateProfileMutation } from "@/redux/api/baseApi";
@@ -39,6 +40,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { FormDialog } from "@/components/common/FormDialog";
+import { DocumentUploaderCard } from "@/components/common/DocumentUploaderCard";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
 
@@ -100,8 +102,6 @@ export default function ProfileModule() {
   const [newPassword, setNewPassword] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-  const [avatarError, setAvatarError] = useState("");
-  const [editError, setEditError] = useState("");
 
   // Student One-Time Password Change States
   const [currentDefaultPw, setCurrentDefaultPw] = useState("");
@@ -125,7 +125,6 @@ export default function ProfileModule() {
     setName(p.name || "");
     setPhone(p.phone || "");
     setAvatarUrl(p.avatarUrl || "");
-    setAvatarError("");
     if (p.staffProfile) {
       setQualification(p.staffProfile.qualification || "");
       const ec = p.staffProfile.emergencyContact || "";
@@ -156,7 +155,6 @@ export default function ProfileModule() {
   const handleOpenEditModal = () => {
     syncFormFromProfile(profile);
     setNewPassword("");
-    setEditError("");
     setShowEditModal(true);
   };
 
@@ -169,20 +167,14 @@ export default function ProfileModule() {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      const msg = "Please choose an image file (PNG, JPG, WebP).";
-      if (saveImmediately) setAvatarError(msg);
-      else setEditError(msg);
+      toast.error("Please choose an image file (PNG, JPG, WebP).");
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      const msg = "Profile picture must be 5MB or smaller.";
-      if (saveImmediately) setAvatarError(msg);
-      else setEditError(msg);
+      toast.error("Profile picture must be 5MB or smaller.");
       return;
     }
 
-    setAvatarError("");
-    setEditError("");
     setIsUploadingAvatar(true);
 
     try {
@@ -197,9 +189,7 @@ export default function ProfileModule() {
       const uploadData = await uploadRes.json();
 
       if (!uploadData?.success || !uploadData?.url) {
-        const msg = uploadData?.message || "Failed to upload profile photo.";
-        if (saveImmediately) setAvatarError(msg);
-        else setEditError(msg);
+        toast.error(uploadData?.message || "Failed to upload profile photo.");
         return;
       }
 
@@ -214,11 +204,11 @@ export default function ProfileModule() {
           dispatch(updateUserProfile({ avatarUrl: uploadData.url }));
           refetch();
         }
+      } else {
+        toast.success("Photo uploaded successfully!");
       }
     } catch (err: any) {
-      const msg = err?.data?.message || err?.message || "Failed to upload photo.";
-      if (saveImmediately) setAvatarError(msg);
-      else setEditError(msg);
+      toast.error(err?.data?.message || err?.message || "Failed to upload photo.");
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -226,7 +216,6 @@ export default function ProfileModule() {
 
   const handleRemoveAvatarImmediately = async () => {
     if (!profile?.id) return;
-    setAvatarError("");
     setIsUploadingAvatar(true);
     try {
       const res = await updateProfile({
@@ -239,7 +228,7 @@ export default function ProfileModule() {
         refetch();
       }
     } catch (err: any) {
-      setAvatarError(err?.data?.message || "Failed to remove profile picture.");
+      toast.error(err?.data?.message || "Failed to remove profile picture.");
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -249,9 +238,8 @@ export default function ProfileModule() {
     e.preventDefault();
     if (!profile?.id) return;
 
-    setEditError("");
     if (!name.trim()) {
-      setEditError("Full Name is required.");
+      toast.error("Full Name is required.");
       return;
     }
 
@@ -290,8 +278,8 @@ export default function ProfileModule() {
         setShowEditModal(false);
         refetch();
       }
-    } catch (err: any) {
-      setEditError(err?.data?.message || "Failed to update profile.");
+    } catch {
+      // Handled by rtkQueryToastMiddleware
     }
   };
 
@@ -586,12 +574,6 @@ export default function ProfileModule() {
               </Button>
             </div>
           </div>
-          {avatarError && (
-            <div className="mt-3 p-2.5 rounded-xl text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{avatarError}</span>
-            </div>
-          )}
         </CardContent>
       </Card>
 
@@ -1350,13 +1332,23 @@ export default function ProfileModule() {
         </div>
       )}
 
+      {/* User Personal Documents & Certificates (Available to All Roles) */}
+      {(profile?.id || user?.id) && (
+        <DocumentUploaderCard
+          mode="persisted"
+          userId={profile?.id || user?.id}
+          title="My Documents & Certificates"
+          description="Upload single or multiple files (Birth Certificate, NID, Academic Transcripts, CV, or Letters — PDF, Images, Word, Excel)."
+          optionalBadge={false}
+        />
+      )}
+
       {/* Edit Personal Info Modal (Opens on Edit button click) */}
       <FormDialog
         open={showEditModal}
         onOpenChange={(open) => {
           setShowEditModal(open);
           if (!open) {
-            setEditError("");
             setNewPassword("");
             syncFormFromProfile(profile);
           }
@@ -1394,13 +1386,6 @@ export default function ProfileModule() {
         }
       >
         <form id="edit-profile-form" onSubmit={handleSaveProfile} className="space-y-4">
-          {editError && (
-            <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{editError}</span>
-            </div>
-          )}
-
           {/* Profile Picture Upload Box (All Roles) */}
           <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/[0.03] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">

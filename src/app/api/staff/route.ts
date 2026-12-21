@@ -20,7 +20,18 @@ export async function GET(request: Request) {
     const staff = await prisma.staffProfile.findMany({
       where,
       include: {
-        user: { select: { id: true, name: true, email: true, phone: true, role: true, isDefaultPassword: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            avatarUrl: true,
+            role: true,
+            isDefaultPassword: true,
+            documents: { orderBy: { createdAt: "desc" } },
+          },
+        },
         department: { select: { id: true, name: true } },
         _count: { select: { headSections: true, classRoutines: true } },
       },
@@ -60,6 +71,8 @@ export async function POST(request: Request) {
       baseSalary,
       departmentId,
       tenantId: rawTenantId,
+      avatarUrl,
+      documents,
     } = body;
 
     const tenantId = await resolveTenantId(rawTenantId);
@@ -119,16 +132,38 @@ export async function POST(request: Request) {
     }
     const formattedEmergency = metaParts.length > 0 ? metaParts.join(" | ") : null;
 
+    const validDocuments = Array.isArray(documents)
+      ? documents.filter((d: any) => Boolean(d?.fileUrl && String(d.fileUrl).trim()))
+      : [];
+
     const staff = await prisma.$transaction(async (tx) => {
       const newUser = await tx.user.create({
         data: {
           name: name.trim(),
           email: normalizedEmail,
           phone: phone || null,
+          avatarUrl: avatarUrl ? String(avatarUrl).trim() : null,
           role: role || "TEACHER",
           isDefaultPassword: true,
           tenantId,
           passwordHash: defaultPasswordHash,
+          ...(validDocuments.length > 0
+            ? {
+                documents: {
+                  create: validDocuments.map((doc: any) => ({
+                    title: String(doc.title || doc.fileName || "Document").trim().slice(0, 140) || "Document",
+                    fileName: String(doc.fileName || "document").trim(),
+                    fileUrl: String(doc.fileUrl).trim(),
+                    fileType: doc.fileType ? String(doc.fileType).trim() : null,
+                    fileSize: typeof doc.fileSize === "number" ? doc.fileSize : typeof doc.size === "number" ? doc.size : null,
+                    category: String(doc.category || "GENERAL").trim().toUpperCase(),
+                    storage: String(doc.storage || "local").trim().toLowerCase(),
+                    publicId: doc.publicId ? String(doc.publicId).trim() : null,
+                    tenantId,
+                  })),
+                },
+              }
+            : {}),
         },
       });
 
@@ -152,8 +187,10 @@ export async function POST(request: Request) {
               name: true,
               email: true,
               phone: true,
+              avatarUrl: true,
               role: true,
               isDefaultPassword: true,
+              documents: { orderBy: { createdAt: "desc" } },
             },
           },
           department: true,
@@ -199,6 +236,7 @@ export async function PUT(request: Request) {
       postalCode,
       address,
       baseSalary,
+      avatarUrl,
     } = body;
 
     if (!id) {
@@ -215,7 +253,7 @@ export async function PUT(request: Request) {
     }
 
     // Update User identity info
-    if (name || email || phone || role) {
+    if (name || email || phone || role || avatarUrl !== undefined) {
       await prisma.user.update({
         where: { id: currentStaff.userId },
         data: {
@@ -223,6 +261,7 @@ export async function PUT(request: Request) {
           email: email ? email.toLowerCase().trim() : undefined,
           phone: phone !== undefined ? phone : undefined,
           role: role || undefined,
+          ...(avatarUrl !== undefined ? { avatarUrl: avatarUrl ? String(avatarUrl).trim() : null } : {}),
         },
       });
     }
@@ -251,7 +290,18 @@ export async function PUT(request: Request) {
         baseSalary: baseSalary ? Number(baseSalary) : undefined,
       },
       include: {
-        user: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            avatarUrl: true,
+            role: true,
+            isDefaultPassword: true,
+            documents: { orderBy: { createdAt: "desc" } },
+          },
+        },
         department: true,
       },
     });

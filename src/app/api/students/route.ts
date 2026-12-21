@@ -64,8 +64,12 @@ export async function GET(request: Request) {
           name: true,
           email: true,
           phone: true,
+          avatarUrl: true,
           isActive: true,
           isDefaultPassword: true,
+          documents: {
+            orderBy: { createdAt: "desc" as const },
+          },
         },
       },
       gradeLevel: { select: { id: true, name: true, orderIndex: true } },
@@ -201,6 +205,8 @@ export async function POST(request: Request) {
       postalCode,
       address,
       isActive,
+      avatarUrl,
+      documents,
     } = body;
 
     const resolvedAddress =
@@ -312,6 +318,10 @@ export async function POST(request: Request) {
       createdParentId = parentUser.parentProfile?.id;
     }
 
+    const validDocuments = Array.isArray(documents)
+      ? documents.filter((d: any) => Boolean(d?.fileUrl && String(d.fileUrl).trim()))
+      : [];
+
     const student = await prisma.studentProfile.create({
       data: {
         admissionNumber: autoAdmissionNumber,
@@ -331,16 +341,45 @@ export async function POST(request: Request) {
             name: fullName,
             email: email.toLowerCase().trim(),
             phone: phone || fatherPhone || null,
+            avatarUrl: avatarUrl ? String(avatarUrl).trim() : null,
             role: "STUDENT",
             tenantId,
             isActive: isActive !== undefined ? Boolean(isActive) : true,
             passwordHash: defaultStudentPasswordHash,
             isDefaultPassword: true,
+            ...(validDocuments.length > 0
+              ? {
+                  documents: {
+                    create: validDocuments.map((doc: any) => ({
+                      title: String(doc.title || doc.fileName || "Document").trim().slice(0, 140) || "Document",
+                      fileName: String(doc.fileName || "document").trim(),
+                      fileUrl: String(doc.fileUrl).trim(),
+                      fileType: doc.fileType ? String(doc.fileType).trim() : null,
+                      fileSize: typeof doc.fileSize === "number" ? doc.fileSize : typeof doc.size === "number" ? doc.size : null,
+                      category: String(doc.category || "GENERAL").trim().toUpperCase(),
+                      storage: String(doc.storage || "local").trim().toLowerCase(),
+                      publicId: doc.publicId ? String(doc.publicId).trim() : null,
+                      tenantId,
+                    })),
+                  },
+                }
+              : {}),
           },
         },
       },
       include: {
-        user: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            avatarUrl: true,
+            isActive: true,
+            isDefaultPassword: true,
+            documents: { orderBy: { createdAt: "desc" } },
+          },
+        },
         gradeLevel: true,
         section: true,
         parent: true,

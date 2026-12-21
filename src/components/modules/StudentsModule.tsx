@@ -541,14 +541,30 @@ export default function StudentsModule() {
                         )}
                         <TableCell className={cn("py-3", !canModify && "pl-5")}>
                           <div className="flex items-center gap-2.5">
-                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0">
-                              {initials}
+                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0 overflow-hidden">
+                              {st.user?.avatarUrl ? (
+                                <img
+                                  src={st.user.avatarUrl}
+                                  alt={sName}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                initials
+                              )}
                             </div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <p className="font-semibold text-xs text-foreground truncate">
                                   {sName}
                                 </p>
+                                {(st.user?.documents?.length || 0) > 0 && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[9px] px-1.5 py-0 bg-chart-3/10 text-chart-3 border-chart-3/25 shrink-0"
+                                  >
+                                    {st.user.documents.length} Doc{st.user.documents.length === 1 ? "" : "s"}
+                                  </Badge>
+                                )}
                                 {st.user?.isDefaultPassword && (
                                   <Badge
                                     variant="outline"

@@ -41,6 +41,7 @@ export const baseApi = createApi({
     "BlogCategory",
     "Stats",
     "User",
+    "Document",
     "Payroll",
     "Leave",
     "Expense",
@@ -75,6 +76,29 @@ export const baseApi = createApi({
         body: data,
       }),
       invalidatesTags: ["User", "Staff", "Stats"],
+    }),
+    getDocuments: builder.query<any, { userId?: string }>({
+      query: ({ userId }) => {
+        const params = new URLSearchParams();
+        if (userId) params.append("userId", userId);
+        return `/documents?${params.toString()}`;
+      },
+      providesTags: ["Document"],
+    }),
+    addDocuments: builder.mutation<any, any>({
+      query: (payload) => ({
+        url: "/documents",
+        method: "POST",
+        body: payload,
+      }),
+      invalidatesTags: ["Document", "User", "Student", "Staff"],
+    }),
+    deleteDocument: builder.mutation<any, { id: string }>({
+      query: ({ id }) => ({
+        url: `/documents?id=${encodeURIComponent(id)}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Document", "User", "Student", "Staff"],
     }),
 
     // Public Institute Overview (No Auth Required)
@@ -1087,6 +1111,9 @@ export const {
   useLoginMutation,
   useGetProfileQuery,
   useUpdateProfileMutation,
+  useGetDocumentsQuery,
+  useAddDocumentsMutation,
+  useDeleteDocumentMutation,
   useGetPublicOverviewQuery,
   useGetDashboardStatsQuery,
   useGetTenantsQuery,

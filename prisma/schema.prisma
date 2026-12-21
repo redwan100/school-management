@@ -227,6 +227,7 @@ model Tenant {
   blogCategories       BlogCategory[]
   conversations        Conversation[]
   notifications        Notification[]
+  userDocuments        UserDocument[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -266,10 +267,35 @@ model User {
   sentMessages          ChatMessage[]              @relation("SentMessages")
   conversationMembers   ConversationParticipant[]
   notifications         Notification[]
+  documents             UserDocument[]
 
   @@unique([email, tenantId])
   @@index([tenantId])
   @@index([role])
+}
+
+model UserDocument {
+  id           String   @id @default(cuid())
+  title        String
+  fileName     String
+  fileUrl      String
+  fileType     String?
+  fileSize     Int?
+  category     String   @default("GENERAL")
+  storage      String   @default("local")
+  publicId     String?
+
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenantId     String?
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  uploadedById String?
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+  @@index([tenantId])
 }
 
 // ==========================================

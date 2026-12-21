@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, type ReactNode } from "react";
+import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
 import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
@@ -53,6 +54,8 @@ import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 import { AddressFieldsCard } from "@/components/common/AddressFieldsCard";
+import { PhotoUploadField } from "@/components/common/PhotoUploadField";
+import { DocumentUploaderCard, type DocumentItem } from "@/components/common/DocumentUploaderCard";
 
 const FALLBACK_ROLE_OPTIONS = [
   { id: "sys-teacher", label: "Teaching Faculty / Lecturer", baseRole: "TEACHER", isSystem: true },
@@ -234,7 +237,8 @@ export default function StaffModule() {
   const [salary, setSalary] = useState("65000");
   const [role, setRole] = useState("TEACHER");
   const [roleLabel, setRoleLabel] = useState("Teaching Faculty / Lecturer");
-  const [feedback, setFeedback] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [stagedDocuments, setStagedDocuments] = useState<DocumentItem[]>([]);
 
   // Role Manager States (Inline inside Identity & Role card + standalone dialog)
   const [showInlineRoleManager, setShowInlineRoleManager] = useState(false);
@@ -331,7 +335,8 @@ export default function StaffModule() {
     setRoleLabel(defaultRole?.label || "Teaching Faculty / Lecturer");
     setShowInlineRoleManager(false);
     setRoleFeedback("");
-    setFeedback("");
+    setAvatarUrl("");
+    setStagedDocuments([]);
   };
 
   const handleSelectRoleLabel = (selectedLabel: string) => {
@@ -457,13 +462,17 @@ export default function StaffModule() {
     setPostalCode(meta.postalCode);
     setSalary(String(staff.baseSalary || 65000));
     setEmployeeId(staff.employeeId || "");
-    setFeedback("");
+    setAvatarUrl(staff.user?.avatarUrl || "");
+    setStagedDocuments([]);
     setFormOpen(true);
   };
 
   const handleSubmitStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || !designation.trim()) return;
+    if (!name.trim() || !email.trim() || !designation.trim()) {
+      toast.error("Please fill in Name, Email, and Designation.");
+      return;
+    }
 
     try {
       const payload = {
@@ -482,6 +491,7 @@ export default function StaffModule() {
         district: district.trim() || undefined,
         postalCode: postalCode.trim() || undefined,
         baseSalary: Number(salary),
+        avatarUrl: avatarUrl || undefined,
       };
 
       if (isEditMode && editingStaff?.id) {
@@ -489,26 +499,19 @@ export default function StaffModule() {
           id: editingStaff.id,
           ...payload,
         }).unwrap();
-        setFeedback(`Updated profile for ${name.trim()} successfully!`);
       } else {
         await createStaff({
           ...payload,
+          documents: stagedDocuments.length > 0 ? stagedDocuments : undefined,
           tenantId: activeTenantId || "ideal-school",
         }).unwrap();
-        setFeedback(`Successfully added ${name.trim()}! Default password: 'teacher123'`);
         resetFormFields();
       }
 
-      setTimeout(() => {
-        setFormOpen(false);
-        setEditingStaff(null);
-        setFeedback("");
-      }, 1100);
-    } catch (err: any) {
-      setFeedback(
-        err?.data?.message ||
-          (isEditMode ? "Failed to update staff member" : "Failed to add faculty member")
-      );
+      setFormOpen(false);
+      setEditingStaff(null);
+    } catch {
+      // Handled automatically by rtkQueryToastMiddleware
     }
   };
 
@@ -568,7 +571,6 @@ export default function StaffModule() {
           setFormOpen(open);
           if (!open) {
             setEditingStaff(null);
-            setFeedback("");
           }
         }}
         title={isEditMode ? "Edit Faculty / Staff Member" : "Appoint New Faculty or Staff Member"}
@@ -611,29 +613,6 @@ export default function StaffModule() {
         }
       >
         <form id="staff-member-form" onSubmit={handleSubmitStaff} className="space-y-4">
-          {feedback && (
-            <div
-              className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
-                feedback.includes("Successfully") ||
-                feedback.includes("added") ||
-                feedback.includes("Updated") ||
-                feedback.includes("successfully")
-                  ? "bg-chart-2/12 text-chart-2 border border-chart-2/30"
-                  : "bg-destructive/10 text-destructive border border-destructive/25"
-              }`}
-            >
-              {feedback.includes("Successfully") ||
-              feedback.includes("added") ||
-              feedback.includes("Updated") ||
-              feedback.includes("successfully") ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-              ) : (
-                <AlertCircle className="h-4 w-4 shrink-0" />
-              )}
-              <span>{feedback}</span>
-            </div>
-          )}
-
           {/* Section 1: Identity & Role */}
           <StaffSectionCard
             title="Identity & Institutional Role"
@@ -642,6 +621,19 @@ export default function StaffModule() {
             iconClass="bg-primary/15 text-primary"
             titleClass="text-primary"
           >
+            <PhotoUploadField
+              value={avatarUrl}
+              onChange={setAvatarUrl}
+              fallbackInitials={name
+                .trim()
+                .split(/\s+/)
+                .map((p) => p[0])
+                .join("")
+                .slice(0, 2)
+                .toUpperCase() || "FM"}
+              label="Faculty / Staff Photo (Optional)"
+              description="PNG, JPG, WebP up to 5MB"
+            />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-[11px] font-semibold text-foreground/85">Full Name *</Label>
@@ -939,6 +931,26 @@ export default function StaffModule() {
             </div>
           </StaffSectionCard>
 
+          {/* Section 5: Supporting Documents (Optional — Single or Multiple) */}
+          {isEditMode && editingStaff?.user?.id ? (
+            <DocumentUploaderCard
+              mode="persisted"
+              userId={editingStaff.user.id}
+              title="Faculty & Staff Documents"
+              description="Upload or manage single or multiple documents (CV, NID, Academic Certificates, Appointment Letter)."
+              optionalBadge={true}
+            />
+          ) : (
+            <DocumentUploaderCard
+              mode="staged"
+              documents={stagedDocuments}
+              onChange={setStagedDocuments}
+              title="Faculty & Staff Documents (Optional)"
+              description="Attach 1 or multiple supporting files (CV, NID, Certificates — PDF/Images/Docs)."
+              optionalBadge={true}
+            />
+          )}
+
           {!isEditMode && (
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2.5">
               <KeyRound className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
@@ -1124,14 +1136,30 @@ export default function StaffModule() {
                       >
                         <TableCell className="py-3 pl-5">
                           <div className="flex items-center gap-2.5">
-                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0">
-                              {initials}
+                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0 overflow-hidden">
+                              {st.user?.avatarUrl ? (
+                                <img
+                                  src={st.user.avatarUrl}
+                                  alt={sName}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                initials
+                              )}
                             </div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <p className="font-semibold text-xs text-foreground truncate">
                                   {sName}
                                 </p>
+                                {(st.user?.documents?.length || 0) > 0 && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[9px] px-1.5 py-0 bg-chart-3/10 text-chart-3 border-chart-3/25 shrink-0"
+                                  >
+                                    {st.user.documents.length} Doc{st.user.documents.length === 1 ? "" : "s"}
+                                  </Badge>
+                                )}
                                 {st.user?.isDefaultPassword && (
                                   <Badge
                                     variant="outline"
