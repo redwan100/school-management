@@ -40,6 +40,35 @@ export interface SendAttendanceAlertParams {
   replyTo?: string | null;
 }
 
+export interface SendStudentAdmissionEmailParams {
+  to: string;
+  studentName: string;
+  schoolName: string;
+  className?: string | null;
+  sectionName?: string | null;
+  rollNumber?: string | null;
+  admissionNumber?: string | null;
+  email: string;
+  defaultPassword?: string;
+  supportPhone?: string | null;
+  supportEmail?: string | null;
+}
+
+export interface SendStaffOnboardingEmailParams {
+  to: string;
+  name: string;
+  schoolName: string;
+  role?: string | null;
+  roleLabel?: string | null;
+  designation?: string | null;
+  employeeId?: string | null;
+  departmentName?: string | null;
+  email: string;
+  defaultPassword?: string;
+  supportPhone?: string | null;
+  supportEmail?: string | null;
+}
+
 export interface SendEmailResult {
   success: boolean;
   id?: string;
@@ -346,12 +375,23 @@ function formatResendErrorMessage(rawMessage?: string | null): string {
   return msg;
 }
 
-/**
- * Dispatches a dynamic student absence/attendance warning email using Resend.
- */
-export async function sendAttendanceAlertEmail(
-  params: SendAttendanceAlertParams
-): Promise<SendEmailResult> {
+async function dispatchResendEmail({
+  from,
+  to,
+  subject,
+  html,
+  text,
+  replyTo,
+  missingRecipientError = "Recipient email address is missing.",
+}: {
+  from: string;
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  replyTo?: string;
+  missingRecipientError?: string;
+}): Promise<SendEmailResult> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   if (!apiKey || apiKey === "re_xxxxxxxxx") {
     return {
@@ -362,16 +402,14 @@ export async function sendAttendanceAlertEmail(
     };
   }
 
-  const recipient = params.to.trim();
+  const recipient = to.trim();
   if (!recipient) {
     return {
       success: false,
       statusCode: 400,
-      error: "Student email address is missing.",
+      error: missingRecipientError,
     };
   }
-
-  const { from, subject, html, text, replyTo } = buildEmailContent(params);
 
   try {
     const resend = new Resend(apiKey);
@@ -407,6 +445,284 @@ export async function sendAttendanceAlertEmail(
       error: err?.message || "Unexpected error communicating with Resend API.",
     };
   }
+}
+
+/**
+ * Dispatches a dynamic student absence/attendance warning email using Resend.
+ */
+export async function sendAttendanceAlertEmail(
+  params: SendAttendanceAlertParams
+): Promise<SendEmailResult> {
+  const { from, subject, html, text, replyTo } = buildEmailContent(params);
+  return dispatchResendEmail({
+    from,
+    to: params.to,
+    subject,
+    html,
+    text,
+    replyTo,
+    missingRecipientError: "Student email address is missing.",
+  });
+}
+
+function buildOnboardingEmailShell({
+  badgeLabel,
+  schoolName,
+  recipientName,
+  introLine,
+  rows,
+  email,
+  defaultPassword,
+  closingLine,
+  supportPhone,
+  supportEmail,
+}: {
+  badgeLabel: string;
+  schoolName: string;
+  recipientName: string;
+  introLine: string;
+  rows: Array<{ label: string; value: string }>;
+  email: string;
+  defaultPassword: string;
+  closingLine: string;
+  supportPhone?: string | null;
+  supportEmail?: string | null;
+}): string {
+  const safeSchoolName = escapeHtml(schoolName);
+  const safeBadge = escapeHtml(badgeLabel);
+  const safeRecipientName = escapeHtml(recipientName);
+  const safeIntro = escapeHtml(introLine);
+  const safeEmail = escapeHtml(email);
+  const safePassword = escapeHtml(defaultPassword);
+  const safeClosing = escapeHtml(closingLine);
+  const safeSupportPhone = escapeHtml((supportPhone || "+880 1XXX-XXXXXX").trim());
+  const rawSupportEmail = (supportEmail || "info@yourschool.com").trim();
+  const safeSupportEmail = escapeHtml(rawSupportEmail);
+
+  const detailRowsHtml = rows
+    .map(
+      (r) => `
+        <tr>
+          <td style="padding: 5px 0; font-size: 14px; color: #4B5563; width: 150px;">${escapeHtml(r.label)}:</td>
+          <td style="padding: 5px 0; font-size: 14px; color: #111827; font-weight: 600;">${escapeHtml(r.value)}</td>
+        </tr>`
+    )
+    .join("");
+
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeBadge}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #F4F6FB; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1F2937;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F4F6FB; padding: 32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #FFFFFF; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 16px rgba(23, 75, 215, 0.08);">
+          <tr>
+            <td style="background-color: #174BD7; padding: 28px 32px; text-align: center;">
+              <p style="margin: 0 0 6px 0; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #BFD0FF; font-weight: 600;">
+                ${safeBadge}
+              </p>
+              <h1 style="margin: 0; font-size: 22px; line-height: 1.3; color: #FFFFFF; font-weight: 700;">
+                ${safeSchoolName}
+              </h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 32px;">
+              <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6; color: #111827;">
+                Dear <strong>${safeRecipientName}</strong>,
+              </p>
+              <p style="margin: 0 0 24px 0; font-size: 15px; line-height: 1.7; color: #374151;">
+                ${safeIntro}
+              </p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F0F4FF; border-left: 4px solid #174BD7; border-radius: 6px; margin-bottom: 20px;">
+                <tr>
+                  <td style="padding: 16px 20px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                      ${detailRowsHtml}
+                    </table>
+                  </td>
+                </tr>
+              </table>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 8px; margin-bottom: 24px;">
+                <tr>
+                  <td style="padding: 16px 20px;">
+                    <p style="margin: 0 0 10px 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: #174BD7; font-weight: 700;">
+                      Portal Login Credentials
+                    </p>
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td style="padding: 4px 0; font-size: 14px; color: #4B5563; width: 150px;">Login Email:</td>
+                        <td style="padding: 4px 0; font-size: 14px; color: #111827; font-weight: 600;">${safeEmail}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 4px 0; font-size: 14px; color: #4B5563;">Default Password:</td>
+                        <td style="padding: 4px 0; font-size: 14px; color: #111827; font-weight: 700;">${safePassword}</td>
+                      </tr>
+                    </table>
+                    <p style="margin: 10px 0 0 0; font-size: 12px; color: #6B7280;">
+                      For your security, please update your password after signing in from your Profile page.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin: 0 0 24px 0; font-size: 15px; line-height: 1.7; color: #374151;">
+                ${safeClosing}
+              </p>
+              <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #374151;">
+                Warm regards,<br />
+                <strong style="color: #174BD7;">${safeSchoolName} Administration</strong>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #F9FAFB; padding: 20px 32px; text-align: center; border-top: 1px solid #E5E7EB;">
+              <p style="margin: 0 0 6px 0; font-size: 13px; color: #6B7280;">
+                Need assistance? Call us at <strong>${safeSupportPhone}</strong> or email
+                <a href="mailto:${safeSupportEmail}" style="color: #174BD7; text-decoration: none;">${safeSupportEmail}</a>
+              </p>
+              <p style="margin: 0; font-size: 12px; color: #9CA3AF;">
+                This is an automated confirmation from ${safeSchoolName}.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `.trim();
+}
+
+/**
+ * Dispatches an admission confirmation email with login details to a newly enrolled student via Resend.
+ */
+export async function sendStudentAdmissionEmail(
+  params: SendStudentAdmissionEmailParams
+): Promise<SendEmailResult> {
+  const schoolName = (params.schoolName || "Our School").trim();
+  const defaultPassword = params.defaultPassword || "student123";
+  const placement = [
+    params.className || "Class",
+    params.sectionName || null,
+    params.rollNumber ? `Roll #${params.rollNumber}` : null,
+  ]
+    .filter(Boolean)
+    .join(" • ");
+
+  const rows: Array<{ label: string; value: string }> = [
+    { label: "Student Name", value: params.studentName },
+    { label: "Class & Roll", value: placement },
+    ...(params.admissionNumber
+      ? [{ label: "Admission ID", value: params.admissionNumber }]
+      : []),
+  ];
+
+  const subject = `Admission Confirmed — Welcome to ${schoolName}!`;
+  const html = buildOnboardingEmailShell({
+    badgeLabel: "Admission Confirmation",
+    schoolName,
+    recipientName: params.studentName,
+    introLine: `Welcome to ${schoolName}! Your student admission has been confirmed and your academic portal account is now ready.`,
+    rows,
+    email: params.email,
+    defaultPassword,
+    closingLine:
+      "We are excited to welcome you to our campus and wish you a bright and successful academic journey ahead!",
+    supportPhone: params.supportPhone,
+    supportEmail: params.supportEmail,
+  });
+
+  const text = [
+    `${schoolName} — Admission Confirmed`,
+    "",
+    `Dear ${params.studentName},`,
+    `Welcome to ${schoolName}! Your admission is confirmed (${placement}${params.admissionNumber ? `, ID: ${params.admissionNumber}` : ""}).`,
+    `Login Email: ${params.email}`,
+    `Default Password: ${defaultPassword}`,
+    "",
+    `${schoolName} Administration`,
+  ].join("\n");
+
+  return dispatchResendEmail({
+    from: getResendFromAddress(schoolName),
+    to: params.to,
+    subject,
+    html,
+    text,
+    replyTo: params.supportEmail || undefined,
+    missingRecipientError: "Student email address is missing.",
+  });
+}
+
+/**
+ * Dispatches an onboarding welcome email with login credentials to a newly created teacher/admin/staff member via Resend.
+ */
+export async function sendStaffOnboardingEmail(
+  params: SendStaffOnboardingEmailParams
+): Promise<SendEmailResult> {
+  const schoolName = (params.schoolName || "Our School").trim();
+  const defaultPassword = params.defaultPassword || "teacher123";
+  const upperRole = String(params.role || "TEACHER").toUpperCase();
+  const roleTitle =
+    upperRole === "SCHOOL_ADMIN" || upperRole === "SUPER_ADMIN"
+      ? params.roleLabel || "Administrator"
+      : params.roleLabel || params.designation || "Teacher";
+
+  const rows: Array<{ label: string; value: string }> = [
+    { label: "Name", value: params.name },
+    { label: "Role", value: roleTitle },
+    ...(params.designation && params.designation !== roleTitle
+      ? [{ label: "Designation", value: params.designation }]
+      : []),
+    ...(params.departmentName
+      ? [{ label: "Department", value: params.departmentName }]
+      : []),
+    ...(params.employeeId
+      ? [{ label: "Employee ID", value: params.employeeId }]
+      : []),
+  ];
+
+  const subject = `Welcome to ${schoolName} — Your ${roleTitle} Account is Active`;
+  const html = buildOnboardingEmailShell({
+    badgeLabel: "Staff & Faculty Onboarding",
+    schoolName,
+    recipientName: params.name,
+    introLine: `Welcome to ${schoolName}! Your ${roleTitle} portal account has been activated and you can now access institutional modules and tools.`,
+    rows,
+    email: params.email,
+    defaultPassword,
+    closingLine:
+      "Thank you for joining our team. Please sign in and update your password from your Profile page.",
+    supportPhone: params.supportPhone,
+    supportEmail: params.supportEmail,
+  });
+
+  const text = [
+    `${schoolName} — Welcome ${params.name}`,
+    "",
+    `Your ${roleTitle} account${params.employeeId ? ` (ID: ${params.employeeId})` : ""} is now active.`,
+    `Login Email: ${params.email}`,
+    `Default Password: ${defaultPassword}`,
+    "",
+    `${schoolName} Administration`,
+  ].join("\n");
+
+  return dispatchResendEmail({
+    from: getResendFromAddress(schoolName),
+    to: params.to,
+    subject,
+    html,
+    text,
+    replyTo: params.supportEmail || undefined,
+    missingRecipientError: "Staff email address is missing.",
+  });
 }
 
 /**

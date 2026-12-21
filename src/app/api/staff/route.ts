@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
 import { hashPassword } from "@/lib/auth";
-import { buildStaffOnboardingSms, sendTextBeeSms } from "@/lib/sms";
+import { sendStaffOnboardingEmail } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -201,36 +201,35 @@ export async function POST(request: Request) {
 
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { name: true },
+      select: { name: true, email: true, phone: true },
     });
 
-    const smsResult = await sendTextBeeSms({
-      recipients: [phone],
-      message: buildStaffOnboardingSms({
-        schoolName: tenant?.name || "Our School",
-        name: staff.user.name,
-        role: staff.user.role,
-        roleLabel: staff.roleLabel,
-        designation: staff.designation,
-        employeeId: staff.employeeId,
-        email: staff.user.email,
-      }),
+    const emailResult = await sendStaffOnboardingEmail({
+      to: staff.user.email,
+      name: staff.user.name,
+      schoolName: tenant?.name || "Our School",
+      role: staff.user.role,
+      roleLabel: staff.roleLabel,
+      designation: staff.designation,
+      employeeId: staff.employeeId,
+      departmentName: staff.department?.name,
+      email: staff.user.email,
+      supportEmail: tenant?.email,
+      supportPhone: tenant?.phone,
     });
 
-    if (smsResult.attempted && !smsResult.sent) {
-      console.warn("Staff onboarding SMS failed:", smsResult.reason);
+    if (!emailResult.success) {
+      console.warn("Staff onboarding email failed:", emailResult.error);
     }
 
     return NextResponse.json(
       {
         success: true,
         data: staff,
-        sms: smsResult,
-        message: smsResult.sent
-          ? `${staff.user.name} created & welcome SMS sent! Default password: 'teacher123'`
-          : smsResult.attempted && smsResult.reason
-          ? `${staff.user.name} created! (SMS not sent: ${smsResult.reason})`
-          : `Staff ${name} created successfully! Default password: 'teacher123'`,
+        email: emailResult,
+        message: emailResult.success
+          ? `${staff.user.name} created & welcome email sent to ${staff.user.email}! Default password: 'teacher123'`
+          : `${staff.user.name} created! (Welcome email not sent: ${emailResult.error || "Unknown error"})`,
       },
       { status: 201 }
     );

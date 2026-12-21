@@ -646,9 +646,16 @@ export default function StaffModule() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-[11px] font-semibold text-foreground/85">
-                  Official Email Address *
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-[11px] font-semibold text-foreground/85">
+                    Official Email Address *
+                  </Label>
+                  {!isEditMode && (
+                    <span className="text-[10px] text-chart-2 font-medium">
+                      Receives Welcome Email
+                    </span>
+                  )}
+                </div>
                 <Input
                   type="email"
                   placeholder="faculty@school.edu"
@@ -819,17 +826,12 @@ export default function StaffModule() {
                 />
               </div>
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <Label className="text-[11px] font-semibold text-foreground/85">
-                    Primary Phone
-                  </Label>
-                  {!isEditMode && (
-                    <span className="text-[10px] text-chart-2 font-medium">
-                      Receives Welcome SMS
-                    </span>
-                  )}
-                </div>
+                <Label className="text-[11px] font-semibold text-foreground/85">
+                  Primary Phone
+                </Label>
                 <Input
+                  type="tel"
+                  autoComplete="off"
                   placeholder="+8801700112233"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -850,6 +852,8 @@ export default function StaffModule() {
                   Emergency Contact
                 </Label>
                 <Input
+                  type="tel"
+                  autoComplete="off"
                   placeholder="+8801800000000"
                   value={emergencyContact}
                   onChange={(e) => setEmergencyContact(e.target.value)}

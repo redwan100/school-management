@@ -424,9 +424,16 @@ export function StudentAdmissionModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-[11px] font-semibold text-foreground/85">
-                Student Email Address *
-              </Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[11px] font-semibold text-foreground/85">
+                  Student Email Address *
+                </Label>
+                {!isEditMode && (
+                  <span className="text-[10px] text-primary font-medium">
+                    Receives Admission Email
+                  </span>
+                )}
+              </div>
               <Input
                 type="email"
                 placeholder="student@ideal.edu"
@@ -437,15 +444,10 @@ export function StudentAdmissionModal({
               />
             </div>
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-[11px] font-semibold text-foreground/85">Contact Phone</Label>
-                {!isEditMode && (
-                  <span className="text-[10px] text-primary font-medium">
-                    Receives Admission SMS
-                  </span>
-                )}
-              </div>
+              <Label className="text-[11px] font-semibold text-foreground/85">Contact Phone</Label>
               <Input
+                type="tel"
+                autoComplete="off"
                 placeholder="+8801700000000"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
@@ -495,6 +497,8 @@ export function StudentAdmissionModal({
             <div className="space-y-1.5">
               <Label className="text-[11px] font-semibold text-foreground/85">Father&apos;s Phone</Label>
               <Input
+                type="tel"
+                autoComplete="off"
                 placeholder="+8801800000000"
                 value={fatherPhone}
                 onChange={(e) => setFatherPhone(e.target.value)}
@@ -528,6 +532,8 @@ export function StudentAdmissionModal({
             <div className="space-y-1.5">
               <Label className="text-[11px] font-semibold text-foreground/85">Mother&apos;s Phone</Label>
               <Input
+                type="tel"
+                autoComplete="off"
                 placeholder="+8801900000000"
                 value={motherPhone}
                 onChange={(e) => setMotherPhone(e.target.value)}
@@ -558,6 +564,8 @@ export function StudentAdmissionModal({
             <div className="space-y-1.5">
               <Label className="text-[11px] font-semibold text-foreground/85">Guardian Phone</Label>
               <Input
+                type="tel"
+                autoComplete="off"
                 placeholder="+8801800000000"
                 value={guardianPhone}
                 onChange={(e) => setGuardianPhone(e.target.value)}

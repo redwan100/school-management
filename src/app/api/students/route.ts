@@ -4,7 +4,7 @@ import { hashPassword } from "@/lib/auth";
 import { resolveTenantId } from "@/lib/tenantHelper";
 import { getCallerStudentScope } from "@/lib/student-scope";
 import { computeNextClassRoll } from "@/utils/rollNumber";
-import { buildStudentAdmissionSms, sendTextBeeSms } from "@/lib/sms";
+import { sendStudentAdmissionEmail } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -389,36 +389,34 @@ export async function POST(request: Request) {
 
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { name: true },
+      select: { name: true, email: true, phone: true },
     });
 
-    const smsResult = await sendTextBeeSms({
-      recipients: [phone, guardianPhone, fatherPhone, motherPhone],
-      message: buildStudentAdmissionSms({
-        schoolName: tenant?.name || "Our School",
-        studentName: fullName,
-        className: student.gradeLevel?.name,
-        sectionName: student.section?.name,
-        rollNumber: student.rollNumber,
-        admissionNumber: student.admissionNumber,
-        email: student.user.email,
-      }),
+    const emailResult = await sendStudentAdmissionEmail({
+      to: student.user.email,
+      studentName: fullName,
+      schoolName: tenant?.name || "Our School",
+      className: student.gradeLevel?.name,
+      sectionName: student.section?.name,
+      rollNumber: student.rollNumber,
+      admissionNumber: student.admissionNumber,
+      email: student.user.email,
+      supportEmail: tenant?.email,
+      supportPhone: tenant?.phone,
     });
 
-    if (smsResult.attempted && !smsResult.sent) {
-      console.warn("Student admission SMS failed:", smsResult.reason);
+    if (!emailResult.success) {
+      console.warn("Student admission email failed:", emailResult.error);
     }
 
     return NextResponse.json(
       {
         success: true,
         data: student,
-        sms: smsResult,
-        message: smsResult.sent
-          ? `Student ${fullName} enrolled & admission SMS sent!`
-          : smsResult.attempted && smsResult.reason
-          ? `Student ${fullName} enrolled! (SMS not sent: ${smsResult.reason})`
-          : `Student ${fullName} successfully enrolled!`,
+        email: emailResult,
+        message: emailResult.success
+          ? `Student ${fullName} enrolled & admission email sent to ${student.user.email}!`
+          : `Student ${fullName} enrolled! (Admission email not sent: ${emailResult.error || "Unknown error"})`,
       },
       { status: 201 }
     );
