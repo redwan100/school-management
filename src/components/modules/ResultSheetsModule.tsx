@@ -25,10 +25,14 @@ import {
   FileCheck2,
   GraduationCap,
   X,
+  MoreVertical,
 } from "lucide-react";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
+import { printResultSheet } from "@/lib/print-result-sheet";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -112,6 +116,7 @@ export default function ResultSheetsModule() {
   const [gradeFilter, setGradeFilter] = useState("ALL");
   const [examFilter, setExamFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [openActionRowId, setOpenActionRowId] = useState<string | null>(null);
 
   // Create / Edit Modal states
   const [showCreateExamModal, setShowCreateExamModal] = useState(false);
@@ -612,6 +617,15 @@ export default function ResultSheetsModule() {
     );
   };
 
+  const handlePrintResultSheet = (rc: any) => {
+    if (!rc) return;
+    printResultSheet(
+      rc,
+      getViewingSubjectMarks(rc),
+      activeTenantName || "Ideal International School"
+    );
+  };
+
   const subjectSummary = useMemo(() => {
     const filled = subjectMarkInputs.filter(
       (i) => i.marksObtained !== "" && !isNaN(Number(i.marksObtained))
@@ -852,12 +866,14 @@ export default function ResultSheetsModule() {
               <Table>
                 <TableHeader className="bg-muted/40">
                   <TableRow className="border-b border-border hover:bg-transparent">
+                    <TableHead className="text-xs font-semibold text-muted-foreground pl-5 w-[74px] text-center">
+                      Actions
+                    </TableHead>
                     <TableHead className="text-xs font-semibold text-muted-foreground">Student &amp; Class</TableHead>
                     <TableHead className="text-xs font-semibold text-muted-foreground">Exam Term</TableHead>
                     <TableHead className="text-xs font-semibold text-muted-foreground">Marks &amp; Rank</TableHead>
                     <TableHead className="text-xs font-semibold text-muted-foreground">GPA &amp; Grade</TableHead>
-                    <TableHead className="text-xs font-semibold text-muted-foreground">Status</TableHead>
-                    <TableHead className="text-xs font-semibold text-muted-foreground text-right">Actions</TableHead>
+                    <TableHead className="text-xs font-semibold text-muted-foreground pr-5">Status</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -870,9 +886,156 @@ export default function ResultSheetsModule() {
                       .slice(0, 2)
                       .toUpperCase();
                     const subCount = getViewingSubjectMarks(rc).length;
+                    const isMenuOpen = openActionRowId === rc.id;
 
                     return (
                       <TableRow key={rc.id} className="border-b border-border/50 hover:bg-muted/25 transition-colors">
+                        <TableCell className="pl-5 text-center">
+                          <Popover
+                            open={isMenuOpen}
+                            onOpenChange={(open) => setOpenActionRowId(open ? rc.id : null)}
+                          >
+                            <PopoverTrigger
+                              render={
+                                <button
+                                  type="button"
+                                  aria-label={`Actions for ${studentName}`}
+                                  title="Result sheet actions"
+                                  className={cn(
+                                    "h-8 w-8 rounded-full border inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shadow-2xs mx-auto",
+                                    isMenuOpen
+                                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                      : "bg-card border-border/90 text-muted-foreground hover:bg-primary/10 hover:border-primary/40 hover:text-primary"
+                                  )}
+                                >
+                                  <MoreVertical className="h-4 w-4" />
+                                </button>
+                              }
+                            />
+                            <PopoverContent
+                              align="start"
+                              sideOffset={8}
+                              className="w-64 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
+                            >
+                              <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80 space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                                    Result Sheet Actions
+                                  </span>
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[9px] px-1.5 py-0 font-semibold bg-card text-foreground"
+                                  >
+                                    Roll {rc.student?.rollNumber || "-"}
+                                  </Badge>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-xs font-semibold text-foreground truncate">
+                                    {studentName}
+                                  </p>
+                                  <Badge
+                                    variant={rc.letterGrade === "F" ? "destructive" : "success"}
+                                    className="text-[9px] px-1.5 py-0 font-bold shrink-0"
+                                  >
+                                    {rc.letterGrade} ({Number(rc.gpa).toFixed(2)})
+                                  </Badge>
+                                </div>
+                              </div>
+
+                              <div className="p-1.5 space-y-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionRowId(null);
+                                    setViewingResult(rc);
+                                  }}
+                                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                                >
+                                  <div className="h-7 w-7 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0">
+                                    <Eye className="h-3.5 w-3.5" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-foreground">
+                                      View Result Sheet
+                                    </p>
+                                    <p className="text-[10px] text-muted-foreground truncate">
+                                      Inspect transcript, rank &amp; remarks
+                                    </p>
+                                  </div>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionRowId(null);
+                                    handlePrintResultSheet(rc);
+                                  }}
+                                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-3/10 transition-colors cursor-pointer"
+                                >
+                                  <div className="h-7 w-7 rounded-lg bg-chart-3/12 text-chart-3 flex items-center justify-center shrink-0">
+                                    <KubaiDuotonePrinter className="h-3.5 w-3.5" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-foreground">
+                                      Print Result Sheet
+                                    </p>
+                                    <p className="text-[10px] text-muted-foreground truncate">
+                                      Clean A4 print / Save as PDF
+                                    </p>
+                                  </div>
+                                </button>
+
+                                {canCreateUpdate && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionRowId(null);
+                                      openEditModal(rc);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-5/10 transition-colors cursor-pointer"
+                                  >
+                                    <div className="h-7 w-7 rounded-lg bg-chart-5/12 flex items-center justify-center shrink-0">
+                                      <WithiconsEditDuo className="h-3.5 w-3.5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-foreground">
+                                        Edit Result &amp; Marks
+                                      </p>
+                                      <p className="text-[10px] text-muted-foreground truncate">
+                                        Modify subject scores &amp; publish status
+                                      </p>
+                                    </div>
+                                  </button>
+                                )}
+
+                                {canDelete && (
+                                  <div className="pt-1.5 mt-1 border-t border-border/70">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenActionRowId(null);
+                                        setDeletingResult(rc);
+                                      }}
+                                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-destructive/12 transition-colors cursor-pointer"
+                                    >
+                                      <div className="h-7 w-7 rounded-lg bg-destructive/12 flex items-center justify-center shrink-0">
+                                        <IcTwotoneDelete className="h-3.5 w-3.5" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-destructive">
+                                          Delete Result Sheet
+                                        </p>
+                                        <p className="text-[10px] text-muted-foreground truncate">
+                                          Permanently remove report card
+                                        </p>
+                                      </div>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </PopoverContent>
+                          </Popover>
+                        </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2.5">
                             <div className="h-8 w-8 rounded-full bg-primary/10 text-primary font-bold text-[11px] flex items-center justify-center shrink-0">
@@ -926,50 +1089,13 @@ export default function ResultSheetsModule() {
                             </span>
                           </div>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="pr-5">
                           <Badge
                             variant={rc.isFinalized ? "success" : "warning"}
                             className="text-[10px]"
                           >
                             {rc.isFinalized ? "Published" : "Draft"}
                           </Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="inline-flex items-center justify-end gap-1">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setViewingResult(rc)}
-                              title="View & Print Result Sheet"
-                              className="h-7 px-2.5 text-xs font-medium cursor-pointer"
-                            >
-                              <Eye className="h-3.5 w-3.5 mr-1 text-primary" />
-                              View
-                            </Button>
-                            {canCreateUpdate && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => openEditModal(rc)}
-                                title="Edit Result Sheet"
-                                className="h-7 px-2 text-xs text-primary hover:bg-primary/10 cursor-pointer"
-                              >
-                                <WithiconsEditDuo className="h-3.5 w-3.5 mr-1" />
-                                Edit
-                              </Button>
-                            )}
-                            {canDelete && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setDeletingResult(rc)}
-                                title="Delete Result Sheet"
-                                className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10 cursor-pointer"
-                              >
-                                <IcTwotoneDelete className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                          </div>
                         </TableCell>
                       </TableRow>
                     );
@@ -1451,7 +1577,7 @@ export default function ResultSheetsModule() {
         maxWidth="2xl"
         footer={
           viewingResult ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+            <div className="flex flex-wrap items-center justify-between gap-2 w-full print:hidden">
               <div>
                 {canCreateUpdate && (
                   <Button
@@ -1475,7 +1601,7 @@ export default function ResultSheetsModule() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => window.print()}
+                  onClick={() => handlePrintResultSheet(viewingResult)}
                   className="h-9 px-3.5 text-xs gap-1.5 cursor-pointer"
                 >
                   <KubaiDuotonePrinter className="h-4 w-4 text-primary" />
