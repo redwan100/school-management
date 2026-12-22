@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
-import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
+import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDownloadDuocolorRoundIcon";
 import {
   useGetDocumentsQuery,
   useAddDocumentsMutation,
@@ -394,7 +394,7 @@ export function DocumentUploaderCard({
                       title="Download document"
                       className="h-7 w-7 rounded-lg border border-border/80 bg-card text-foreground hover:bg-muted inline-flex items-center justify-center transition-colors"
                     >
-                      <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+                      <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
                     </a>
                     {canEdit && (
                       <Button
@@ -452,7 +452,7 @@ export function DocumentUploaderCard({
               download={previewDoc?.fileName}
               className="h-9 px-3.5 rounded-lg border border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 text-xs font-semibold inline-flex items-center gap-1.5"
             >
-              <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+              <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
               Download
             </a>
             <Button

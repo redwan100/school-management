@@ -25,7 +25,7 @@ import {
   Paperclip,
 } from "lucide-react";
 import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
-import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
+import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDownloadDuocolorRoundIcon";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -737,7 +737,7 @@ export default function NoticesModule() {
                                 title="Download PDF"
                                 className="h-7 w-7 rounded-lg border border-border/80 bg-card hover:bg-muted inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
                               >
-                                <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+                                <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
                               </a>
                             </div>
                           </div>
@@ -1051,7 +1051,7 @@ export default function NoticesModule() {
                         download
                         className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline shrink-0"
                       >
-                        <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+                        <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
                         Download PDF
                       </a>
                     </div>

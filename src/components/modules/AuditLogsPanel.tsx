@@ -20,7 +20,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
+import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDownloadDuocolorRoundIcon";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useDeleteAuditLogsMutation,
@@ -575,7 +575,7 @@ export function AuditLogsPanel() {
               {isExporting ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+                <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
               )}
               Export CSV
             </Button>

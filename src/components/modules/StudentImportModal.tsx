@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
-import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
+import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDownloadDuocolorRoundIcon";
 import { useAppSelector } from "@/redux/hooks";
 import { useImportStudentsCsvMutation } from "@/redux/api/baseApi";
 import { parseCsvRows } from "@/lib/csv";
@@ -189,7 +189,7 @@ export function StudentImportModal({
             {isDownloadingTemplate ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
-              <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+              <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
             )}
             Download Sample CSV
           </Button>
