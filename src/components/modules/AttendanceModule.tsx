@@ -36,11 +36,13 @@ import {
   Mail,
   Send,
   Loader2,
+  MoreVertical,
 } from "lucide-react";
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +51,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { DatePicker } from "@/components/ui/date-picker";
 import { ShadcnSelect } from "@/components/ui/form-field";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import {
   Table,
   TableBody,
@@ -119,7 +123,7 @@ function getStatusBadgeTone(status?: string): string {
 }
 
 export default function AttendanceModule() {
-  const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
+  const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector((state) => state.auth);
   const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
   const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
   const canActivityModify = canModify || activeRole === "TEACHER";
@@ -127,6 +131,8 @@ export default function AttendanceModule() {
 
   const todayStr = getLocalDateString();
   const [activeTab, setActiveTab] = useState<TabType>("STUDENTS");
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
+  const [openActionRowId, setOpenActionRowId] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [selectedSectionId, setSelectedSectionId] = useState("");
   const [showCreateClass, setShowCreateClass] = useState(false);
@@ -786,6 +792,9 @@ export default function AttendanceModule() {
   const staffLateCount = Object.values(staffSheet).filter((s) => s.status === "LATE").length;
   const staffTotal = staffList.length;
   const staffRate = staffTotal > 0 ? Math.round((staffPresentCount / staffTotal) * 100) : 100;
+  const hasStudentRowActions =
+    canActivityModify &&
+    sectionStudents.some((st: any) => studentLogs.some((l: any) => l.studentId === st.id));
 
   // Filter staff by search query
   const filteredStaffList = staffList.filter((m: any) => {
@@ -803,6 +812,9 @@ export default function AttendanceModule() {
       empId.includes(query)
     );
   });
+  const hasStaffRowActions = filteredStaffList.some((m: any) =>
+    staffLogs.some((l: any) => l.staffId === m.id)
+  );
 
   const getTabBadgeClass = (isActive: boolean) =>
     `ml-1 text-[10px] px-1.5 py-0 ${
@@ -810,6 +822,71 @@ export default function AttendanceModule() {
         ? "bg-primary-foreground/20 hover:bg-primary-foreground/25 border-primary-foreground/35 text-primary-foreground"
         : "bg-muted text-foreground border-border"
     }`;
+
+  type AttendanceExportMode =
+    | "STUDENT_SHEET"
+    | "STAFF_SHEET"
+    | "HISTORY_STUDENT"
+    | "HISTORY_STAFF"
+    | "ANALYTICS_WATCHLIST";
+
+  const handleExportCsv = async (mode: AttendanceExportMode) => {
+    if (isExportingCsv) return;
+    setIsExportingCsv(true);
+    try {
+      const params = new URLSearchParams();
+      params.set("mode", mode);
+      if (activeTenantId) params.set("tenantId", activeTenantId);
+
+      if (mode === "STUDENT_SHEET") {
+        if (selectedSectionId) params.set("sectionId", selectedSectionId);
+        if (selectedDate) params.set("date", selectedDate);
+        if (selectedMonth) params.set("month", selectedMonth);
+      } else if (mode === "STAFF_SHEET") {
+        if (selectedDate) params.set("date", selectedDate);
+        if (staffSearchQuery.trim()) params.set("search", staffSearchQuery.trim());
+      } else if (mode === "HISTORY_STUDENT" || mode === "HISTORY_STAFF") {
+        if (historyDate) params.set("date", historyDate);
+        if (historySearch.trim()) params.set("search", historySearch.trim());
+      } else if (mode === "ANALYTICS_WATCHLIST") {
+        params.set("period", analyticsPeriod);
+        if (analyticsClassId && analyticsClassId !== "ALL") params.set("gradeLevelId", analyticsClassId);
+        params.set("threshold", "75");
+        if (analyticsSearch.trim()) params.set("search", analyticsSearch.trim());
+      }
+
+      const res = await fetch(`/api/attendance/export?${params.toString()}`, {
+        headers: {
+          ...(activeTenantId ? { "x-tenant-id": activeTenantId } : {}),
+          ...(activeRole ? { "x-user-role": activeRole } : {}),
+          ...(user?.id ? { "x-user-id": user.id } : {}),
+          ...(user?.email ? { "x-user-email": user.email } : {}),
+        },
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        throw new Error(errJson?.message || "Failed to export attendance CSV.");
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      const disposition = res.headers.get("content-disposition") || "";
+      const filenameMatch = /filename="([^"]+)"/i.exec(disposition);
+      link.download = filenameMatch?.[1] || `attendance-export-${todayStr}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success("Attendance records exported to CSV!");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to export CSV.");
+    } finally {
+      setIsExportingCsv(false);
+    }
+  };
 
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
@@ -972,7 +1049,7 @@ export default function AttendanceModule() {
           {/* Controls & Filter Bar (Admin/Teacher only — Students see only their own records) */}
           {isStudentOrParent ? (
             <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-              <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-2/[0.06] flex flex-row items-center justify-between">
+              <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-2/[0.06] flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <CardTitle className="text-base font-bold text-foreground">
                     My Personal Attendance History
@@ -981,12 +1058,29 @@ export default function AttendanceModule() {
                     Showing only your verified attendance logs in {students[0]?.gradeLevel?.name || "your enrolled class"}.
                   </CardDescription>
                 </div>
-                <Badge
-                  variant="outline"
-                  className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
-                >
-                  {studentLogs.length} Record(s)
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant="outline"
+                    className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
+                  >
+                    {studentLogs.length} Record(s)
+                  </Badge>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isExportingCsv || studentLogs.length === 0}
+                    onClick={() => handleExportCsv("HISTORY_STUDENT")}
+                    className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/15 disabled:opacity-50"
+                  >
+                    {isExportingCsv ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+                    )}
+                    Export CSV
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent className="p-0">
                 <div className="overflow-x-auto">
@@ -1189,7 +1283,7 @@ export default function AttendanceModule() {
 
           {/* Student Roster Table */}
           <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-            <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-2/[0.06] flex flex-row items-center justify-between">
+            <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-2/[0.06] flex flex-wrap items-center justify-between gap-2.5">
               <div>
                 <CardTitle className="text-base font-bold text-foreground">
                   Section Roster &amp; Roll Call Sheet
@@ -1199,19 +1293,46 @@ export default function AttendanceModule() {
                   instantly.
                 </CardDescription>
               </div>
-              <Badge
-                variant="outline"
-                className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
-              >
-                {sectionStudents.length} Students
-              </Badge>
+              <div className="flex items-center gap-2 shrink-0">
+                <Badge
+                  variant="outline"
+                  className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
+                >
+                  {sectionStudents.length} Students
+                </Badge>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isExportingCsv || sectionStudents.length === 0}
+                  onClick={() => handleExportCsv("STUDENT_SHEET")}
+                  className="h-8 px-3 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/15 shadow-2xs disabled:opacity-50"
+                >
+                  {isExportingCsv ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+                  )}
+                  Export CSV
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                     <TableRow className="border-b border-border hover:bg-transparent">
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-24">
+                      {hasStudentRowActions && (
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[74px] text-center">
+                          Actions
+                        </TableHead>
+                      )}
+                      <TableHead
+                        className={cn(
+                          "text-[11px] font-bold uppercase tracking-wider text-foreground/80 w-24",
+                          !hasStudentRowActions && "pl-5"
+                        )}
+                      >
                         Roll
                       </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
@@ -1235,7 +1356,7 @@ export default function AttendanceModule() {
                     {sectionStudents.length === 0 ? (
                       <TableRow>
                         <TableCell
-                          colSpan={6}
+                          colSpan={hasStudentRowActions ? 7 : 6}
                           className="text-center py-10 text-xs text-muted-foreground"
                         >
                           No students enrolled in this section.
@@ -1251,6 +1372,8 @@ export default function AttendanceModule() {
                         const wdCount = weekdayStats.elapsedWeekdays || 0;
                         const stRate =
                           wdCount > 0 ? Math.min(100, Math.round((attended / wdCount) * 100)) : 0;
+                        const studentPopoverKey = `student-${st.id}`;
+                        const isActionOpen = openActionRowId === studentPopoverKey;
 
                         return (
                           <TableRow
@@ -1259,7 +1382,123 @@ export default function AttendanceModule() {
                               idx % 2 === 1 ? "bg-muted/20" : "bg-card"
                             }`}
                           >
-                            <TableCell className="pl-5">
+                            {hasStudentRowActions && (
+                              <TableCell className="pl-5 text-center">
+                                {existingLog ? (
+                                  <Popover
+                                    open={isActionOpen}
+                                    onOpenChange={(open) =>
+                                      setOpenActionRowId(open ? studentPopoverKey : null)
+                                    }
+                                  >
+                                    <PopoverTrigger
+                                      render={
+                                        <button
+                                          type="button"
+                                          aria-label={`Actions for ${sName}`}
+                                          title="Edit or delete attendance"
+                                          className={cn(
+                                            "h-8 w-8 rounded-full border inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shadow-2xs mx-auto",
+                                            isActionOpen
+                                              ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                              : "bg-card border-border/90 text-muted-foreground hover:bg-primary/10 hover:border-primary/40 hover:text-primary"
+                                          )}
+                                        >
+                                          <MoreVertical className="h-4 w-4" />
+                                        </button>
+                                      }
+                                    />
+                                    <PopoverContent
+                                      align="start"
+                                      sideOffset={8}
+                                      className="w-60 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
+                                    >
+                                      <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80 space-y-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                                            Student Actions
+                                          </span>
+                                          <Badge
+                                            variant="outline"
+                                            className="text-[9px] px-1.5 py-0 font-semibold bg-card text-foreground"
+                                          >
+                                            Roll #{st.rollNumber}
+                                          </Badge>
+                                        </div>
+                                        <div className="flex items-center justify-between gap-2">
+                                          <p className="text-xs font-semibold text-foreground truncate">
+                                            {sName}
+                                          </p>
+                                          <Badge
+                                            variant="outline"
+                                            className={`text-[9px] px-1.5 py-0 font-semibold shrink-0 ${getStatusBadgeTone(
+                                              existingLog.status || status
+                                            )}`}
+                                          >
+                                            {existingLog.status || status}
+                                          </Badge>
+                                        </div>
+                                      </div>
+
+                                      <div className="p-1.5 space-y-0.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setOpenActionRowId(null);
+                                            handleOpenEdit(existingLog, "STUDENT");
+                                          }}
+                                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                                        >
+                                          <div className="h-7 w-7 rounded-lg bg-primary/12 flex items-center justify-center shrink-0">
+                                            <WithiconsEditDuo className="h-3.5 w-3.5" />
+                                          </div>
+                                          <div className="min-w-0">
+                                            <p className="text-xs font-semibold text-foreground">
+                                              Edit Attendance
+                                            </p>
+                                            <p className="text-[10px] text-muted-foreground truncate">
+                                              Modify status &amp; admin remarks
+                                            </p>
+                                          </div>
+                                        </button>
+
+                                        {canDelete && (
+                                          <div className="pt-1.5 mt-1 border-t border-border/70">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setOpenActionRowId(null);
+                                                setDeletingRecord({
+                                                  ...existingLog,
+                                                  _type: "STUDENT",
+                                                  label: `${sName} (${selectedDate})`,
+                                                });
+                                              }}
+                                              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-destructive/12 transition-colors cursor-pointer"
+                                            >
+                                              <div className="h-7 w-7 rounded-lg bg-destructive/12 flex items-center justify-center shrink-0">
+                                                <IcTwotoneDelete className="h-3.5 w-3.5" />
+                                              </div>
+                                              <div className="min-w-0">
+                                                <p className="text-xs font-semibold text-destructive">
+                                                  Delete Entry
+                                                </p>
+                                                <p className="text-[10px] text-muted-foreground truncate">
+                                                  Remove saved record for {selectedDate}
+                                                </p>
+                                              </div>
+                                            </button>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </PopoverContent>
+                                  </Popover>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground/40 select-none">—</span>
+                                )}
+                              </TableCell>
+                            )}
+                            <TableCell className={cn(!hasStudentRowActions && "pl-5")}>
                               <Badge
                                 variant="outline"
                                 className="text-[11px] font-bold bg-chart-5/12 text-chart-5 border-chart-5/25"
@@ -1374,38 +1613,6 @@ export default function AttendanceModule() {
                                   >
                                     Excused
                                   </Button>
-                                  {existingLog && (
-                                    <>
-                                      <Button
-                                        type="button"
-                                        size="icon-sm"
-                                        variant="outline"
-                                        onClick={() => handleOpenEdit(existingLog, "STUDENT")}
-                                        className="ml-1 text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
-                                        title="Edit Student Attendance"
-                                      >
-                                        <WithiconsEditDuo className="h-3.5 w-3.5" />
-                                      </Button>
-                                      {canDelete && (
-                                        <Button
-                                          type="button"
-                                          size="icon-sm"
-                                          variant="outline"
-                                          onClick={() =>
-                                            setDeletingRecord({
-                                              ...existingLog,
-                                              _type: "STUDENT",
-                                              label: `${sName} (${selectedDate})`,
-                                            })
-                                          }
-                                          className="text-destructive border-destructive/25 bg-destructive/8 hover:bg-destructive/15 cursor-pointer"
-                                          title="Delete Attendance Record"
-                                        >
-                                          <IcTwotoneDelete className="h-3.5 w-3.5" />
-                                        </Button>
-                                      )}
-                                    </>
-                                  )}
                                 </div>
                               ) : (
                                 <Badge
@@ -1556,7 +1763,7 @@ export default function AttendanceModule() {
 
           {/* Staff Roster Table */}
           <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-            <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.06] flex flex-row items-center justify-between">
+            <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.06] flex flex-wrap items-center justify-between gap-2.5">
               <div>
                 <CardTitle className="text-base font-bold text-foreground">
                   Faculty &amp; Staff Daily Attendance Roster
@@ -1566,19 +1773,46 @@ export default function AttendanceModule() {
                   {selectedDate}.
                 </CardDescription>
               </div>
-              <Badge
-                variant="outline"
-                className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
-              >
-                {filteredStaffList.length} Faculty Members
-              </Badge>
+              <div className="flex items-center gap-2 shrink-0">
+                <Badge
+                  variant="outline"
+                  className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
+                >
+                  {filteredStaffList.length} Faculty Members
+                </Badge>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isExportingCsv || filteredStaffList.length === 0}
+                  onClick={() => handleExportCsv("STAFF_SHEET")}
+                  className="h-8 px-3 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/15 shadow-2xs disabled:opacity-50"
+                >
+                  {isExportingCsv ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+                  )}
+                  Export CSV
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                     <TableRow className="border-b border-border hover:bg-transparent">
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-32">
+                      {hasStaffRowActions && (
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[74px] text-center">
+                          Actions
+                        </TableHead>
+                      )}
+                      <TableHead
+                        className={cn(
+                          "text-[11px] font-bold uppercase tracking-wider text-foreground/80 w-32",
+                          !hasStaffRowActions && "pl-5"
+                        )}
+                      >
                         Emp ID
                       </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
@@ -1594,7 +1828,7 @@ export default function AttendanceModule() {
                         Status
                       </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
-                        Actions
+                        Quick Toggle
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -1602,7 +1836,7 @@ export default function AttendanceModule() {
                     {filteredStaffList.length === 0 ? (
                       <TableRow>
                         <TableCell
-                          colSpan={6}
+                          colSpan={hasStaffRowActions ? 7 : 6}
                           className="text-center py-10 text-xs text-muted-foreground"
                         >
                           No faculty members found matching your search.
@@ -1618,6 +1852,8 @@ export default function AttendanceModule() {
                         };
                         const existingStaffLog = staffLogs.find((l: any) => l.staffId === m.id);
                         const fName = m.user?.name || "Teacher";
+                        const staffPopoverKey = `staff-${m.id}`;
+                        const isStaffMenuOpen = openActionRowId === staffPopoverKey;
 
                         return (
                           <TableRow
@@ -1626,7 +1862,123 @@ export default function AttendanceModule() {
                               idx % 2 === 1 ? "bg-muted/20" : "bg-card"
                             }`}
                           >
-                            <TableCell className="pl-5">
+                            {hasStaffRowActions && (
+                              <TableCell className="pl-5 text-center">
+                                {existingStaffLog ? (
+                                  <Popover
+                                    open={isStaffMenuOpen}
+                                    onOpenChange={(open) =>
+                                      setOpenActionRowId(open ? staffPopoverKey : null)
+                                    }
+                                  >
+                                    <PopoverTrigger
+                                      render={
+                                        <button
+                                          type="button"
+                                          aria-label={`Actions for ${fName}`}
+                                          title="Edit or delete faculty attendance"
+                                          className={cn(
+                                            "h-8 w-8 rounded-full border inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shadow-2xs mx-auto",
+                                            isStaffMenuOpen
+                                              ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                              : "bg-card border-border/90 text-muted-foreground hover:bg-primary/10 hover:border-primary/40 hover:text-primary"
+                                          )}
+                                        >
+                                          <MoreVertical className="h-4 w-4" />
+                                        </button>
+                                      }
+                                    />
+                                    <PopoverContent
+                                      align="start"
+                                      sideOffset={8}
+                                      className="w-60 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
+                                    >
+                                      <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80 space-y-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                                            Faculty Actions
+                                          </span>
+                                          <Badge
+                                            variant="outline"
+                                            className="text-[9px] px-1.5 py-0 font-semibold bg-card text-foreground"
+                                          >
+                                            {m.employeeId}
+                                          </Badge>
+                                        </div>
+                                        <div className="flex items-center justify-between gap-2">
+                                          <p className="text-xs font-semibold text-foreground truncate">
+                                            {fName}
+                                          </p>
+                                          <Badge
+                                            variant="outline"
+                                            className={`text-[9px] px-1.5 py-0 font-semibold shrink-0 ${getStatusBadgeTone(
+                                              existingStaffLog.status || att.status
+                                            )}`}
+                                          >
+                                            {existingStaffLog.status || att.status}
+                                          </Badge>
+                                        </div>
+                                      </div>
+
+                                      <div className="p-1.5 space-y-0.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setOpenActionRowId(null);
+                                            handleOpenEdit(existingStaffLog, "STAFF");
+                                          }}
+                                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                                        >
+                                          <div className="h-7 w-7 rounded-lg bg-primary/12 flex items-center justify-center shrink-0">
+                                            <WithiconsEditDuo className="h-3.5 w-3.5" />
+                                          </div>
+                                          <div className="min-w-0">
+                                            <p className="text-xs font-semibold text-foreground">
+                                              Edit Shift &amp; Status
+                                            </p>
+                                            <p className="text-[10px] text-muted-foreground truncate">
+                                              Clock-in/out times &amp; remarks
+                                            </p>
+                                          </div>
+                                        </button>
+
+                                        {canDelete && (
+                                          <div className="pt-1.5 mt-1 border-t border-border/70">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setOpenActionRowId(null);
+                                                setDeletingRecord({
+                                                  ...existingStaffLog,
+                                                  _type: "STAFF",
+                                                  label: `${fName} (${selectedDate})`,
+                                                });
+                                              }}
+                                              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-destructive/12 transition-colors cursor-pointer"
+                                            >
+                                              <div className="h-7 w-7 rounded-lg bg-destructive/12 flex items-center justify-center shrink-0">
+                                                <IcTwotoneDelete className="h-3.5 w-3.5" />
+                                              </div>
+                                              <div className="min-w-0">
+                                                <p className="text-xs font-semibold text-destructive">
+                                                  Delete Entry
+                                                </p>
+                                                <p className="text-[10px] text-muted-foreground truncate">
+                                                  Remove saved log for {selectedDate}
+                                                </p>
+                                              </div>
+                                            </button>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </PopoverContent>
+                                  </Popover>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground/40 select-none">—</span>
+                                )}
+                              </TableCell>
+                            )}
+                            <TableCell className={cn(!hasStaffRowActions && "pl-5")}>
                               <Badge
                                 variant="outline"
                                 className="text-[11px] font-medium bg-chart-3/10 text-chart-3 border-chart-3/25"
@@ -1724,36 +2076,6 @@ export default function AttendanceModule() {
                                 >
                                   Absent
                                 </Button>
-                                {existingStaffLog && (
-                                  <>
-                                    <Button
-                                      type="button"
-                                      size="icon-sm"
-                                      variant="outline"
-                                      onClick={() => handleOpenEdit(existingStaffLog, "STAFF")}
-                                      className="ml-1 text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
-                                      title="Edit Faculty Attendance"
-                                    >
-                                      <WithiconsEditDuo className="h-3.5 w-3.5" />
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      size="icon-sm"
-                                      variant="outline"
-                                      onClick={() =>
-                                        setDeletingRecord({
-                                          ...existingStaffLog,
-                                          _type: "STAFF",
-                                          label: `${fName} (${selectedDate})`,
-                                        })
-                                      }
-                                      className="text-destructive border-destructive/25 bg-destructive/8 hover:bg-destructive/15 cursor-pointer"
-                                      title="Delete Attendance Record"
-                                    >
-                                      <IcTwotoneDelete className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </>
-                                )}
                               </div>
                             </TableCell>
                           </TableRow>
@@ -1815,7 +2137,7 @@ export default function AttendanceModule() {
                   {historyDate ? `Filtered: ${formatSpecificDateLabel(historyDate)}` : "Showing all recorded dates"}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge
                   variant="outline"
                   className="text-[11px] font-semibold py-0.5 px-2.5 rounded-full bg-card/90 text-foreground border-border/80 shadow-2xs"
@@ -1828,6 +2150,23 @@ export default function AttendanceModule() {
                 >
                   Max Date: Today
                 </Badge>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isExportingCsv || historyPagination.total === 0}
+                  onClick={() =>
+                    handleExportCsv(historyTarget === "STAFF" ? "HISTORY_STAFF" : "HISTORY_STUDENT")
+                  }
+                  className="h-8 px-3 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/15 shadow-2xs disabled:opacity-50"
+                >
+                  {isExportingCsv ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+                  )}
+                  Export CSV
+                </Button>
               </div>
             </div>
 
@@ -1960,7 +2299,10 @@ export default function AttendanceModule() {
                 <Table>
                   <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                     <TableRow className="border-b border-border hover:bg-transparent">
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[74px] text-center">
+                        Actions
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                         Date
                       </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
@@ -1972,11 +2314,8 @@ export default function AttendanceModule() {
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                         Status
                       </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pr-5">
                         Remarks / Timing
-                      </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
-                        Actions
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -2011,6 +2350,8 @@ export default function AttendanceModule() {
                             : `${row.staff?.department?.name || "Academics"} · ${
                                 row.staff?.employeeId || "-"
                               }`;
+                        const historyPopoverKey = `history-${row.id}`;
+                        const isHistoryMenuOpen = openActionRowId === historyPopoverKey;
 
                         return (
                           <TableRow
@@ -2019,7 +2360,117 @@ export default function AttendanceModule() {
                               idx % 2 === 1 ? "bg-muted/20" : "bg-card"
                             }`}
                           >
-                            <TableCell className="pl-5">
+                            <TableCell className="pl-5 text-center">
+                              <Popover
+                                open={isHistoryMenuOpen}
+                                onOpenChange={(open) =>
+                                  setOpenActionRowId(open ? historyPopoverKey : null)
+                                }
+                              >
+                                <PopoverTrigger
+                                  render={
+                                    <button
+                                      type="button"
+                                      aria-label={`Actions for ${name}`}
+                                      title="Attendance log actions"
+                                      className={cn(
+                                        "h-8 w-8 rounded-full border inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shadow-2xs mx-auto",
+                                        isHistoryMenuOpen
+                                          ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                          : "bg-card border-border/90 text-muted-foreground hover:bg-primary/10 hover:border-primary/40 hover:text-primary"
+                                      )}
+                                    >
+                                      <MoreVertical className="h-4 w-4" />
+                                    </button>
+                                  }
+                                />
+                                <PopoverContent
+                                  align="start"
+                                  sideOffset={8}
+                                  className="w-60 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
+                                >
+                                  <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80 space-y-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                                        {historyTarget === "STUDENT" ? "Student Log" : "Faculty Log"}
+                                      </span>
+                                      <Badge
+                                        variant="outline"
+                                        className="text-[9px] px-1.5 py-0 font-semibold bg-card text-foreground"
+                                      >
+                                        {dateDisplay}
+                                      </Badge>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <p className="text-xs font-semibold text-foreground truncate">
+                                        {name}
+                                      </p>
+                                      <Badge
+                                        variant="outline"
+                                        className={`text-[9px] px-1.5 py-0 font-semibold shrink-0 ${getStatusBadgeTone(
+                                          row.status
+                                        )}`}
+                                      >
+                                        {row.status}
+                                      </Badge>
+                                    </div>
+                                  </div>
+
+                                  <div className="p-1.5 space-y-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenActionRowId(null);
+                                        handleOpenEdit(row, historyTarget);
+                                      }}
+                                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                                    >
+                                      <div className="h-7 w-7 rounded-lg bg-primary/12 flex items-center justify-center shrink-0">
+                                        <WithiconsEditDuo className="h-3.5 w-3.5" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-foreground">
+                                          Edit Attendance Log
+                                        </p>
+                                        <p className="text-[10px] text-muted-foreground truncate">
+                                          Modify status, timing &amp; remarks
+                                        </p>
+                                      </div>
+                                    </button>
+
+                                    {canDelete && (
+                                      <div className="pt-1.5 mt-1 border-t border-border/70">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setOpenActionRowId(null);
+                                            setDeletingRecord({
+                                              ...row,
+                                              _type: historyTarget,
+                                              label: `${name} (${dateDisplay})`,
+                                            });
+                                          }}
+                                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-destructive/12 transition-colors cursor-pointer"
+                                        >
+                                          <div className="h-7 w-7 rounded-lg bg-destructive/12 flex items-center justify-center shrink-0">
+                                            <IcTwotoneDelete className="h-3.5 w-3.5" />
+                                          </div>
+                                          <div className="min-w-0">
+                                            <p className="text-xs font-semibold text-destructive">
+                                              Delete Entry
+                                            </p>
+                                            <p className="text-[10px] text-muted-foreground truncate">
+                                              Remove attendance record
+                                            </p>
+                                          </div>
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                </PopoverContent>
+                              </Popover>
+                            </TableCell>
+                            <TableCell>
                               <Badge
                                 variant="outline"
                                 className="text-[11px] bg-chart-3/10 text-chart-3 border-chart-3/25 inline-flex items-center gap-1"
@@ -2052,7 +2503,7 @@ export default function AttendanceModule() {
                                 {row.status}
                               </Badge>
                             </TableCell>
-                            <TableCell className="text-xs text-muted-foreground">
+                            <TableCell className="text-xs text-muted-foreground pr-5">
                               {historyTarget === "STAFF" && row.checkIn ? (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-chart-2/12 text-chart-2 font-semibold">
                                   <UimClock className="h-3 w-3" />
@@ -2069,35 +2520,6 @@ export default function AttendanceModule() {
                               ) : (
                                 row.remarks || "—"
                               )}
-                            </TableCell>
-                            <TableCell className="text-right pr-5">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => handleOpenEdit(row, historyTarget)}
-                                  className="h-8 px-2.5 text-[11px] rounded-lg flex items-center gap-1 text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
-                                >
-                                  <WithiconsEditDuo className="h-3.5 w-3.5" />
-                                  Edit
-                                </Button>
-                                {canDelete && (
-                                  <Button
-                                    size="icon-sm"
-                                    variant="outline"
-                                    onClick={() =>
-                                      setDeletingRecord({
-                                        ...row,
-                                        _type: historyTarget,
-                                        label: `${name} (${dateDisplay})`,
-                                      })
-                                    }
-                                    className="h-8 w-8 rounded-lg border-destructive/25 bg-destructive/8 text-destructive hover:bg-destructive/15 cursor-pointer"
-                                  >
-                                    <IcTwotoneDelete className="h-3.5 w-3.5" />
-                                  </Button>
-                                )}
-                              </div>
                             </TableCell>
                           </TableRow>
                         );
@@ -2510,7 +2932,7 @@ export default function AttendanceModule() {
                   {analyticsData?.periodLabel || "Last 30 Days"}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge
                   variant="outline"
                   className="text-[11px] font-semibold py-0.5 px-2.5 rounded-full bg-card/90 text-foreground border-border/80 shadow-2xs"
@@ -2527,6 +2949,21 @@ export default function AttendanceModule() {
                 >
                   {watchlist.length} At-Risk (&lt; 75%)
                 </Badge>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isExportingCsv || watchlist.length === 0}
+                  onClick={() => handleExportCsv("ANALYTICS_WATCHLIST")}
+                  className="h-8 px-3 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/15 shadow-2xs disabled:opacity-50"
+                >
+                  {isExportingCsv ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+                  )}
+                  Export CSV
+                </Button>
               </div>
             </div>
 
