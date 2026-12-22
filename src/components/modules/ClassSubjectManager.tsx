@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetClassesQuery,
@@ -21,10 +21,19 @@ import {
   Sparkles,
   ChevronRight,
   UserCheck,
+  MoreVertical,
 } from "lucide-react";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
+import {
+  printClassWiseSubjects,
+  type PrintableClassRecord,
+  type PrintableSectionItem,
+  type PrintableSubjectItem,
+} from "@/lib/print-class-subjects";
 import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -56,6 +65,14 @@ function suggestSubjectCode(name: string, orderIndex?: number): string {
   return `${letters}-${orderIndex || 1}`;
 }
 
+function getApiErrorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === "object" && "data" in err) {
+    const data = (err as { data?: { message?: string } }).data;
+    if (data?.message) return data.message;
+  }
+  return fallback;
+}
+
 export default function ClassSubjectManager({ showBanner = false }: ClassSubjectManagerProps) {
   const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
   const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
@@ -68,27 +85,34 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
   const [updateAcademicEntity, { isLoading: isUpdating }] = useUpdateAcademicEntityMutation();
   const [deleteAcademicEntity, { isLoading: isDeleting }] = useDeleteAcademicEntityMutation();
 
-  const classes: any[] = classesResponse?.data || [];
+  const classes: PrintableClassRecord[] = useMemo(
+    () => (Array.isArray(classesResponse?.data) ? classesResponse.data : []),
+    [classesResponse]
+  );
 
   const [selectedClassId, setSelectedClassId] = useState<string>("");
   const [pendingClassId, setPendingClassId] = useState<string | null>(null);
   const [classSearch, setClassSearch] = useState("");
   const [subjectSearch, setSubjectSearch] = useState("");
   const [subjectTypeFilter, setSubjectTypeFilter] = useState<"ALL" | "CORE" | "OPTIONAL">("ALL");
+  const [openPrintMenu, setOpenPrintMenu] = useState(false);
+  const [openClassesMenu, setOpenClassesMenu] = useState(false);
 
   // Create Class Modal
   const [showCreateClass, setShowCreateClass] = useState(false);
 
   // Edit / Delete Class Modal
-  const [editingClass, setEditingClass] = useState<any | null>(null);
+  const [editingClass, setEditingClass] = useState<PrintableClassRecord | null>(null);
   const [editClassName, setEditClassName] = useState("");
   const [editClassOrder, setEditClassOrder] = useState("1");
-  const [deletingClass, setDeletingClass] = useState<any | null>(null);
+  const [deletingClass, setDeletingClass] = useState<PrintableClassRecord | null>(null);
   const [classActionError, setClassActionError] = useState("");
 
   // Create / Edit Subject Modal
   const [showSubjectModal, setShowSubjectModal] = useState(false);
-  const [editingSubject, setEditingSubject] = useState<any | null>(null);
+  const [editingSubject, setEditingSubject] = useState<
+    (PrintableSubjectItem & { gradeLevelId?: string }) | null
+  >(null);
   const [subjectClassId, setSubjectClassId] = useState("");
   const [subjectName, setSubjectName] = useState("");
   const [subjectCode, setSubjectCode] = useState("");
@@ -100,23 +124,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
   } | null>(null);
 
   // Delete Subject Modal
-  const [deletingSubject, setDeletingSubject] = useState<any | null>(null);
-
-  // Auto-select first class once loaded, or switch to newly created class when refetch lands
-  useEffect(() => {
-    if (pendingClassId && classes.some((c) => c.id === pendingClassId)) {
-      setSelectedClassId(pendingClassId);
-      setPendingClassId(null);
-      return;
-    }
-    if (
-      classes.length > 0 &&
-      !pendingClassId &&
-      (!selectedClassId || !classes.some((c) => c.id === selectedClassId))
-    ) {
-      setSelectedClassId(classes[0].id);
-    }
-  }, [classes, selectedClassId, pendingClassId]);
+  const [deletingSubject, setDeletingSubject] = useState<PrintableSubjectItem | null>(null);
 
   const filteredClasses = useMemo(() => {
     if (!classSearch.trim()) return classes;
@@ -124,12 +132,18 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
     return classes.filter((c) => c.name?.toLowerCase().includes(q));
   }, [classes, classSearch]);
 
-  const selectedClass = useMemo(
-    () => classes.find((c) => c.id === selectedClassId) || classes[0] || null,
-    [classes, selectedClassId]
-  );
+  const selectedClass = useMemo(() => {
+    if (pendingClassId) {
+      const pendingMatch = classes.find((c) => c.id === pendingClassId);
+      if (pendingMatch) return pendingMatch;
+    }
+    return classes.find((c) => c.id === selectedClassId) || classes[0] || null;
+  }, [classes, selectedClassId, pendingClassId]);
 
-  const classSubjects: any[] = selectedClass?.subjects || [];
+  const classSubjects: PrintableSubjectItem[] = useMemo(
+    () => selectedClass?.subjects || [],
+    [selectedClass]
+  );
 
   const coreSubjectsCount = useMemo(
     () => classSubjects.filter((s) => !s.isOptional).length,
@@ -173,7 +187,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
     setShowSubjectModal(true);
   };
 
-  const openEditSubjectModal = (sub: any) => {
+  const openEditSubjectModal = (sub: PrintableSubjectItem & { gradeLevelId?: string }) => {
     setEditingSubject(sub);
     setSubjectClassId(sub.gradeLevelId || selectedClass?.id || "");
     setSubjectName(sub.name || "");
@@ -188,7 +202,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
     setSubjectName(val);
     if (!editingSubject && !codeManuallyEdited) {
       const targetCls = classes.find((c) => c.id === subjectClassId) || selectedClass;
-      setSubjectCode(suggestSubjectCode(val, targetCls?.orderIndex));
+      setSubjectCode(suggestSubjectCode(val, targetCls?.orderIndex ?? undefined));
     }
   };
 
@@ -235,10 +249,10 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
         setShowSubjectModal(false);
         setSubjectFeedback(null);
       }, 700);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setSubjectFeedback({
         type: "error",
-        text: err?.data?.message || "Failed to save subject.",
+        text: getApiErrorMessage(err, "Failed to save subject."),
       });
     }
   };
@@ -253,7 +267,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
     }
   };
 
-  const openEditClassModal = (cls: any) => {
+  const openEditClassModal = (cls: PrintableClassRecord) => {
     setEditingClass(cls);
     setEditClassName(cls.name || "");
     setEditClassOrder(String(cls.orderIndex || 1));
@@ -273,8 +287,8 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
         orderIndex: Number(editClassOrder) || 1,
       }).unwrap();
       setEditingClass(null);
-    } catch (err: any) {
-      setClassActionError(err?.data?.message || "Failed to update class.");
+    } catch (err: unknown) {
+      setClassActionError(getApiErrorMessage(err, "Failed to update class."));
     }
   };
 
@@ -287,9 +301,35 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
         setSelectedClassId("");
       }
       setDeletingClass(null);
-    } catch (err: any) {
-      setClassActionError(err?.data?.message || "Failed to delete class.");
+    } catch (err: unknown) {
+      setClassActionError(getApiErrorMessage(err, "Failed to delete class."));
     }
+  };
+
+  const handlePrintSelectedClass = () => {
+    if (!selectedClass) return;
+    const filterLabel =
+      subjectTypeFilter === "CORE"
+        ? "Core Subjects Only"
+        : subjectTypeFilter === "OPTIONAL"
+        ? "Optional Subjects Only"
+        : subjectSearch.trim()
+        ? `Filtered: "${subjectSearch.trim()}"`
+        : "All Assigned Subjects";
+
+    printClassWiseSubjects([{ ...selectedClass, subjects: filteredSubjects }], {
+      schoolName: activeTenantName || "Ideal International School",
+      filterLabel,
+    });
+  };
+
+  const handlePrintAllClasses = () => {
+    const targetList = filteredClasses.length > 0 ? filteredClasses : classes;
+    if (targetList.length === 0) return;
+    printClassWiseSubjects(targetList, {
+      schoolName: activeTenantName || "Ideal International School",
+      filterLabel: "Complete Class-Wise Curriculum",
+    });
   };
 
   const isSavingSubject = isCreating || isUpdating;
@@ -330,28 +370,106 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                 </div>
               </div>
 
-              {canModify && (
-                <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setShowCreateClass(true)}
-                    className="h-9.5 rounded-xl px-3.5 text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 bg-card/90 hover:bg-primary/10 hover:text-primary shadow-2xs"
-                  >
-                    <Plus className="h-4 w-4 text-primary" />
-                    Create Class
-                  </Button>
-                  <Button
-                    size="sm"
-                    disabled={!selectedClass}
-                    onClick={openAddSubjectModal}
-                    className="h-9.5 rounded-xl px-4 text-xs font-semibold gap-1.5 cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Add Subject
-                  </Button>
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
+                {classes.length > 0 && (
+                  <Popover open={openPrintMenu} onOpenChange={setOpenPrintMenu}>
+                    <PopoverTrigger
+                      render={
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-9.5 rounded-xl px-3.5 text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 bg-card/90 text-primary hover:bg-primary/10 shadow-2xs"
+                        >
+                          <KubaiDuotonePrinter className="h-4 w-4" />
+                          Print Subjects
+                        </Button>
+                      }
+                    />
+                    <PopoverContent
+                      align="end"
+                      sideOffset={8}
+                      className="w-64 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
+                    >
+                      <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-primary block">
+                          Curriculum Print Options
+                        </span>
+                        <p className="text-xs font-semibold text-foreground mt-0.5">
+                          Class-Wise Syllabus Print
+                        </p>
+                      </div>
+                      <div className="p-1.5 space-y-0.5">
+                        <button
+                          type="button"
+                          disabled={!selectedClass}
+                          onClick={() => {
+                            setOpenPrintMenu(false);
+                            handlePrintSelectedClass();
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <div className="h-7 w-7 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0">
+                            <KubaiDuotonePrinter className="h-3.5 w-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-foreground truncate">
+                              Print {selectedClass?.name || "Selected Class"}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground truncate">
+                              {filteredSubjects.length} subject(s) in current view
+                            </p>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenPrintMenu(false);
+                            handlePrintAllClasses();
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-2/12 transition-colors cursor-pointer"
+                        >
+                          <div className="h-7 w-7 rounded-lg bg-chart-2/15 text-chart-2 flex items-center justify-center shrink-0">
+                            <Layers className="h-3.5 w-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-foreground">
+                              Print All Classes ({filteredClasses.length})
+                            </p>
+                            <p className="text-[10px] text-muted-foreground truncate">
+                              Separate A4 page per class
+                            </p>
+                          </div>
+                        </button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                )}
+
+                {canModify && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setShowCreateClass(true)}
+                      className="h-9.5 rounded-xl px-3.5 text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 bg-card/90 hover:bg-primary/10 hover:text-primary shadow-2xs"
+                    >
+                      <Plus className="h-4 w-4 text-primary" />
+                      Create Class
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={!selectedClass}
+                      onClick={openAddSubjectModal}
+                      className="h-9.5 rounded-xl px-4 text-xs font-semibold gap-1.5 cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Add Subject
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
@@ -412,19 +530,19 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
         {/* Left Panel: Classes List */}
         <Card className="lg:col-span-5 rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
           <CardHeader className="p-4 sm:p-5 pb-4 border-b border-border/70 bg-gradient-to-r from-primary/[0.08] via-card to-chart-5/[0.05] space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary border border-primary/20 flex items-center justify-center shrink-0 shadow-2xs">
                   <Layers className="h-5 w-5" />
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <CardTitle className="text-sm sm:text-base font-bold text-foreground truncate">
                       Academic Classes
                     </CardTitle>
                     <Badge
                       variant="outline"
-                      className="text-[10px] font-bold px-2 py-0.5 bg-primary/12 text-primary border-primary/25 rounded-full"
+                      className="text-[10px] font-bold px-2 py-0.5 bg-primary/12 text-primary border-primary/25 rounded-full shrink-0"
                     >
                       {classes.length}
                     </Badge>
@@ -434,15 +552,86 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                   </CardDescription>
                 </div>
               </div>
-              {canModify && (
-                <Button
-                  size="sm"
-                  onClick={() => setShowCreateClass(true)}
-                  className="h-8.5 px-3 text-xs font-semibold gap-1.5 rounded-xl cursor-pointer shrink-0 bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Create Class
-                </Button>
+              {(classes.length > 0 || canModify) && (
+                <Popover open={openClassesMenu} onOpenChange={setOpenClassesMenu}>
+                  <PopoverTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label="Academic classes actions"
+                        title="Class actions & print"
+                        className={cn(
+                          "h-9 w-9 rounded-full border inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shadow-2xs shrink-0",
+                          openClassesMenu
+                            ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                            : "bg-card border-border/90 text-muted-foreground hover:bg-primary/10 hover:border-primary/40 hover:text-primary"
+                        )}
+                      >
+                        <MoreVertical className="h-4 w-4" />
+                      </button>
+                    }
+                  />
+                  <PopoverContent
+                    align="end"
+                    sideOffset={8}
+                    className="w-64 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
+                  >
+                    <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-primary block">
+                        Class Actions
+                      </span>
+                      <p className="text-xs font-semibold text-foreground mt-0.5">
+                        Manage &amp; Print Grade Levels
+                      </p>
+                    </div>
+                    <div className="p-1.5 space-y-0.5">
+                      {canModify && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenClassesMenu(false);
+                            setShowCreateClass(true);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                        >
+                          <div className="h-7 w-7 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0">
+                            <Plus className="h-3.5 w-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-foreground">
+                              Create Class
+                            </p>
+                            <p className="text-[10px] text-muted-foreground truncate">
+                              Add new academic grade level
+                            </p>
+                          </div>
+                        </button>
+                      )}
+                      {classes.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenClassesMenu(false);
+                            handlePrintAllClasses();
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-2/12 transition-colors cursor-pointer"
+                        >
+                          <div className="h-7 w-7 rounded-lg bg-chart-2/15 text-chart-2 flex items-center justify-center shrink-0">
+                            <KubaiDuotonePrinter className="h-3.5 w-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-foreground">
+                              Print All Classes ({filteredClasses.length})
+                            </p>
+                            <p className="text-[10px] text-muted-foreground truncate">
+                              Class-wise A4 syllabus sheets
+                            </p>
+                          </div>
+                        </button>
+                      )}
+                    </div>
+                  </PopoverContent>
+                </Popover>
               )}
             </div>
 
@@ -497,12 +686,16 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                 return (
                   <div
                     key={cls.id}
-                    onClick={() => setSelectedClassId(cls.id)}
+                    onClick={() => {
+                      setPendingClassId(null);
+                      setSelectedClassId(cls.id);
+                    }}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
+                        setPendingClassId(null);
                         setSelectedClassId(cls.id);
                       }
                     }}
@@ -632,16 +825,32 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                 </div>
               </div>
 
-              {canModify && selectedClass && (
-                <Button
-                  size="sm"
-                  onClick={openAddSubjectModal}
-                  className="h-8.5 px-3.5 text-xs font-semibold gap-1.5 rounded-xl cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add Subject
-                </Button>
-              )}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {selectedClass && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={filteredSubjects.length === 0}
+                    onClick={handlePrintSelectedClass}
+                    title={`Print ${selectedClass.name} subject curriculum`}
+                    className="h-8.5 px-3 text-xs font-semibold gap-1.5 rounded-xl cursor-pointer border-primary/25 text-primary bg-card hover:bg-primary/10 shadow-2xs disabled:opacity-50"
+                  >
+                    <KubaiDuotonePrinter className="h-3.5 w-3.5" />
+                    Print {selectedClass.name}
+                  </Button>
+                )}
+                {canModify && selectedClass && (
+                  <Button
+                    size="sm"
+                    onClick={openAddSubjectModal}
+                    className="h-8.5 px-3.5 text-xs font-semibold gap-1.5 rounded-xl cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Subject
+                  </Button>
+                )}
+              </div>
             </div>
 
             {selectedClass && classSubjects.length > 0 && (
@@ -868,12 +1077,12 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
             )}
 
             {/* Assigned Sections Strip */}
-            {selectedClass?.sections?.length > 0 && (
+            {selectedClass && (selectedClass.sections?.length || 0) > 0 && (
               <div className="px-5 py-3.5 border-t border-border/70 bg-gradient-to-r from-muted/35 via-muted/20 to-primary/[0.04] flex flex-wrap items-center gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
-                  Sections ({selectedClass.sections.length}):
+                  Sections ({selectedClass.sections?.length || 0}):
                 </span>
-                {selectedClass.sections.map((sec: any) => (
+                {(selectedClass.sections || []).map((sec: PrintableSectionItem) => (
                   <div
                     key={sec.id}
                     className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl border border-border/80 bg-card shadow-2xs text-[11px]"
@@ -971,7 +1180,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
                 setSubjectClassId(val);
                 if (!editingSubject && !codeManuallyEdited && subjectName.trim()) {
                   const targetCls = classes.find((c) => c.id === val);
-                  setSubjectCode(suggestSubjectCode(subjectName, targetCls?.orderIndex));
+                  setSubjectCode(suggestSubjectCode(subjectName, targetCls?.orderIndex ?? undefined));
                 }
               }}
               placeholder="Select class"

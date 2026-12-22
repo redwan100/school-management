@@ -19,11 +19,17 @@ import {
   SlidersHorizontal,
   X,
   FileText,
+  MoreVertical,
 } from "lucide-react";
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
+import {
+  printLeaveApplication,
+  type PrintableLeaveRecord,
+} from "@/lib/print-leave-application";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -32,6 +38,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { DatePicker, formatDateToIsoLocal } from "@/components/ui/date-picker";
 import { ShadcnSelect } from "@/components/ui/form-field";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import {
   Table,
   TableBody,
@@ -75,6 +83,22 @@ function calculateLeaveDays(start?: string | Date, end?: string | Date): number 
   return diff;
 }
 
+interface StaffOptionItem {
+  id: string;
+  userId?: string | null;
+  employeeId?: string | null;
+  department?: { name?: string | null } | null;
+  user?: { id?: string; name?: string | null; email?: string | null } | null;
+}
+
+function getApiErrorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === "object" && "data" in err) {
+    const data = (err as { data?: { message?: string } }).data;
+    if (data?.message) return data.message;
+  }
+  return fallback;
+}
+
 export default function LeaveModule() {
   const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector(
     (state) => state.auth
@@ -96,9 +120,10 @@ export default function LeaveModule() {
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [openActionRowId, setOpenActionRowId] = useState<string | null>(null);
 
   // Edit Modal State (Super Admin Only)
-  const [editingLeave, setEditingLeave] = useState<any | null>(null);
+  const [editingLeave, setEditingLeave] = useState<PrintableLeaveRecord | null>(null);
   const [editStartDate, setEditStartDate] = useState("");
   const [editEndDate, setEditEndDate] = useState("");
   const [editReason, setEditReason] = useState("");
@@ -107,10 +132,10 @@ export default function LeaveModule() {
   const [editError, setEditError] = useState("");
 
   // Delete Modal State (Super Admin Only)
-  const [deletingLeave, setDeletingLeave] = useState<any | null>(null);
+  const [deletingLeave, setDeletingLeave] = useState<PrintableLeaveRecord | null>(null);
 
   // Reject Remark Modal State
-  const [rejectingLeave, setRejectingLeave] = useState<any | null>(null);
+  const [rejectingLeave, setRejectingLeave] = useState<PrintableLeaveRecord | null>(null);
   const [rejectRemark, setRejectRemark] = useState("");
   const [rejectError, setRejectError] = useState("");
 
@@ -132,8 +157,14 @@ export default function LeaveModule() {
   const [updateLeave, { isLoading: isUpdating }] = useUpdateLeaveMutation();
   const [deleteLeave, { isLoading: isDeleting }] = useDeleteLeaveMutation();
 
-  const leaves: any[] = leavesResponse?.data || [];
-  const staffList: any[] = staffResponse?.data || [];
+  const leaves: PrintableLeaveRecord[] = useMemo(
+    () => (Array.isArray(leavesResponse?.data) ? leavesResponse.data : []),
+    [leavesResponse]
+  );
+  const staffList: StaffOptionItem[] = useMemo(
+    () => (Array.isArray(staffResponse?.data) ? staffResponse.data : []),
+    [staffResponse]
+  );
 
   const myStaffProfile = useMemo(
     () =>
@@ -216,8 +247,8 @@ export default function LeaveModule() {
         refetch();
         setTimeout(() => setFeedback(""), 3500);
       }
-    } catch (err: any) {
-      setApplyError(err?.data?.message || "Failed to submit leave request.");
+    } catch (err: unknown) {
+      setApplyError(getApiErrorMessage(err, "Failed to submit leave request."));
     }
   };
 
@@ -236,12 +267,12 @@ export default function LeaveModule() {
         refetch();
         setTimeout(() => setFeedback(""), 3000);
       }
-    } catch (err: any) {
-      setFeedback(err?.data?.message || "Failed to approve leave.");
+    } catch (err: unknown) {
+      setFeedback(getApiErrorMessage(err, "Failed to approve leave."));
     }
   };
 
-  const handleOpenRejectModal = (leave: any) => {
+  const handleOpenRejectModal = (leave: PrintableLeaveRecord) => {
     if (!canReview) return;
     setRejectingLeave(leave);
     setRejectRemark("");
@@ -273,12 +304,12 @@ export default function LeaveModule() {
         refetch();
         setTimeout(() => setFeedback(""), 3000);
       }
-    } catch (err: any) {
-      setRejectError(err?.data?.message || "Failed to reject leave application.");
+    } catch (err: unknown) {
+      setRejectError(getApiErrorMessage(err, "Failed to reject leave application."));
     }
   };
 
-  const handleOpenEdit = (leave: any) => {
+  const handleOpenEdit = (leave: PrintableLeaveRecord) => {
     if (!canEditDelete) return;
     setEditingLeave(leave);
     setEditStartDate(
@@ -320,8 +351,8 @@ export default function LeaveModule() {
         refetch();
         setTimeout(() => setFeedback(""), 3500);
       }
-    } catch (err: any) {
-      setEditError(err?.data?.message || "Failed to update leave application.");
+    } catch (err: unknown) {
+      setEditError(getApiErrorMessage(err, "Failed to update leave application."));
     }
   };
 
@@ -335,8 +366,8 @@ export default function LeaveModule() {
         refetch();
         setTimeout(() => setFeedback(""), 3500);
       }
-    } catch (err: any) {
-      setFeedback(err?.data?.message || "Failed to delete leave application.");
+    } catch (err: unknown) {
+      setFeedback(getApiErrorMessage(err, "Failed to delete leave application."));
     }
   };
 
@@ -515,7 +546,10 @@ export default function LeaveModule() {
             <Table>
               <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                 <TableRow className="border-b border-border hover:bg-transparent">
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[74px] text-center">
+                    Actions
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                     Applicant Name
                   </TableHead>
                   <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
@@ -527,11 +561,8 @@ export default function LeaveModule() {
                   <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                     Reason
                   </TableHead>
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pr-5">
                     Status
-                  </TableHead>
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
-                    Actions
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -557,9 +588,10 @@ export default function LeaveModule() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredLeaves.map((l: any, idx: number) => {
+                  filteredLeaves.map((l, idx: number) => {
                     const applicantName = l.staff?.user?.name || "Staff Member";
                     const days = calculateLeaveDays(l.startDate, l.endDate);
+                    const isMenuOpen = openActionRowId === l.id;
 
                     return (
                       <TableRow
@@ -568,7 +600,185 @@ export default function LeaveModule() {
                           idx % 2 === 1 ? "bg-muted/20" : "bg-card"
                         }`}
                       >
-                        <TableCell className="py-3 pl-5">
+                        <TableCell className="py-3 pl-5 text-center">
+                          <Popover
+                            open={isMenuOpen}
+                            onOpenChange={(open) => setOpenActionRowId(open ? l.id : null)}
+                          >
+                            <PopoverTrigger
+                              render={
+                                <button
+                                  type="button"
+                                  aria-label={`Actions for ${applicantName}`}
+                                  title="Leave actions"
+                                  className={cn(
+                                    "h-8 w-8 rounded-full border inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shadow-2xs mx-auto",
+                                    isMenuOpen
+                                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                      : "bg-card border-border/90 text-muted-foreground hover:bg-primary/10 hover:border-primary/40 hover:text-primary"
+                                  )}
+                                >
+                                  <MoreVertical className="h-4 w-4" />
+                                </button>
+                              }
+                            />
+                            <PopoverContent
+                              align="start"
+                              sideOffset={8}
+                              className="w-64 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
+                            >
+                              <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80 space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                                    Leave Actions
+                                  </span>
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[9px] px-1.5 py-0 font-semibold bg-card text-foreground"
+                                  >
+                                    {days !== null ? `${days} Day${days === 1 ? "" : "s"}` : "Leave"}
+                                  </Badge>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-xs font-semibold text-foreground truncate">
+                                    {applicantName}
+                                  </p>
+                                  <Badge
+                                    variant="outline"
+                                    className={`text-[9px] px-1.5 py-0 font-semibold shrink-0 ${getLeaveStatusTone(
+                                      l.status
+                                    )}`}
+                                  >
+                                    {l.status}
+                                  </Badge>
+                                </div>
+                              </div>
+
+                              <div className="p-1.5 space-y-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionRowId(null);
+                                    printLeaveApplication(
+                                      l,
+                                      activeTenantName || "Institutional School"
+                                    );
+                                  }}
+                                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-3/10 transition-colors cursor-pointer"
+                                >
+                                  <div className="h-7 w-7 rounded-lg bg-chart-3/12 text-chart-3 flex items-center justify-center shrink-0">
+                                    <KubaiDuotonePrinter className="h-3.5 w-3.5" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-foreground">
+                                      Print Application
+                                    </p>
+                                    <p className="text-[10px] text-muted-foreground truncate">
+                                      Print formal A4 leave application
+                                    </p>
+                                  </div>
+                                </button>
+
+                                {canReview && l.status === "PENDING" && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={isReviewing}
+                                      onClick={() => {
+                                        setOpenActionRowId(null);
+                                        handleApprove(l.id);
+                                      }}
+                                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-2/12 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                      <div className="h-7 w-7 rounded-lg bg-chart-2/15 text-chart-2 flex items-center justify-center shrink-0">
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-chart-2">
+                                          Approve Leave
+                                        </p>
+                                        <p className="text-[10px] text-muted-foreground truncate">
+                                          Sanction leave request immediately
+                                        </p>
+                                      </div>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      disabled={isReviewing}
+                                      onClick={() => {
+                                        setOpenActionRowId(null);
+                                        handleOpenRejectModal(l);
+                                      }}
+                                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-amber-500/12 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                      <div className="h-7 w-7 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                                        <XCircle className="h-3.5 w-3.5" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                                          Reject Request
+                                        </p>
+                                        <p className="text-[10px] text-muted-foreground truncate">
+                                          Decline with administrative remark
+                                        </p>
+                                      </div>
+                                    </button>
+                                  </>
+                                )}
+
+                                {canEditDelete && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenActionRowId(null);
+                                        handleOpenEdit(l);
+                                      }}
+                                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                                    >
+                                      <div className="h-7 w-7 rounded-lg bg-primary/12 flex items-center justify-center shrink-0">
+                                        <WithiconsEditDuo className="h-3.5 w-3.5" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-foreground">
+                                          Edit Application
+                                        </p>
+                                        <p className="text-[10px] text-muted-foreground truncate">
+                                          Modify dates, status &amp; review notes
+                                        </p>
+                                      </div>
+                                    </button>
+
+                                    <div className="pt-1.5 mt-1 border-t border-border/70">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionRowId(null);
+                                          setDeletingLeave(l);
+                                        }}
+                                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-destructive/12 transition-colors cursor-pointer"
+                                      >
+                                        <div className="h-7 w-7 rounded-lg bg-destructive/12 flex items-center justify-center shrink-0">
+                                          <IcTwotoneDelete className="h-3.5 w-3.5" />
+                                        </div>
+                                        <div className="min-w-0">
+                                          <p className="text-xs font-semibold text-destructive">
+                                            Delete Application
+                                          </p>
+                                          <p className="text-[10px] text-muted-foreground truncate">
+                                            Remove leave record permanently
+                                          </p>
+                                        </div>
+                                      </button>
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            </PopoverContent>
+                          </Popover>
+                        </TableCell>
+                        <TableCell className="py-3">
                           <div className="flex items-center gap-2.5">
                             <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0">
                               {getInitials(applicantName)}
@@ -623,7 +833,7 @@ export default function LeaveModule() {
                             </p>
                           )}
                         </TableCell>
-                        <TableCell className="py-3">
+                        <TableCell className="py-3 pr-5">
                           <Badge
                             variant="outline"
                             className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${getLeaveStatusTone(
@@ -632,68 +842,6 @@ export default function LeaveModule() {
                           >
                             {l.status}
                           </Badge>
-                        </TableCell>
-                        <TableCell className="text-right py-3 pr-5">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {canReview && l.status === "PENDING" && (
-                              <>
-                                <Button
-                                  size="sm"
-                                  onClick={() => handleApprove(l.id)}
-                                  disabled={isReviewing}
-                                  className="h-7 px-2.5 text-[11px] rounded-md font-semibold cursor-pointer bg-chart-2 text-primary-foreground hover:bg-chart-2/90"
-                                >
-                                  Approve
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="destructive"
-                                  onClick={() => handleOpenRejectModal(l)}
-                                  disabled={isReviewing}
-                                  className="h-7 px-2.5 text-[11px] rounded-md font-semibold cursor-pointer"
-                                >
-                                  Reject
-                                </Button>
-                              </>
-                            )}
-
-                            {canEditDelete && (
-                              <>
-                                <Button
-                                  type="button"
-                                  size="icon-sm"
-                                  variant="outline"
-                                  onClick={() => handleOpenEdit(l)}
-                                  className="text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
-                                  title="Edit leave application (Super Admin)"
-                                  aria-label={`Edit leave for ${applicantName}`}
-                                >
-                                  <WithiconsEditDuo className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="icon-sm"
-                                  variant="outline"
-                                  onClick={() => setDeletingLeave(l)}
-                                  className="text-destructive border-destructive/25 bg-destructive/8 hover:bg-destructive/15 cursor-pointer"
-                                  title="Delete leave application (Super Admin)"
-                                  aria-label={`Delete leave for ${applicantName}`}
-                                >
-                                  <IcTwotoneDelete className="h-3.5 w-3.5" />
-                                </Button>
-                              </>
-                            )}
-
-                            {!canEditDelete && !(canReview && l.status === "PENDING") && (
-                              <span className="text-[11px] text-muted-foreground italic">
-                                {l.status === "APPROVED"
-                                  ? "Sanctioned"
-                                  : l.status === "REJECTED"
-                                  ? "Declined"
-                                  : "In Review"}
-                              </span>
-                            )}
-                          </div>
                         </TableCell>
                       </TableRow>
                     );
