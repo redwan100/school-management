@@ -1149,6 +1149,17 @@ export const baseApi = createApi({
       },
       providesTags: ["AuditLog"],
     }),
+    deleteAuditLogs: builder.mutation<
+      { success: boolean; deletedCount: number; message: string },
+      { ids: string[]; tenantId?: string | null }
+    >({
+      query: ({ ids, tenantId }) => ({
+        url: "/audit-logs",
+        method: "DELETE",
+        body: { ids, tenantId },
+      }),
+      invalidatesTags: ["AuditLog"],
+    }),
   }),
 });
 
@@ -1252,4 +1263,5 @@ export const {
   useSendMessageMutation,
   useDeleteConversationMutation,
   useGetAuditLogsQuery,
+  useDeleteAuditLogsMutation,
 } = baseApi;

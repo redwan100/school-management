@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { resolveAuditActor } from "@/lib/audit";
 import { authorizeAndBuildAuditQuery } from "@/lib/audit-query";
+import { resolveTenantId } from "@/lib/tenantHelper";
 
 export const dynamic = "force-dynamic";
 
@@ -100,6 +102,73 @@ export async function GET(request: Request) {
     console.error("GET /api/audit-logs error:", error);
     return NextResponse.json(
       { success: false, message: "Failed to load audit logs", error: String(error) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const actor = await resolveAuditActor(request);
+    if (actor.actorRole !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Forbidden: Only Super Admin can delete audit logs.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const { searchParams } = new URL(request.url);
+    const queryId = searchParams.get("id")?.trim();
+    const queryTenantId = searchParams.get("tenantId")?.trim();
+
+    let body: { id?: string; ids?: unknown; tenantId?: string } = {};
+    try {
+      body = await request.json();
+    } catch {
+      // Allow query-param-only DELETE
+    }
+
+    const idsInput = Array.isArray(body.ids)
+      ? body.ids.map((v) => String(v || "").trim()).filter(Boolean)
+      : [];
+    const singleId = String(body.id || queryId || "").trim();
+    const targetIds = Array.from(
+      new Set(idsInput.length > 0 ? idsInput : singleId ? [singleId] : [])
+    );
+
+    if (targetIds.length === 0) {
+      return NextResponse.json(
+        { success: false, message: "At least one audit log ID is required." },
+        { status: 400 }
+      );
+    }
+
+    const rawTenantId = String(body.tenantId || queryTenantId || "").trim();
+    const isAllTenants = !rawTenantId || rawTenantId.toUpperCase() === "ALL";
+    const scopedTenantId = isAllTenants ? undefined : await resolveTenantId(rawTenantId);
+
+    const result = await prisma.auditLog.deleteMany({
+      where: {
+        id: { in: targetIds },
+        ...(scopedTenantId ? { tenantId: scopedTenantId } : {}),
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      deletedCount: result.count,
+      message:
+        result.count === 1
+          ? "Audit log deleted successfully!"
+          : `${result.count} audit log(s) deleted successfully!`,
+    });
+  } catch (error) {
+    console.error("DELETE /api/audit-logs error:", error);
+    return NextResponse.json(
+      { success: false, message: "Failed to delete audit logs", error: String(error) },
       { status: 500 }
     );
   }

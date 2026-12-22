@@ -13,6 +13,7 @@ import {
   Globe,
   Loader2,
   Monitor,
+  MoreVertical,
   RefreshCw,
   Search,
   ShieldAlert,
@@ -21,16 +22,23 @@ import {
   X,
 } from "lucide-react";
 import { useAppSelector } from "@/redux/hooks";
-import { useGetAuditLogsQuery } from "@/redux/api/baseApi";
+import {
+  useDeleteAuditLogsMutation,
+  useGetAuditLogsQuery,
+} from "@/redux/api/baseApi";
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
+import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { DatePicker, formatDateToIsoLocal } from "@/components/ui/date-picker";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Table,
   TableBody,
@@ -282,6 +290,7 @@ function AuditKpiCard({
 export function AuditLogsPanel() {
   const { activeTenantId, activeRole, user } = useAppSelector((state) => state.auth);
   const canViewLogs = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
+  const isSuperAdmin = activeRole === "SUPER_ADMIN";
 
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -294,6 +303,11 @@ export function AuditLogsPanel() {
   const [pageSize, setPageSize] = useState(15);
   const [isExporting, setIsExporting] = useState(false);
   const [selectedLog, setSelectedLog] = useState<AuditLogRecord | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [openActionRowId, setOpenActionRowId] = useState<string | null>(null);
+  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(null);
+
+  const [deleteAuditLogs, { isLoading: isDeletingLogs }] = useDeleteAuditLogsMutation();
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -323,7 +337,51 @@ export function AuditLogsPanel() {
     { skip: !canViewLogs }
   );
 
-  const logs: AuditLogRecord[] = auditResponse?.data || [];
+  const logs: AuditLogRecord[] = useMemo(
+    () => auditResponse?.data || [],
+    [auditResponse?.data]
+  );
+
+  const visibleLogIds = useMemo(() => logs.map((l) => l.id), [logs]);
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const visibleSelectedCount = useMemo(
+    () => visibleLogIds.filter((id) => selectedIdSet.has(id)).length,
+    [visibleLogIds, selectedIdSet]
+  );
+  const allVisibleSelected =
+    visibleLogIds.length > 0 && visibleSelectedCount === visibleLogIds.length;
+
+  const toggleSelectAllVisible = (checked: boolean) => {
+    if (!isSuperAdmin) return;
+    if (checked) {
+      setSelectedIds(visibleLogIds);
+    } else {
+      setSelectedIds([]);
+    }
+  };
+
+  const toggleSelectRow = (id: string, checked: boolean) => {
+    if (!isSuperAdmin) return;
+    setSelectedIds((prev) =>
+      checked ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((item) => item !== id)
+    );
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!isSuperAdmin || !confirmDeleteIds || confirmDeleteIds.length === 0) return;
+    try {
+      await deleteAuditLogs({
+        ids: confirmDeleteIds,
+        tenantId: activeTenantId,
+      }).unwrap();
+      const deletedSet = new Set(confirmDeleteIds);
+      setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+      setConfirmDeleteIds(null);
+      refetch();
+    } catch {
+      // Handled automatically by rtkQueryToastMiddleware
+    }
+  };
   const summary = auditResponse?.summary || {
     totalToday: 0,
     criticalCount: 0,
@@ -770,14 +828,73 @@ export function AuditLogsPanel() {
         </CardHeader>
 
         <CardContent className="p-0">
+          {isSuperAdmin && visibleSelectedCount > 0 && (
+            <div className="px-5 py-2.5 bg-destructive/[0.06] border-b border-destructive/20 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Badge
+                  variant="outline"
+                  className="bg-destructive/12 text-destructive border-destructive/30 text-xs font-semibold"
+                >
+                  {visibleSelectedCount} Selected
+                </Badge>
+                <span className="text-xs text-muted-foreground">
+                  Super Admin cleanup: selected audit log(s) ready for permanent removal.
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelectedIds([])}
+                  className="h-8 px-2.5 rounded-lg text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  Clear Selection
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={isDeletingLogs}
+                  onClick={() =>
+                    setConfirmDeleteIds(visibleLogIds.filter((id) => selectedIdSet.has(id)))
+                  }
+                  className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer"
+                >
+                  <IcTwotoneDelete className="h-3.5 w-3.5" />
+                  Delete Selected ({visibleSelectedCount})
+                </Button>
+              </div>
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <Table>
               <TableHeader className="bg-muted/40">
                 <TableRow className="hover:bg-transparent border-border/70">
-                  <TableHead className="pl-5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[155px]">
+                  {isSuperAdmin && (
+                    <TableHead className="pl-5 w-[44px]">
+                      <div className="flex items-center">
+                        <Checkbox
+                          aria-label="Select all audit logs on this page"
+                          checked={allVisibleSelected}
+                          onCheckedChange={toggleSelectAllVisible}
+                        />
+                      </div>
+                    </TableHead>
+                  )}
+                  <TableHead
+                    className={cn(
+                      "text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[68px]",
+                      !isSuperAdmin && "pl-5"
+                    )}
+                  >
+                    Actions
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[155px]">
                     Timestamp
                   </TableHead>
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[195px]">
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[210px]">
                     Actor
                   </TableHead>
                   <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[140px]">
@@ -786,11 +903,8 @@ export function AuditLogsPanel() {
                   <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Module &amp; Summary
                   </TableHead>
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[110px]">
+                  <TableHead className="pr-5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[110px]">
                     Severity
-                  </TableHead>
-                  <TableHead className="pr-5 text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground w-[130px]">
-                    Details
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -798,7 +912,15 @@ export function AuditLogsPanel() {
                 {isLoading ? (
                   Array.from({ length: 6 }).map((_, idx) => (
                     <TableRow key={`skeleton-${idx}`} className="border-border/60">
-                      <TableCell className="pl-5 py-3.5">
+                      {isSuperAdmin && (
+                        <TableCell className="pl-5 py-3.5">
+                          <div className="h-4 w-4 rounded bg-muted animate-pulse" />
+                        </TableCell>
+                      )}
+                      <TableCell className={cn("py-3.5", !isSuperAdmin && "pl-5")}>
+                        <div className="h-8 w-8 rounded-full bg-muted animate-pulse" />
+                      </TableCell>
+                      <TableCell className="py-3.5">
                         <div className="h-3.5 w-20 rounded bg-muted animate-pulse" />
                         <div className="h-2.5 w-28 rounded bg-muted/70 animate-pulse mt-1.5" />
                       </TableCell>
@@ -813,17 +935,14 @@ export function AuditLogsPanel() {
                         <div className="h-3.5 w-full max-w-md rounded bg-muted animate-pulse" />
                         <div className="h-2.5 w-36 rounded bg-muted/70 animate-pulse mt-1.5" />
                       </TableCell>
-                      <TableCell className="py-3.5">
+                      <TableCell className="pr-5 py-3.5">
                         <div className="h-5 w-16 rounded-full bg-muted animate-pulse" />
-                      </TableCell>
-                      <TableCell className="pr-5 py-3.5 text-right">
-                        <div className="h-7 w-24 rounded-lg bg-muted animate-pulse ml-auto" />
                       </TableCell>
                     </TableRow>
                   ))
                 ) : logs.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="py-12 text-center">
+                    <TableCell colSpan={isSuperAdmin ? 7 : 6} className="py-12 text-center">
                       <div className="max-w-sm mx-auto space-y-2">
                         <ShieldCheck className="h-8 w-8 text-muted-foreground/60 mx-auto" />
                         <p className="text-sm font-semibold text-foreground">
@@ -853,13 +972,126 @@ export function AuditLogsPanel() {
                     const hasDiffPayload =
                       Boolean(log.oldValues && Object.keys(log.oldValues).length > 0) ||
                       Boolean(log.newValues && Object.keys(log.newValues).length > 0);
+                    const isRowSelected = selectedIdSet.has(log.id);
+                    const isMenuOpen = openActionRowId === log.id;
 
                     return (
                       <TableRow
                         key={log.id}
-                        className="border-border/60 hover:bg-primary/[0.03] transition-colors"
+                        className={cn(
+                          "border-border/60 hover:bg-primary/[0.03] transition-colors",
+                          isRowSelected && "bg-primary/[0.04]"
+                        )}
                       >
-                        <TableCell className="pl-5 py-3.5 align-top">
+                        {isSuperAdmin && (
+                          <TableCell className="pl-5 py-3.5 align-top">
+                            <div className="pt-1 flex items-center">
+                              <Checkbox
+                                aria-label={`Select audit log ${log.id}`}
+                                checked={isRowSelected}
+                                onCheckedChange={(checked) => toggleSelectRow(log.id, checked)}
+                              />
+                            </div>
+                          </TableCell>
+                        )}
+
+                        <TableCell className={cn("py-3.5 align-top", !isSuperAdmin && "pl-5")}>
+                          <Popover
+                            open={isMenuOpen}
+                            onOpenChange={(open) => setOpenActionRowId(open ? log.id : null)}
+                          >
+                            <PopoverTrigger
+                              render={
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="outline"
+                                  aria-label="Audit log actions"
+                                  className={cn(
+                                    "h-8 w-8 rounded-full cursor-pointer transition-colors",
+                                    isMenuOpen
+                                      ? "bg-primary text-primary-foreground border-primary hover:bg-primary/90 hover:text-primary-foreground"
+                                      : "bg-card border-border/80 text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                                  )}
+                                >
+                                  <MoreVertical className="h-4 w-4" />
+                                </Button>
+                              }
+                            />
+                            <PopoverContent
+                              align="start"
+                              sideOffset={6}
+                              className="w-60 p-0 rounded-2xl border border-border/80 bg-popover shadow-xl overflow-hidden"
+                            >
+                              <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/[0.07] via-card to-card border-b border-border/70">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                                    Audit Actions
+                                  </span>
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[9px] font-semibold px-1.5 py-0"
+                                  >
+                                    {log.module}
+                                  </Badge>
+                                </div>
+                                <p className="text-xs font-semibold text-foreground truncate mt-0.5">
+                                  {log.actorName} &bull; {log.action.replace("_", " ")}
+                                </p>
+                              </div>
+
+                              <div className="p-1.5 space-y-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionRowId(null);
+                                    setSelectedLog(log);
+                                  }}
+                                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                                >
+                                  <div className="h-7 w-7 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0">
+                                    <Eye className="h-3.5 w-3.5" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-foreground">
+                                      View Details
+                                    </p>
+                                    <p className="text-[10px] text-muted-foreground truncate">
+                                      Inspect metadata &amp; field diff
+                                    </p>
+                                  </div>
+                                </button>
+
+                                {isSuperAdmin && (
+                                  <div className="pt-1 mt-1 border-t border-border/70">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenActionRowId(null);
+                                        setConfirmDeleteIds([log.id]);
+                                      }}
+                                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-destructive/12 transition-colors cursor-pointer"
+                                    >
+                                      <div className="h-7 w-7 rounded-lg bg-destructive/12 flex items-center justify-center shrink-0">
+                                        <IcTwotoneDelete className="h-3.5 w-3.5" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-destructive">
+                                          Delete Log
+                                        </p>
+                                        <p className="text-[10px] text-muted-foreground truncate">
+                                          Permanently remove entry
+                                        </p>
+                                      </div>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </PopoverContent>
+                          </Popover>
+                        </TableCell>
+
+                        <TableCell className="py-3.5 align-top">
                           <div
                             title={formatExactDateTime(log.createdAt)}
                             className="space-y-0.5 cursor-default"
@@ -946,7 +1178,7 @@ export function AuditLogsPanel() {
                           </div>
                         </TableCell>
 
-                        <TableCell className="py-3.5 align-top">
+                        <TableCell className="pr-5 py-3.5 align-top">
                           <Badge
                             variant="outline"
                             className={cn(
@@ -956,19 +1188,6 @@ export function AuditLogsPanel() {
                           >
                             {log.severity}
                           </Badge>
-                        </TableCell>
-
-                        <TableCell className="pr-5 py-3.5 text-right align-top">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setSelectedLog(log)}
-                            className="h-8 rounded-lg px-3 text-xs font-semibold gap-1.5 cursor-pointer bg-background hover:bg-primary/10 hover:text-primary hover:border-primary/30 transition-colors"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            View Details
-                          </Button>
                         </TableCell>
                       </TableRow>
                     );
@@ -1189,6 +1408,46 @@ export function AuditLogsPanel() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Reusable Shadcn Confirm Dialog for Single or Bulk Super Admin Audit Log Deletion */}
+      <ConfirmDialog
+        open={Boolean(confirmDeleteIds && confirmDeleteIds.length > 0)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDeleteIds(null);
+        }}
+        onConfirm={handleConfirmDelete}
+        title={
+          confirmDeleteIds && confirmDeleteIds.length > 1
+            ? "Delete Selected Audit Logs"
+            : "Delete Audit Log"
+        }
+        description="Are you sure you want to permanently remove the selected audit log record(s)?"
+        badgeText="Super Admin Only"
+        itemName={
+          confirmDeleteIds && confirmDeleteIds.length > 1
+            ? `${confirmDeleteIds.length} Selected Audit Log Entries`
+            : logs.find((l) => l.id === confirmDeleteIds?.[0])?.summary || "Audit Log Record"
+        }
+        itemMeta={
+          confirmDeleteIds && confirmDeleteIds.length === 1
+            ? (() => {
+                const target = logs.find((l) => l.id === confirmDeleteIds[0]);
+                return target
+                  ? `${target.actorName} (${target.actorRole}) • ${target.module} • ${target.action}`
+                  : undefined;
+              })()
+            : `Bulk deletion of ${confirmDeleteIds?.length || 0} log(s)`
+        }
+        warningText="This action cannot be undone. Deleted audit records are permanently removed from PostgreSQL."
+        confirmLabel={
+          isDeletingLogs
+            ? "Deleting..."
+            : confirmDeleteIds && confirmDeleteIds.length > 1
+            ? `Delete ${confirmDeleteIds.length} Logs`
+            : "Delete Log"
+        }
+        isLoading={isDeletingLogs}
+      />
     </div>
   );
 }

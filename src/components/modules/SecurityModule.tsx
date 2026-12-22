@@ -105,8 +105,8 @@ export default function SecurityModule() {
                 Tamper-Proof Audit Integrity
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Audit logs are strictly append-only at the API layer (no PUT/PATCH/DELETE routes),
-                redact secrets automatically, and enforce tenant-level isolation.
+                Audit logs are immutable (no PUT/PATCH editing allowed), automatically redact
+                secrets, enforce tenant isolation, and restrict deletion exclusively to Super Admin.
               </p>
               <div className="pt-2.5 border-t border-border/60 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
                 Session &amp; Audit Guard Active
