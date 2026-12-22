@@ -48,6 +48,8 @@ export const baseApi = createApi({
     "ExpenseTracker",
     "AuditLog",
     "Message",
+    "QuestionPaper",
+    "AiUsage",
   ],
   endpoints: (builder) => ({
     // Auth endpoints
@@ -1210,6 +1212,84 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["AuditLog"],
     }),
+
+    // AI Teaching Assistant & Question Papers
+    getAiUsage: builder.query<any, { tenantId?: string | null }>({
+      query: ({ tenantId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        return `/ai/usage?${params.toString()}`;
+      },
+      providesTags: ["AiUsage"],
+    }),
+    generateAiLessonPlan: builder.mutation<any, Record<string, unknown>>({
+      query: (body) => ({
+        url: "/ai/lesson-plan/generate",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["AiUsage"],
+    }),
+    generateAiQuestionPaper: builder.mutation<any, Record<string, unknown>>({
+      query: (body) => ({
+        url: "/ai/question-paper/generate",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["AiUsage"],
+    }),
+    getQuestionPapers: builder.query<
+      any,
+      {
+        tenantId?: string | null;
+        classId?: string;
+        subjectId?: string;
+        status?: string;
+        search?: string;
+      }
+    >({
+      query: ({ tenantId, classId, subjectId, status, search }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (classId && classId !== "ALL") params.append("classId", classId);
+        if (subjectId && subjectId !== "ALL") params.append("subjectId", subjectId);
+        if (status && status !== "ALL") params.append("status", status);
+        if (search) params.append("search", search);
+        return `/question-papers?${params.toString()}`;
+      },
+      providesTags: ["QuestionPaper"],
+    }),
+    saveQuestionPaper: builder.mutation<any, Record<string, unknown>>({
+      query: (body) => ({
+        url: "/question-papers",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["QuestionPaper", "AuditLog"],
+    }),
+    updateQuestionPaper: builder.mutation<any, Record<string, unknown>>({
+      query: (body) => ({
+        url: "/question-papers",
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["QuestionPaper", "AuditLog"],
+    }),
+    deleteQuestionPaper: builder.mutation<
+      any,
+      { id: string; tenantId?: string | null }
+    >({
+      query: ({ id, tenantId }) => {
+        const params = new URLSearchParams();
+        params.append("id", id);
+        if (tenantId) params.append("tenantId", tenantId);
+        return {
+          url: `/question-papers?${params.toString()}`,
+          method: "DELETE",
+        };
+      },
+      invalidatesTags: ["QuestionPaper", "AuditLog"],
+    }),
   }),
 });
 
@@ -1317,4 +1397,11 @@ export const {
   useDeleteConversationMutation,
   useGetAuditLogsQuery,
   useDeleteAuditLogsMutation,
+  useGetAiUsageQuery,
+  useGenerateAiLessonPlanMutation,
+  useGenerateAiQuestionPaperMutation,
+  useGetQuestionPapersQuery,
+  useSaveQuestionPaperMutation,
+  useUpdateQuestionPaperMutation,
+  useDeleteQuestionPaperMutation,
 } = baseApi;

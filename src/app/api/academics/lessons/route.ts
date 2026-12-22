@@ -66,6 +66,16 @@ export async function POST(request: Request) {
     }
 
     // 2. Default: Create Lesson Plan
+    const {
+      durationMinutes,
+      materialsNeeded,
+      timeline,
+      classworkAssessment,
+      homework,
+      language,
+      aiGenerated,
+    } = body;
+
     if (!title) {
       return NextResponse.json({ success: false, message: "Title is required" }, { status: 400 });
     }
@@ -78,8 +88,24 @@ export async function POST(request: Request) {
 
     let resolvedTeacherId = teacherId;
     if (!resolvedTeacherId) {
-      const firstStaff = await prisma.staffProfile.findFirst({ where: { tenantId } });
-      resolvedTeacherId = firstStaff?.id;
+      const callerUserId = (request.headers.get("x-user-id") || "").trim();
+      const callerEmail = (request.headers.get("x-user-email") || "").trim().toLowerCase();
+      const orConds: Array<Record<string, unknown>> = [];
+      if (callerUserId) orConds.push({ userId: callerUserId });
+      if (callerEmail) orConds.push({ user: { email: callerEmail } });
+
+      if (orConds.length > 0) {
+        const callerStaff = await prisma.staffProfile.findFirst({
+          where: { tenantId, OR: orConds },
+          select: { id: true },
+        });
+        resolvedTeacherId = callerStaff?.id;
+      }
+
+      if (!resolvedTeacherId) {
+        const firstStaff = await prisma.staffProfile.findFirst({ where: { tenantId } });
+        resolvedTeacherId = firstStaff?.id;
+      }
     }
 
     if (!resolvedSubjectId || !resolvedTeacherId) {
@@ -91,13 +117,29 @@ export async function POST(request: Request) {
         title,
         objectives: objectives || null,
         topicsCovered: topicsCovered || null,
+        durationMinutes: durationMinutes ? Number(durationMinutes) : null,
+        materialsNeeded: materialsNeeded ?? undefined,
+        timeline: timeline ?? undefined,
+        classworkAssessment: classworkAssessment || null,
+        homework: homework || null,
+        language: language === "BN" ? "BN" : "EN",
+        aiGenerated: Boolean(aiGenerated),
         targetDate: targetDate ? new Date(targetDate) : new Date(Date.now() + 7 * 86400000),
         subjectId: resolvedSubjectId,
         teacherId: resolvedTeacherId,
         tenantId,
       },
       include: {
-        subject: true,
+        subject: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            gradeLevelId: true,
+            gradeLevel: { select: { id: true, name: true } },
+          },
+        },
+        teacher: { include: { user: { select: { name: true } } } },
       },
     });
 

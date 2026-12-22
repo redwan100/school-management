@@ -162,6 +162,28 @@ enum AuditSeverity {
   CRITICAL
 }
 
+enum AiLanguage {
+  EN
+  BN
+}
+
+enum QuestionDifficulty {
+  EASY
+  MEDIUM
+  HARD
+  MIXED
+}
+
+enum QuestionPaperStatus {
+  DRAFT
+  FINALIZED
+}
+
+enum AiFeatureType {
+  LESSON_PLAN
+  QUESTION_PAPER
+}
+
 // ==========================================
 // 2. MULTI-TENANCY & SUBSCRIPTION CORE
 // ==========================================
@@ -247,6 +269,8 @@ model Tenant {
   notifications        Notification[]
   userDocuments        UserDocument[]
   auditLogs            AuditLog[]
+  questionPapers       QuestionPaper[]
+  aiUsageLogs          AiUsageLog[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -287,6 +311,8 @@ model User {
   conversationMembers   ConversationParticipant[]
   notifications         Notification[]
   documents             UserDocument[]
+  createdQuestionPapers QuestionPaper[]            @relation("CreatedQuestionPapers")
+  aiUsageLogs           AiUsageLog[]
 
   @@unique([email, tenantId])
   @@index([tenantId])
@@ -502,8 +528,9 @@ model GradeLevel {
   subjects    Subject[]
   students    StudentProfile[]
   feeStructures FeeStructure[]
-  classFees   ClassFee[]
+  classFees     ClassFee[]
   examSchedules ExamSchedule[]
+  questionPapers QuestionPaper[]
 
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
@@ -552,6 +579,7 @@ model Subject {
   lessonPlans  LessonPlan[]
   homeworks    Homework[]
   examSchedules ExamSchedule[]
+  questionPapers QuestionPaper[]
 
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
@@ -693,21 +721,28 @@ model LeaveRequest {
 // ==========================================
 
 model LessonPlan {
-  id          String       @id @default(cuid())
-  title       String
-  objectives  String?
-  topicsCovered String?
-  targetDate  DateTime     @db.Date
-  isCompleted Boolean      @default(false)
-  subjectId   String
-  subject     Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  teacherId   String
-  teacher     StaffProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
-  tenantId    String
-  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id                  String       @id @default(cuid())
+  title               String
+  objectives          String?
+  topicsCovered       String?
+  durationMinutes     Int?
+  materialsNeeded     Json?
+  timeline            Json?
+  classworkAssessment String?
+  homework            String?
+  language            AiLanguage   @default(EN)
+  aiGenerated         Boolean      @default(false)
+  targetDate          DateTime     @db.Date
+  isCompleted         Boolean      @default(false)
+  subjectId           String
+  subject             Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  teacherId           String
+  teacher             StaffProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  tenantId            String
+  tenant              Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
 
   @@index([tenantId])
   @@index([teacherId])
@@ -1605,4 +1640,54 @@ model AuditLog {
   @@index([tenantId, entityType, entityId])
   @@index([tenantId, actorId])
   @@index([createdAt(sort: Desc)])
+}
+
+// ==========================================
+// 15. AI LESSON PLAN & QUESTION BUILDER
+// ==========================================
+
+model QuestionPaper {
+  id              String              @id @default(cuid())
+  tenantId        String
+  tenant          Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdById     String
+  createdBy       User                @relation("CreatedQuestionPapers", fields: [createdById], references: [id], onDelete: Cascade)
+  classId         String
+  gradeLevel      GradeLevel          @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subjectId       String
+  subject         Subject             @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  title           String
+  topic           String
+  language        AiLanguage          @default(EN)
+  difficulty      QuestionDifficulty  @default(MIXED)
+  totalMarks      Int
+  durationMinutes Int                 @default(60)
+  instructions    Json?
+  questions       Json
+  status          QuestionPaperStatus @default(DRAFT)
+
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@index([tenantId, classId, subjectId])
+  @@index([tenantId, createdById])
+}
+
+model AiUsageLog {
+  id               String        @id @default(cuid())
+  tenantId         String
+  tenant           Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  feature          AiFeatureType
+  model            String
+  promptTokens     Int           @default(0)
+  completionTokens Int           @default(0)
+  totalTokens      Int           @default(0)
+  createdAt        DateTime      @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, userId, createdAt])
 }

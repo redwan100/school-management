@@ -33,6 +33,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { Switch } from "@/components/ui/switch";
 import { FormDialog } from "@/components/common/FormDialog";
+import AiTeachingAssistantPanel from "@/components/modules/AiTeachingAssistantPanel";
 
 export default function LessonPlanModule() {
   const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
@@ -48,6 +49,7 @@ export default function LessonPlanModule() {
   const [createLessonPlan, { isLoading: isCreating }] = useCreateLessonPlanMutation();
   const [toggleLessonComplete] = useToggleLessonCompleteMutation();
 
+  const [activeModuleTab, setActiveModuleTab] = useState<"PLANS" | "AI_ASSISTANT">("PLANS");
   const [showModal, setShowModal] = useState(false);
   const [title, setTitle] = useState("");
   const [objectives, setObjectives] = useState("");
@@ -194,13 +196,24 @@ export default function LessonPlanModule() {
 
           <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
             {canModify ? (
-              <Button
-                onClick={() => setShowModal(true)}
-                className="h-9.5 rounded-xl px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm transition-all"
-              >
-                <Plus className="h-4 w-4 mr-1.5" />
-                Plan New Lesson
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setActiveModuleTab("AI_ASSISTANT")}
+                  className="h-9.5 rounded-xl px-4 text-xs font-semibold cursor-pointer border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 shadow-xs transition-all"
+                >
+                  <Sparkles className="h-4 w-4 mr-1.5" />
+                  AI Lesson &amp; Question Studio
+                </Button>
+                <Button
+                  onClick={() => setShowModal(true)}
+                  className="h-9.5 rounded-xl px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm transition-all"
+                >
+                  <Plus className="h-4 w-4 mr-1.5" />
+                  Plan New Lesson
+                </Button>
+              </>
             ) : (
               <Badge
                 variant="outline"
@@ -298,6 +311,44 @@ export default function LessonPlanModule() {
         </div>
       )}
 
+      {/* Primary Workspace Switcher (Existing Lesson Plans vs AI Studio) */}
+      {canModify && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+          <Button
+            type="button"
+            size="sm"
+            variant={activeModuleTab === "PLANS" ? "default" : "ghost"}
+            onClick={() => setActiveModuleTab("PLANS")}
+            className="h-9 rounded-xl gap-2 text-xs font-semibold cursor-pointer"
+          >
+            <BookOpen className="h-4 w-4" />
+            Curriculum Lesson Plans
+            <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-card text-foreground">
+              {lessons.length}
+            </Badge>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={activeModuleTab === "AI_ASSISTANT" ? "default" : "ghost"}
+            onClick={() => setActiveModuleTab("AI_ASSISTANT")}
+            className="h-9 rounded-xl gap-2 text-xs font-semibold cursor-pointer"
+          >
+            <Sparkles className="h-4 w-4" />
+            AI Lesson &amp; Question Builder
+          </Button>
+        </div>
+      )}
+
+      {activeModuleTab === "AI_ASSISTANT" && canModify ? (
+        <AiTeachingAssistantPanel
+          onLessonSaved={() => {
+            refetch();
+            setActiveModuleTab("PLANS");
+          }}
+        />
+      ) : (
+      <>
       {/* Search & Filter Controls */}
       <div className="rounded-2xl border border-border/80 bg-card/90 p-3.5 shadow-2xs space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
@@ -489,6 +540,15 @@ export default function LessonPlanModule() {
                         >
                           {plan.subject?.name || "Subject"} ({plan.subject?.code || "SUB"})
                         </Badge>
+                        {plan.aiGenerated && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-chart-2/12 text-chart-2 border-chart-2/30 gap-1"
+                          >
+                            <Sparkles className="h-2.5 w-2.5" />
+                            AI Generated{plan.durationMinutes ? ` • ${plan.durationMinutes}m` : ""}
+                          </Badge>
+                        )}
                       </div>
                       <CardTitle className="text-base font-bold text-foreground leading-snug">
                         {plan.title}
@@ -546,6 +606,29 @@ export default function LessonPlanModule() {
                     </div>
                   )}
 
+                  {plan.homework && (
+                    <div className="rounded-xl border border-chart-4/25 bg-chart-4/[0.05] p-3 space-y-1">
+                      <div className="text-[11px] font-bold text-chart-4">Homework Assignment</div>
+                      <p className="text-foreground/85 leading-relaxed text-xs">{plan.homework}</p>
+                    </div>
+                  )}
+
+                  {Array.isArray(plan.timeline) && plan.timeline.length > 0 && (
+                    <div className="rounded-xl border border-border/75 bg-card p-3 space-y-1.5">
+                      <div className="text-[11px] font-bold text-primary">
+                        AI Classroom Timeline ({plan.timeline.length} phases)
+                      </div>
+                      <div className="space-y-1">
+                        {plan.timeline.slice(0, 4).map((t: { phase: string; minutes: number; teacherActivity?: string }, i: number) => (
+                          <div key={i} className="flex items-center justify-between text-[11px] text-muted-foreground">
+                            <span className="font-medium text-foreground truncate pr-2">{t.phase}</span>
+                            <Badge variant="outline" className="text-[10px] shrink-0">{t.minutes} min</Badge>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="pt-2.5 border-t border-border/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/8 text-primary border border-primary/20 font-semibold">
                       <UimCalender className="h-3.5 w-3.5 shrink-0" />
@@ -562,6 +645,8 @@ export default function LessonPlanModule() {
           })
         )}
       </div>
+      </>
+      )}
 
       {/* Plan New Lesson Modal */}
       <FormDialog
