@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetStudentsQuery,
@@ -24,6 +25,9 @@ import {
   MoreVertical,
   ChevronLeft,
   ChevronRight,
+  Download,
+  Upload,
+  Loader2,
 } from "lucide-react";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
@@ -45,6 +49,7 @@ import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { StudentAdmissionModal } from "@/components/modules/StudentAdmissionModal";
+import { StudentImportModal } from "@/components/modules/StudentImportModal";
 import { Label } from "@/components/ui/label";
 import { FormCheckbox } from "@/components/ui/form-field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -81,7 +86,9 @@ function formatBloodGroup(bg?: string | null): string {
 }
 
 export default function StudentsModule() {
-  const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
+  const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector(
+    (state) => state.auth
+  );
   const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
 
   const [classFilter, setClassFilter] = useState("ALL");
@@ -91,6 +98,8 @@ export default function StudentsModule() {
   const [pageSize, setPageSize] = useState(10);
   const [openActionRowId, setOpenActionRowId] = useState<string | null>(null);
   const [showEnrollModal, setShowEnrollModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
   const [editingStudent, setEditingStudent] = useState<any | null>(null);
   const [deletingStudent, setDeletingStudent] = useState<any | null>(null);
   const [resetTarget, setResetTarget] = useState<any | null>(null);
@@ -100,7 +109,8 @@ export default function StudentsModule() {
   const [allowOneTimeChange, setAllowOneTimeChange] = useState(false);
   const [resetError, setResetError] = useState("");
 
-  const { data: studentsResponse, isLoading, isFetching } = useGetStudentsQuery({
+  const { data: studentsResponse, isLoading, isFetching, refetch: refetchStudents } =
+    useGetStudentsQuery({
     tenantId: activeTenantId,
     gradeLevelId: classFilter !== "ALL" ? classFilter : undefined,
     name: nameFilter.trim() || undefined,
@@ -147,6 +157,47 @@ export default function StudentsModule() {
   const handleOpenCreate = () => {
     setEditingStudent(null);
     setShowEnrollModal(true);
+  };
+
+  const handleExportCsv = async () => {
+    if (isExportingCsv) return;
+    setIsExportingCsv(true);
+    try {
+      const params = new URLSearchParams();
+      if (activeTenantId) params.append("tenantId", activeTenantId);
+      if (classFilter !== "ALL") params.append("gradeLevelId", classFilter);
+      if (nameFilter.trim()) params.append("name", nameFilter.trim());
+      if (search.trim()) params.append("search", search.trim());
+
+      const res = await fetch(`/api/students/export?${params.toString()}`, {
+        headers: {
+          ...(activeTenantId ? { "x-tenant-id": activeTenantId } : {}),
+          ...(activeRole ? { "x-user-role": activeRole } : {}),
+          ...(user?.id ? { "x-user-id": user.id } : {}),
+          ...(user?.email ? { "x-user-email": user.email } : {}),
+        },
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        throw new Error(errJson?.message || "Failed to export student admissions.");
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `student-admissions-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success("Student admissions exported to CSV!");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to export CSV.");
+    } finally {
+      setIsExportingCsv(false);
+    }
   };
 
   const handleOpenEdit = (st: any) => {
@@ -227,6 +278,16 @@ export default function StudentsModule() {
         }
       />
 
+      {/* Bulk CSV Student Admission Import Modal */}
+      <StudentImportModal
+        open={showImportModal}
+        onOpenChange={setShowImportModal}
+        onImported={() => {
+          setPage(1);
+          refetchStudents();
+        }}
+      />
+
       {/* Reusable Full Student Admission / Update Modal */}
       <StudentAdmissionModal
         open={showEnrollModal}
@@ -301,10 +362,15 @@ export default function StudentsModule() {
             )}
           </div>
 
-          {/* Quick Filters Bar (Class, Student Name, Roll / Admission) */}
-          <div className="w-full p-3 rounded-xl border border-primary/20 bg-card/85 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-            <div className="sm:col-span-4 flex items-center gap-2">
-              <div className="h-7 w-7 rounded-md bg-chart-3/15 text-chart-3 flex items-center justify-center shrink-0">
+          {/* Quick Filters Bar + Import/Export CSV */}
+          <div className="w-full p-3 rounded-xl border border-primary/20 bg-card/90 shadow-xs grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+            <div
+              className={cn(
+                "flex items-center gap-2",
+                canModify ? "sm:col-span-4 lg:col-span-3" : "sm:col-span-4"
+              )}
+            >
+              <div className="h-8 w-8 rounded-lg bg-chart-3/15 text-chart-3 border border-chart-3/25 flex items-center justify-center shrink-0">
                 <SlidersHorizontal className="h-3.5 w-3.5" />
               </div>
               <div className="flex-1 min-w-0">
@@ -314,7 +380,7 @@ export default function StudentsModule() {
                     setClassFilter(val);
                     setPage(1);
                   }}
-                  className="bg-background border-border/80"
+                  className="h-9 bg-background border-border/80 rounded-lg text-xs"
                   options={[
                     { value: "ALL", label: "All Classes" },
                     ...classes.map((cls: any) => ({
@@ -326,8 +392,13 @@ export default function StudentsModule() {
               </div>
             </div>
 
-            <div className="relative sm:col-span-4">
-              <Users className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-chart-2" />
+            <div
+              className={cn(
+                "relative",
+                canModify ? "sm:col-span-4 lg:col-span-3" : "sm:col-span-4"
+              )}
+            >
+              <Users className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-chart-2 pointer-events-none" />
               <Input
                 placeholder="Filter by Student Name..."
                 value={nameFilter}
@@ -335,12 +406,17 @@ export default function StudentsModule() {
                   setNameFilter(e.target.value);
                   setPage(1);
                 }}
-                className="h-9 pl-8 text-xs bg-background border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
+                className="h-9 pl-9 text-xs rounded-lg bg-background border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
               />
             </div>
 
-            <div className="relative sm:col-span-4">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-chart-5" />
+            <div
+              className={cn(
+                "relative",
+                canModify ? "sm:col-span-4 lg:col-span-3" : "sm:col-span-4"
+              )}
+            >
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-chart-5 pointer-events-none" />
               <Input
                 placeholder="Search admission no, roll, or email..."
                 value={search}
@@ -348,9 +424,39 @@ export default function StudentsModule() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                className="h-9 pl-8 text-xs bg-background border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
+                className="h-9 pl-9 text-xs rounded-lg bg-background border-border/80 focus-visible:border-chart-5 focus-visible:ring-chart-5/25"
               />
             </div>
+
+            {canModify && (
+              <div className="sm:col-span-12 lg:col-span-3 flex items-center gap-2 pt-1 lg:pt-0 lg:pl-2 lg:border-l border-border/60">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowImportModal(true)}
+                  className="h-9 flex-1 rounded-lg px-3 text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 hover:border-primary/45 shadow-xs transition-colors"
+                >
+                  <Upload className="h-3.5 w-3.5 shrink-0" />
+                  <span>Import CSV</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExportCsv}
+                  disabled={isExportingCsv}
+                  className="h-9 flex-1 rounded-lg px-3 text-xs font-semibold gap-1.5 cursor-pointer border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/18 hover:border-emerald-500/45 shadow-xs transition-colors"
+                >
+                  {isExportingCsv ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>Export CSV</span>
+                </Button>
+              </div>
+            )}
           </div>
         </CardHeader>
 
