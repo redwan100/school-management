@@ -37,13 +37,13 @@ import {
   Highlighter,
   Palette,
   RemoveFormatting,
-  Upload,
   Globe,
   Check,
   X,
   Loader2,
   Sparkles,
 } from "lucide-react";
+import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -787,7 +787,7 @@ export function RichTextEditor({
                       </>
                     ) : (
                       <>
-                        <Upload className="h-4 w-4 text-primary" />
+                        <KubaiDuotoneUpload className="h-4 w-4 text-primary" />
                         <span className="font-medium text-foreground">Click to Upload Photo</span>
                         <span className="text-[10px] text-muted-foreground">PNG, JPG, WebP up to 10MB</span>
                       </>

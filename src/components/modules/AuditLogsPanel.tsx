@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
-  Download,
   Eye,
   FileSpreadsheet,
   Globe,
@@ -21,6 +20,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useDeleteAuditLogsMutation,
@@ -575,7 +575,7 @@ export function AuditLogsPanel() {
               {isExporting ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Download className="h-3.5 w-3.5" />
+                <KubaiDuotoneDownload className="h-3.5 w-3.5" />
               )}
               Export CSV
             </Button>

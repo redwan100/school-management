@@ -20,7 +20,6 @@ import {
   FileEdit,
   XCircle,
   Eye,
-  Upload,
   Sparkles,
   Send,
   Save,
@@ -33,6 +32,7 @@ import {
   Tags,
   MoreVertical,
 } from "lucide-react";
+import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
@@ -1222,7 +1222,7 @@ export default function BlogsModule() {
                   {isUploadingCover ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Upload className="h-3.5 w-3.5 text-primary" />
+                    <KubaiDuotoneUpload className="h-3.5 w-3.5 text-primary" />
                   )}
                   Upload Cover Photo
                 </Button>

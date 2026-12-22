@@ -25,10 +25,10 @@ import {
   MoreVertical,
   ChevronLeft,
   ChevronRight,
-  Download,
-  Upload,
   Loader2,
 } from "lucide-react";
+import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
+import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -437,7 +437,7 @@ export default function StudentsModule() {
                   onClick={() => setShowImportModal(true)}
                   className="h-9 flex-1 rounded-lg px-3 text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 hover:border-primary/45 shadow-xs transition-colors"
                 >
-                  <Upload className="h-3.5 w-3.5 shrink-0" />
+                  <KubaiDuotoneUpload className="h-3.5 w-3.5 shrink-0" />
                   <span>Import CSV</span>
                 </Button>
                 <Button
@@ -451,7 +451,7 @@ export default function StudentsModule() {
                   {isExportingCsv ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
                   ) : (
-                    <Download className="h-3.5 w-3.5 shrink-0" />
+                    <KubaiDuotoneDownload className="h-3.5 w-3.5 shrink-0" />
                   )}
                   <span>Export CSV</span>
                 </Button>

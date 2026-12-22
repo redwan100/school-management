@@ -26,9 +26,7 @@ import {
   ArrowLeftRight,
   Receipt,
   Coins,
-  Upload,
   FileText,
-  Download,
   MoreVertical,
   Sparkles,
   TrendingUp,
@@ -43,6 +41,8 @@ import {
 } from "lucide-react";
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
+import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
+import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
@@ -2627,7 +2627,7 @@ export default function ExpenseTrackerModule() {
                 }
                 className="h-9 px-3 text-xs font-semibold gap-1.5 cursor-pointer"
               >
-                <Download className="h-3.5 w-3.5" />
+                <KubaiDuotoneDownload className="h-3.5 w-3.5" />
                 Export Excel / CSV
               </Button>
               <Button
@@ -2912,7 +2912,7 @@ export default function ExpenseTrackerModule() {
               </Label>
               <div className="flex items-center gap-2">
                 <label className="flex-1 h-9 px-3 rounded-lg border border-dashed border-primary/35 bg-primary/[0.04] flex items-center justify-center gap-1.5 text-xs font-medium text-primary cursor-pointer hover:bg-primary/10">
-                  <Upload className="h-3.5 w-3.5" />
+                  <KubaiDuotoneUpload className="h-3.5 w-3.5" />
                   {isUploadingReceipt
                     ? "Uploading..."
                     : expReceiptUrl

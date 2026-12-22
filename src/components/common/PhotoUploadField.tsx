@@ -2,7 +2,8 @@
 
 import { useState, useRef } from "react";
 import toast from "react-hot-toast";
-import { Camera, Upload, X, Loader2 } from "lucide-react";
+import { Camera, X, Loader2 } from "lucide-react";
+import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
 import { Button } from "@/components/ui/button";
 
 interface PhotoUploadFieldProps {
@@ -102,7 +103,7 @@ export function PhotoUploadField({
               </>
             ) : (
               <>
-                {value ? <Camera className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
+                {value ? <Camera className="h-3.5 w-3.5" /> : <KubaiDuotoneUpload className="h-3.5 w-3.5" />}
                 {value ? "Change Photo" : "Upload Photo"}
               </>
             )}

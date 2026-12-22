@@ -19,7 +19,6 @@ import {
   SlidersHorizontal,
   Layers,
   Image as ImageIcon,
-  Upload,
   X,
   AlertCircle,
   CheckCircle2,
@@ -33,6 +32,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
+import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
 import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   Card,
@@ -1719,7 +1719,7 @@ export default function FeesModule() {
                 </div>
               ) : (
                 <label className="flex flex-col items-center justify-center gap-1.5 py-4 px-3 rounded-lg border border-border/70 bg-card/70 hover:bg-primary/[0.04] transition-colors cursor-pointer">
-                  <Upload className="h-5 w-5 text-primary" />
+                  <KubaiDuotoneUpload className="h-5 w-5 text-primary" />
                   <span className="text-xs font-medium text-foreground">
                     {isUploading
                       ? "Uploading image..."
@@ -1929,7 +1929,7 @@ export default function FeesModule() {
                   </div>
                 ) : (
                   <label className="flex flex-col items-center justify-center gap-1.5 py-3.5 px-3 rounded-lg border border-border/70 bg-card/70 hover:bg-primary/[0.04] transition-colors cursor-pointer">
-                    <Upload className="h-4 w-4 text-primary" />
+                    <KubaiDuotoneUpload className="h-4 w-4 text-primary" />
                     <span className="text-xs font-medium text-foreground">
                       {isEditUploading ? "Uploading image..." : "Upload optional image"}
                     </span>

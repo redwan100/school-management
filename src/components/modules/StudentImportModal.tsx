@@ -5,13 +5,13 @@ import toast from "react-hot-toast";
 import {
   AlertCircle,
   CheckCircle2,
-  Download,
   FileSpreadsheet,
   Loader2,
   Sparkles,
-  Upload,
   X,
 } from "lucide-react";
+import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
+import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
 import { useAppSelector } from "@/redux/hooks";
 import { useImportStudentsCsvMutation } from "@/redux/api/baseApi";
 import { parseCsvRows } from "@/lib/csv";
@@ -189,7 +189,7 @@ export function StudentImportModal({
             {isDownloadingTemplate ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
-              <Download className="h-3.5 w-3.5" />
+              <KubaiDuotoneDownload className="h-3.5 w-3.5" />
             )}
             Download Sample CSV
           </Button>
@@ -222,7 +222,7 @@ export function StudentImportModal({
                 </>
               ) : (
                 <>
-                  <Upload className="h-3.5 w-3.5" />
+                  <KubaiDuotoneUpload className="h-3.5 w-3.5" />
                   Import {totalDetectedRows > 0 ? `${totalDetectedRows} Student(s)` : "CSV"}
                 </>
               )}
@@ -289,7 +289,7 @@ export function StudentImportModal({
             onChange={(e) => handleFilePicked(e.target.files?.[0] || null)}
           />
           <div className="mx-auto h-12 w-12 rounded-2xl bg-primary/12 border border-primary/25 text-primary flex items-center justify-center mb-3 shadow-xs">
-            <Upload className="h-5 w-5" />
+            <KubaiDuotoneUpload className="h-5 w-5" />
           </div>
           {selectedFile ? (
             <div className="space-y-2">

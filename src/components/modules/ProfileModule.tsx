@@ -28,11 +28,11 @@ import {
   Eye,
   EyeOff,
   Camera,
-  Upload,
   X,
   Loader2,
   RotateCcw,
 } from "lucide-react";
+import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1408,7 +1408,7 @@ export default function ProfileModule() {
                 {isUploadingAvatar ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Upload className="h-3.5 w-3.5" />
+                  <KubaiDuotoneUpload className="h-3.5 w-3.5" />
                 )}
                 <span>{isUploadingAvatar ? "Uploading..." : avatarUrl ? "Change Photo" : "Upload Photo"}</span>
                 <input
