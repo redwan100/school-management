@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetExamsQuery,
@@ -25,13 +26,25 @@ import {
   Eye,
   BookOpen,
   AlertCircle,
+  MoreVertical,
+  Loader2,
 } from "lucide-react";
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
+import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
+import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
+import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDownloadDuocolorRoundIcon";
 import { printClassExamRoutine } from "@/lib/print-exam-routine";
+import {
+  printStudentMarksheets,
+  downloadStudentMarksheetHtml,
+  type PrintableMarksheetEntry,
+} from "@/lib/print-exam-marksheet";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -51,6 +64,7 @@ import { MetricCard } from "@/components/common/MetricCard";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { FormDialog } from "@/components/common/FormDialog";
 import { CreateExamModal } from "@/components/modules/CreateExamModal";
+import { ExamMarksImportModal } from "@/components/modules/ExamMarksImportModal";
 import { calculateOverallGradeFromSubjects } from "@/lib/grading";
 
 const CLASS_BADGE_TONES = [
@@ -136,7 +150,7 @@ function computeEndTime(
 }
 
 export default function ExamsModule() {
-  const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
+  const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector((state) => state.auth);
   const [activeTab, setActiveTab] = useState<"marks_ledger" | "schedules" | "online_exam">(
     "marks_ledger"
   );
@@ -165,6 +179,10 @@ export default function ExamsModule() {
 
   // Create Exam Modal & Student Marks Details Modal
   const [showCreateExamModal, setShowCreateExamModal] = useState(false);
+  const [showImportMarksModal, setShowImportMarksModal] = useState(false);
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
+  const [openCsvToolsMenu, setOpenCsvToolsMenu] = useState(false);
+  const [openMarkActionRowId, setOpenMarkActionRowId] = useState<string | null>(null);
   const [viewingStudentId, setViewingStudentId] = useState<string | null>(null);
 
   // Create / Edit Subject Exam Schedule Modal State
@@ -444,6 +462,76 @@ export default function ExamsModule() {
   const canCreateOrEditExams = canManageExams || activeRole === "TEACHER";
   const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
 
+  const handleExportMarksCsv = async (studentIdOverride?: string) => {
+    if (isExportingCsv) return;
+    setIsExportingCsv(true);
+    try {
+      const params = new URLSearchParams();
+      if (activeTenantId) params.set("tenantId", activeTenantId);
+      if (studentIdOverride) {
+        params.set("studentId", studentIdOverride);
+      } else {
+        if (classFilter !== "ALL") params.set("gradeLevelId", classFilter);
+        if (subjectSearch.trim()) params.set("subjectSearch", subjectSearch.trim());
+        if (studentNameFilter.trim()) params.set("studentName", studentNameFilter.trim());
+        if (rollFilter.trim()) params.set("rollNumber", rollFilter.trim());
+      }
+
+      const res = await fetch(`/api/exams/export?${params.toString()}`, {
+        headers: {
+          ...(activeTenantId ? { "x-tenant-id": activeTenantId } : {}),
+          ...(activeRole ? { "x-user-role": activeRole } : {}),
+          ...(user?.id ? { "x-user-id": user.id } : {}),
+          ...(user?.email ? { "x-user-email": user.email } : {}),
+        },
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        throw new Error(errJson?.message || "Failed to export exam marks CSV.");
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = studentIdOverride
+        ? `student-marksheet-${studentIdOverride.slice(-6)}.csv`
+        : `exam-marks-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success("Exam marks exported to CSV!");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to export CSV.");
+    } finally {
+      setIsExportingCsv(false);
+    }
+  };
+
+  const handlePrintAllMarksheets = () => {
+    if (groupedStudentMarks.length === 0) {
+      toast.error("No student marksheets available to print for the current filter.");
+      return;
+    }
+    printStudentMarksheets(
+      groupedStudentMarks as PrintableMarksheetEntry[],
+      activeTenantName || "Ideal International School"
+    );
+  };
+
+  const handlePrintSingleMarksheet = (entry: PrintableMarksheetEntry | null) => {
+    if (!entry) return;
+    printStudentMarksheets([entry], activeTenantName || "Ideal International School");
+  };
+
+  const handleDownloadSingleMarksheet = (entry: PrintableMarksheetEntry | null) => {
+    if (!entry) return;
+    downloadStudentMarksheetHtml(entry, activeTenantName || "Ideal International School");
+    toast.success("Student marksheet downloaded!");
+  };
+
   const subjectsForScheduleClass = useMemo(() => {
     const cls = classes.find((c: any) => c.id === schedGradeLevelId);
     return cls?.subjects || [];
@@ -704,18 +792,128 @@ export default function ExamsModule() {
                 Quick Filters (Class, Subject, Student Name &amp; Roll)
               </span>
             </div>
-            {hasActiveFilters && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={clearAllFilters}
-                className="h-7 px-2.5 text-[11px] font-medium gap-1 bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-                Reset Filters
-              </Button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={clearAllFilters}
+                  className="h-8 px-2.5 text-[11px] font-medium gap-1 rounded-lg bg-card hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                  Reset Filters
+                </Button>
+              )}
+
+              <Popover open={openCsvToolsMenu} onOpenChange={setOpenCsvToolsMenu}>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      title="Import / Export Marks CSV & Print Marksheets"
+                      aria-label="Import or Export Exam Marks"
+                      className={cn(
+                        "h-8 w-8 rounded-lg cursor-pointer transition-colors shadow-xs",
+                        openCsvToolsMenu
+                          ? "bg-primary text-primary-foreground border-primary hover:bg-primary/90 hover:text-primary-foreground"
+                          : "bg-background border-primary/30 text-primary hover:bg-primary/10 hover:border-primary/45"
+                      )}
+                    >
+                      {isExportingCsv ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <CooliconsDownloadDuocolorRound className="h-4 w-4" />
+                      )}
+                    </Button>
+                  }
+                />
+                <PopoverContent
+                  align="end"
+                  sideOffset={8}
+                  className="w-64 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
+                >
+                  <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                      Exams CSV &amp; Marksheets
+                    </p>
+                    <p className="text-xs font-semibold text-foreground mt-0.5">
+                      Import, Export &amp; Print Tools
+                    </p>
+                  </div>
+                  <div className="p-1.5 space-y-0.5">
+                    {canCreateOrEditExams && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenCsvToolsMenu(false);
+                          setShowImportMarksModal(true);
+                        }}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                      >
+                        <div className="h-7 w-7 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0">
+                          <KubaiDuotoneUpload className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-foreground">Import Marks CSV</p>
+                          <p className="text-[10px] text-muted-foreground truncate">
+                            Upload spreadsheet to record marks
+                          </p>
+                        </div>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={isExportingCsv || filteredMarksLedger.length === 0}
+                      onClick={() => {
+                        setOpenCsvToolsMenu(false);
+                        handleExportMarksCsv();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-emerald-500/10 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <div className="h-7 w-7 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                        <KubaiDuotoneDownload className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          {isExportingCsv ? "Exporting CSV..." : "Export Marks CSV"}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground truncate">
+                          Download filtered marks spreadsheet
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="pt-1.5 mt-1 border-t border-border/70">
+                      <button
+                        type="button"
+                        disabled={groupedStudentMarks.length === 0}
+                        onClick={() => {
+                          setOpenCsvToolsMenu(false);
+                          handlePrintAllMarksheets();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-3/10 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <div className="h-7 w-7 rounded-lg bg-chart-3/12 text-chart-3 flex items-center justify-center shrink-0">
+                          <KubaiDuotonePrinter className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-foreground">
+                            Print All Marksheets ({groupedStudentMarks.length})
+                          </p>
+                          <p className="text-[10px] text-muted-foreground truncate">
+                            One A4 transcript page per student
+                          </p>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center">
@@ -812,7 +1010,7 @@ export default function ExamsModule() {
       {activeTab === "marks_ledger" ? (
         /* Tab 1: Read-Only Student Marks & Roll Ledger */
         <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-          <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-emerald-500/[0.06] via-card to-sky-500/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-emerald-500/[0.06] via-card to-sky-500/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <CardTitle className="text-base font-bold text-foreground">
                 Student Subject Marks Ledger
@@ -821,16 +1019,44 @@ export default function ExamsModule() {
                 High-visibility breakdown of recorded marks filtered by Class, Student Name, and Roll Number.
               </CardDescription>
             </div>
-            <Link href="/dashboard/results">
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
               <Button
+                type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 px-3 text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 text-primary hover:bg-primary/10 self-start sm:self-center"
+                disabled={groupedStudentMarks.length === 0}
+                onClick={handlePrintAllMarksheets}
+                className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-chart-3/30 text-chart-3 bg-chart-3/8 hover:bg-chart-3/15 disabled:opacity-50"
               >
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                Result Sheets Portal
+                <KubaiDuotonePrinter className="h-3.5 w-3.5" />
+                Print Marksheets ({groupedStudentMarks.length})
               </Button>
-            </Link>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isExportingCsv || filteredMarksLedger.length === 0}
+                onClick={() => handleExportMarksCsv()}
+                className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 disabled:opacity-50"
+              >
+                {isExportingCsv ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+                )}
+                Export CSV
+              </Button>
+              <Link href="/dashboard/results">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 text-primary hover:bg-primary/10"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  Result Sheets Portal
+                </Button>
+              </Link>
+            </div>
           </CardHeader>
           <CardContent className="p-0">
             {groupedStudentMarks.length === 0 ? (
@@ -845,6 +1071,9 @@ export default function ExamsModule() {
                 <Table>
                   <TableHeader className="bg-gradient-to-r from-emerald-500/[0.08] via-muted/60 to-sky-500/[0.08]">
                     <TableRow className="border-b border-border hover:bg-transparent">
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[74px] text-center">
+                        Actions
+                      </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                         Student &amp; Roll
                       </TableHead>
@@ -857,11 +1086,8 @@ export default function ExamsModule() {
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                         Total Score
                       </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pr-5">
                         Grade &amp; GPA
-                      </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
-                        Action
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -884,6 +1110,7 @@ export default function ExamsModule() {
                           firstMark?.schedule?.gradeLevel?.orderIndex,
                         className
                       );
+                      const isRowMenuOpen = openMarkActionRowId === entry.studentId;
 
                       return (
                         <TableRow
@@ -892,6 +1119,152 @@ export default function ExamsModule() {
                             idx % 2 === 1 ? "bg-muted/20" : "bg-card"
                           }`}
                         >
+                          <TableCell className="py-3 pl-5 text-center">
+                            <Popover
+                              open={isRowMenuOpen}
+                              onOpenChange={(open) =>
+                                setOpenMarkActionRowId(open ? entry.studentId : null)
+                              }
+                            >
+                              <PopoverTrigger
+                                render={
+                                  <button
+                                    type="button"
+                                    aria-label={`Marksheet actions for ${sName}`}
+                                    title="View, download or print marksheet"
+                                    className={cn(
+                                      "h-8 w-8 rounded-full border inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shadow-2xs mx-auto",
+                                      isRowMenuOpen
+                                        ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                        : "bg-card border-border/90 text-muted-foreground hover:bg-primary/10 hover:border-primary/40 hover:text-primary"
+                                    )}
+                                  >
+                                    <MoreVertical className="h-4 w-4" />
+                                  </button>
+                                }
+                              />
+                              <PopoverContent
+                                align="start"
+                                sideOffset={8}
+                                className="w-64 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
+                              >
+                                <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80 space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                                      Marksheet Actions
+                                    </span>
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[9px] px-1.5 py-0 font-semibold bg-card text-foreground"
+                                    >
+                                      Roll {entry.student?.rollNumber || "-"}
+                                    </Badge>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className="text-xs font-semibold text-foreground truncate">
+                                      {sName}
+                                    </p>
+                                    <Badge
+                                      variant="outline"
+                                      className={`text-[9px] px-1.5 py-0 font-bold shrink-0 ${getGradeBadgeTone(
+                                        entry.letterGrade
+                                      )}`}
+                                    >
+                                      {entry.letterGrade} ({entry.gpa.toFixed(2)})
+                                    </Badge>
+                                  </div>
+                                </div>
+
+                                <div className="p-1.5 space-y-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMarkActionRowId(null);
+                                      setViewingStudentId(entry.studentId);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                                  >
+                                    <div className="h-7 w-7 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0">
+                                      <Eye className="h-3.5 w-3.5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-foreground">
+                                        View Marksheet
+                                      </p>
+                                      <p className="text-[10px] text-muted-foreground truncate">
+                                        Inspect subject marks &amp; GPA details
+                                      </p>
+                                    </div>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMarkActionRowId(null);
+                                      handlePrintSingleMarksheet(entry as PrintableMarksheetEntry);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-3/10 transition-colors cursor-pointer"
+                                  >
+                                    <div className="h-7 w-7 rounded-lg bg-chart-3/12 text-chart-3 flex items-center justify-center shrink-0">
+                                      <KubaiDuotonePrinter className="h-3.5 w-3.5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-foreground">
+                                        Print / Save PDF
+                                      </p>
+                                      <p className="text-[10px] text-muted-foreground truncate">
+                                        Print official A4 marksheet transcript
+                                      </p>
+                                    </div>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMarkActionRowId(null);
+                                      handleDownloadSingleMarksheet(entry as PrintableMarksheetEntry);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-2/12 transition-colors cursor-pointer"
+                                  >
+                                    <div className="h-7 w-7 rounded-lg bg-chart-2/15 text-chart-2 flex items-center justify-center shrink-0">
+                                      <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-foreground">
+                                        Download Marksheet
+                                      </p>
+                                      <p className="text-[10px] text-muted-foreground truncate">
+                                        Save offline HTML marksheet file
+                                      </p>
+                                    </div>
+                                  </button>
+
+                                  <div className="pt-1.5 mt-1 border-t border-border/70">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMarkActionRowId(null);
+                                        handleExportMarksCsv(entry.studentId);
+                                      }}
+                                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                                    >
+                                      <div className="h-7 w-7 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                                        <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                                          Export Marks CSV
+                                        </p>
+                                        <p className="text-[10px] text-muted-foreground truncate">
+                                          Download student marks spreadsheet
+                                        </p>
+                                      </div>
+                                    </button>
+                                  </div>
+                                </div>
+                              </PopoverContent>
+                            </Popover>
+                          </TableCell>
                           <TableCell className="py-3">
                             <div className="flex items-center gap-2.5">
                               <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-indigo-500/20 text-primary font-bold text-[11px] flex items-center justify-center shrink-0 border border-primary/20">
@@ -974,7 +1347,7 @@ export default function ExamsModule() {
                               />
                             </div>
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="pr-5">
                             <div className="inline-flex items-center gap-1.5">
                               <Badge
                                 variant="outline"
@@ -988,18 +1361,6 @@ export default function ExamsModule() {
                                 {entry.gpa.toFixed(2)}
                               </span>
                             </div>
-                          </TableCell>
-                          <TableCell className="text-right pr-5">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setViewingStudentId(entry.studentId)}
-                              className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer border-primary/30 text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
-                            >
-                              <Eye className="h-3.5 w-3.5" />
-                              View
-                            </Button>
                           </TableCell>
                         </TableRow>
                       );
@@ -1497,7 +1858,7 @@ export default function ExamsModule() {
         badgeText="Marks Breakdown"
         maxWidth="2xl"
         footer={
-          <div className="flex items-center justify-between gap-2 w-full">
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
             <Link href="/dashboard/results">
               <Button
                 type="button"
@@ -1509,14 +1870,40 @@ export default function ExamsModule() {
                 Result Sheets Portal
               </Button>
             </Link>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setViewingStudentId(null)}
-              className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              Close
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  handleDownloadSingleMarksheet(viewingStudentMarks as PrintableMarksheetEntry)
+                }
+                className="h-9 rounded-lg px-3.5 text-xs font-semibold gap-1.5 cursor-pointer border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15"
+              >
+                <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
+                Download Marksheet
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  handlePrintSingleMarksheet(viewingStudentMarks as PrintableMarksheetEntry)
+                }
+                className="h-9 rounded-lg px-3.5 text-xs font-semibold gap-1.5 cursor-pointer border-chart-3/30 text-chart-3 bg-chart-3/8 hover:bg-chart-3/15"
+              >
+                <KubaiDuotonePrinter className="h-4 w-4" />
+                Print / Save PDF
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setViewingStudentId(null)}
+                className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                Close
+              </Button>
+            </div>
           </div>
         }
       >
@@ -1665,11 +2052,19 @@ export default function ExamsModule() {
       </FormDialog>
 
       {canCreateOrEditExams && (
-        <CreateExamModal
-          open={showCreateExamModal}
-          onOpenChange={setShowCreateExamModal}
-          onSuccess={() => refetch()}
-        />
+        <>
+          <CreateExamModal
+            open={showCreateExamModal}
+            onOpenChange={setShowCreateExamModal}
+            onSuccess={() => refetch()}
+          />
+          <ExamMarksImportModal
+            open={showImportMarksModal}
+            onOpenChange={setShowImportMarksModal}
+            examGroups={examGroups.map((g: any) => ({ id: g.id, name: g.name }))}
+            onImported={() => refetch()}
+          />
+        </>
       )}
 
       {/* Create / Edit Exam Schedule Modal */}

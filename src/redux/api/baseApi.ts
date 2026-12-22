@@ -446,6 +446,14 @@ export const baseApi = createApi({
       },
       invalidatesTags: ["Exam", "Result", "Stats"],
     }),
+    importExamMarksCsv: builder.mutation<any, FormData | { csvText: string; tenantId?: string; examGroupId?: string }>({
+      query: (payload) => ({
+        url: "/exams/import",
+        method: "POST",
+        body: payload,
+      }),
+      invalidatesTags: ["Exam", "Result", "Stats"],
+    }),
 
     // Result Sheets (Report Cards CRUD)
     getResults: builder.query<any, { tenantId?: string | null; examGroupId?: string; studentId?: string; email?: string }>({
@@ -1246,6 +1254,7 @@ export const {
   useSaveClassExamRoutineMutation,
   useUpdateExamScheduleMutation,
   useDeleteExamEntityMutation,
+  useImportExamMarksCsvMutation,
   useGetResultsQuery,
   useCreateResultSheetMutation,
   useUpdateResultSheetMutation,
