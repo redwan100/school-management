@@ -24,7 +24,6 @@ import { useAppSelector } from "@/redux/hooks";
 import { useGetAuditLogsQuery } from "@/redux/api/baseApi";
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
-import { MetricCard } from "@/components/common/MetricCard";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -181,6 +180,103 @@ function formatDiffValue(val: unknown): string {
     }
   }
   return String(val);
+}
+
+function getActorInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "SY";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getRoleAvatarTone(role: string): string {
+  switch (role) {
+    case "SUPER_ADMIN":
+      return "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30";
+    case "SCHOOL_ADMIN":
+      return "bg-primary/15 text-primary border-primary/30";
+    case "TEACHER":
+      return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30";
+    case "ACCOUNTANT":
+      return "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30";
+    default:
+      return "bg-muted text-muted-foreground border-border";
+  }
+}
+
+function AuditKpiCard({
+  title,
+  value,
+  description,
+  badgeLabel,
+  icon: Icon,
+  tone,
+}: {
+  title: string;
+  value: number | string;
+  description: string;
+  badgeLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+  tone: "primary" | "critical" | "warning";
+}) {
+  const palette = {
+    primary: {
+      card: "from-primary/[0.06] via-card to-card border-primary/20",
+      stripe: "bg-primary",
+      iconWrap: "bg-primary/12 text-primary border-primary/25",
+      badge: "bg-primary/10 text-primary border-primary/25",
+    },
+    critical: {
+      card: "from-destructive/[0.06] via-card to-card border-destructive/20",
+      stripe: "bg-destructive",
+      iconWrap: "bg-destructive/12 text-destructive border-destructive/25",
+      badge: "bg-destructive/10 text-destructive border-destructive/25",
+    },
+    warning: {
+      card: "from-amber-500/[0.07] via-card to-card border-amber-500/20",
+      stripe: "bg-amber-500",
+      iconWrap: "bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-500/25",
+      badge: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25",
+    },
+  }[tone];
+
+  return (
+    <Card
+      className={cn(
+        "relative overflow-hidden rounded-2xl border bg-gradient-to-br shadow-xs transition-all duration-150 hover:shadow-sm",
+        palette.card
+      )}
+    >
+      <div className={cn("absolute inset-x-0 top-0 h-1", palette.stripe)} />
+      <CardContent className="p-5 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <p className="text-xs font-semibold text-muted-foreground truncate">{title}</p>
+            <div className="flex items-baseline gap-2.5">
+              <span className="text-3xl font-bold tracking-tight text-foreground">{value}</span>
+              <Badge
+                variant="outline"
+                className={cn("text-[10px] font-semibold px-2 py-0 h-5", palette.badge)}
+              >
+                {badgeLabel}
+              </Badge>
+            </div>
+          </div>
+          <div
+            className={cn(
+              "h-10 w-10 rounded-xl border flex items-center justify-center shrink-0",
+              palette.iconWrap
+            )}
+          >
+            <Icon className="h-5 w-5" />
+          </div>
+        </div>
+        <p className="text-[11px] text-muted-foreground leading-relaxed pt-2 border-t border-border/50 truncate">
+          {description}
+        </p>
+      </CardContent>
+    </Card>
+  );
 }
 
 export function AuditLogsPanel() {
@@ -340,31 +436,31 @@ export function AuditLogsPanel() {
 
   return (
     <div className="space-y-5">
-      {/* Top KPI Strip (3 compact cards) */}
+      {/* Top KPI Strip (3 modern cards) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <MetricCard
+        <AuditKpiCard
           title="Events Today"
           value={summary.totalToday}
+          badgeLabel="Live Activity"
           description="Immutable actions logged since midnight"
           icon={Activity}
-          iconColor="text-primary"
-          iconBg="bg-primary/10"
+          tone="primary"
         />
-        <MetricCard
+        <AuditKpiCard
           title="Critical Alerts"
           value={summary.criticalCount}
+          badgeLabel={summary.criticalCount > 0 ? "Needs Review" : "All Clear"}
           description="Deletions, published mark edits & permission shifts"
           icon={AlertTriangle}
-          iconColor="text-destructive"
-          iconBg="bg-destructive/12"
+          tone="critical"
         />
-        <MetricCard
+        <AuditKpiCard
           title="Financial & Exam Edits"
           value={summary.financialChangesCount}
+          badgeLabel="Protected Ledger"
           description="Tracked fee, expense, payroll & marksheet updates"
           icon={ShieldCheck}
-          iconColor="text-amber-600 dark:text-amber-400"
-          iconBg="bg-amber-500/12"
+          tone="warning"
         />
       </div>
 
@@ -505,7 +601,7 @@ export function AuditLogsPanel() {
 
           {/* Row 2: Date Range & Quick Presets */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-start pt-3 border-t border-border/60">
-            <div className="lg:col-span-3 flex flex-col gap-1.5">
+            <div className="lg:col-span-2 flex flex-col gap-1.5">
               <Label className="h-4 flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                 <UimCalender className="h-3 w-3 text-primary" />
                 From Date
@@ -523,7 +619,7 @@ export function AuditLogsPanel() {
               />
             </div>
 
-            <div className="lg:col-span-3 flex flex-col gap-1.5">
+            <div className="lg:col-span-2 flex flex-col gap-1.5">
               <Label className="h-4 flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                 <UimCalender className="h-3 w-3 text-primary" />
                 To Date
@@ -541,7 +637,7 @@ export function AuditLogsPanel() {
               />
             </div>
 
-            <div className="sm:col-span-2 lg:col-span-6 flex flex-col gap-1.5">
+            <div className="sm:col-span-2 lg:col-span-8 flex flex-col gap-1.5">
               <Label className="h-4 flex items-center text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                 Quick Presets
               </Label>
@@ -551,10 +647,25 @@ export function AuditLogsPanel() {
                   const sevenDaysAgo = new Date();
                   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
                   const weekIso = formatDateToIsoLocal(sevenDaysAgo);
+                  const thirtyDaysAgo = new Date();
+                  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
+                  const monthIso = formatDateToIsoLocal(thirtyDaysAgo);
 
                   const isTodayActive = fromDate === todayIso && toDate === todayIso;
                   const isWeekActive = fromDate === weekIso && toDate === todayIso;
+                  const isMonthActive = fromDate === monthIso && toDate === todayIso;
                   const isCriticalActive = severityFilter === "CRITICAL";
+
+                  const toggleDateRange = (startIso: string, endIso: string, isActive: boolean) => {
+                    if (isActive) {
+                      setFromDate("");
+                      setToDate("");
+                    } else {
+                      setFromDate(startIso);
+                      setToDate(endIso);
+                    }
+                    setPage(1);
+                  };
 
                   return (
                     <>
@@ -562,16 +673,7 @@ export function AuditLogsPanel() {
                         type="button"
                         variant={isTodayActive ? "default" : "outline"}
                         size="sm"
-                        onClick={() => {
-                          if (isTodayActive) {
-                            setFromDate("");
-                            setToDate("");
-                          } else {
-                            setFromDate(todayIso);
-                            setToDate(todayIso);
-                          }
-                          setPage(1);
-                        }}
+                        onClick={() => toggleDateRange(todayIso, todayIso, isTodayActive)}
                         className="h-9 px-3 rounded-lg text-xs font-medium cursor-pointer"
                       >
                         Today
@@ -580,19 +682,19 @@ export function AuditLogsPanel() {
                         type="button"
                         variant={isWeekActive ? "default" : "outline"}
                         size="sm"
-                        onClick={() => {
-                          if (isWeekActive) {
-                            setFromDate("");
-                            setToDate("");
-                          } else {
-                            setFromDate(weekIso);
-                            setToDate(todayIso);
-                          }
-                          setPage(1);
-                        }}
+                        onClick={() => toggleDateRange(weekIso, todayIso, isWeekActive)}
                         className="h-9 px-3 rounded-lg text-xs font-medium cursor-pointer"
                       >
                         Last 7 Days
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={isMonthActive ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => toggleDateRange(monthIso, todayIso, isMonthActive)}
+                        className="h-9 px-3 rounded-lg text-xs font-medium cursor-pointer"
+                      >
+                        Last 30 Days
                       </Button>
                       <Button
                         type="button"
@@ -644,20 +746,25 @@ export function AuditLogsPanel() {
 
       {/* Activity Trail Table */}
       <Card className="rounded-2xl border-border/80 bg-card shadow-xs overflow-hidden">
-        <CardHeader className="py-4 px-5 border-b border-border/70 flex flex-row items-center justify-between gap-3">
-          <div>
-            <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
-              <FileSpreadsheet className="h-4 w-4 text-primary" />
-              Tamper-Proof Activity Trail
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Append-only forensic record with automatic secret redaction and field-level diffing.
-            </CardDescription>
+        <CardHeader className="py-4 px-5 border-b border-border/70 bg-gradient-to-r from-primary/[0.04] via-card to-card flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-9 w-9 rounded-xl bg-primary/12 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+              <FileSpreadsheet className="h-4.5 w-4.5" />
+            </div>
+            <div className="min-w-0">
+              <CardTitle className="text-base font-bold text-foreground">
+                Tamper-Proof Activity Trail
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Append-only forensic record with automatic secret redaction and field-level diffing.
+              </CardDescription>
+            </div>
           </div>
           <Badge
             variant="outline"
-            className="text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 shrink-0"
+            className="h-7 px-2.5 rounded-lg text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 shrink-0 gap-1.5"
           >
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
             Append-Only Ledger
           </Badge>
         </CardHeader>
@@ -742,106 +849,130 @@ export function AuditLogsPanel() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  logs.map((log) => (
-                    <TableRow
-                      key={log.id}
-                      className="border-border/60 hover:bg-muted/30 transition-colors"
-                    >
-                      <TableCell className="pl-5 py-3 align-top">
-                        <div
-                          title={formatExactDateTime(log.createdAt)}
-                          className="space-y-0.5 cursor-default"
-                        >
-                          <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                            <UimClock className="h-3.5 w-3.5 text-primary shrink-0" />
-                            {formatRelativeTime(log.createdAt)}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {new Date(log.createdAt).toLocaleTimeString(undefined, {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}{" "}
-                            •{" "}
-                            {new Date(log.createdAt).toLocaleDateString(undefined, {
-                              month: "short",
-                              day: "2-digit",
-                            })}
-                          </p>
-                        </div>
-                      </TableCell>
+                  logs.map((log) => {
+                    const hasDiffPayload =
+                      Boolean(log.oldValues && Object.keys(log.oldValues).length > 0) ||
+                      Boolean(log.newValues && Object.keys(log.newValues).length > 0);
 
-                      <TableCell className="py-3 align-top">
-                        <div className="space-y-1 min-w-0">
-                          <p className="text-xs font-semibold text-foreground truncate">
-                            {log.actorName}
-                          </p>
+                    return (
+                      <TableRow
+                        key={log.id}
+                        className="border-border/60 hover:bg-primary/[0.03] transition-colors"
+                      >
+                        <TableCell className="pl-5 py-3.5 align-top">
+                          <div
+                            title={formatExactDateTime(log.createdAt)}
+                            className="space-y-0.5 cursor-default"
+                          >
+                            <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                              <UimClock className="h-3.5 w-3.5 text-primary shrink-0" />
+                              {formatRelativeTime(log.createdAt)}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {new Date(log.createdAt).toLocaleTimeString(undefined, {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}{" "}
+                              &bull;{" "}
+                              {new Date(log.createdAt).toLocaleDateString(undefined, {
+                                month: "short",
+                                day: "2-digit",
+                              })}
+                            </p>
+                          </div>
+                        </TableCell>
+
+                        <TableCell className="py-3.5 align-top">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div
+                              className={cn(
+                                "h-8 w-8 rounded-full border text-[11px] font-bold flex items-center justify-center shrink-0",
+                                getRoleAvatarTone(log.actorRole)
+                              )}
+                            >
+                              {getActorInitials(log.actorName)}
+                            </div>
+                            <div className="space-y-0.5 min-w-0">
+                              <p className="text-xs font-semibold text-foreground truncate">
+                                {log.actorName}
+                              </p>
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] font-semibold px-1.5 py-0 bg-muted/60 text-muted-foreground border-border"
+                              >
+                                {log.actorRole}
+                              </Badge>
+                            </div>
+                          </div>
+                        </TableCell>
+
+                        <TableCell className="py-3.5 align-top">
                           <Badge
                             variant="outline"
-                            className="text-[10px] font-semibold px-1.5 py-0 bg-muted/60 text-muted-foreground border-border"
+                            className={cn(
+                              "text-[10px] font-bold tracking-wide rounded-md px-2 py-0.5",
+                              getActionBadgeTone(log.action)
+                            )}
                           >
-                            {log.actorRole}
+                            {log.action.replace("_", " ")}
                           </Badge>
-                        </div>
-                      </TableCell>
+                        </TableCell>
 
-                      <TableCell className="py-3 align-top">
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "text-[10px] font-bold tracking-wide",
-                            getActionBadgeTone(log.action)
-                          )}
-                        >
-                          {log.action.replace("_", " ")}
-                        </Badge>
-                      </TableCell>
-
-                      <TableCell className="py-3 align-top max-w-md">
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge
-                              variant="outline"
-                              className="text-[10px] font-semibold bg-primary/8 text-primary border-primary/20"
-                            >
-                              {log.module}
-                            </Badge>
-                            <span className="text-[11px] text-muted-foreground font-medium">
-                              {log.entityType}
-                              {log.entityId ? ` #${log.entityId.slice(-8)}` : ""}
-                            </span>
+                        <TableCell className="py-3.5 align-top max-w-md">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] font-semibold bg-primary/8 text-primary border-primary/20 rounded-md"
+                              >
+                                {log.module}
+                              </Badge>
+                              <span className="text-[11px] text-muted-foreground font-medium">
+                                {log.entityType}
+                                {log.entityId ? ` #${log.entityId.slice(-8)}` : ""}
+                              </span>
+                              {hasDiffPayload && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[9px] font-semibold px-1.5 py-0 bg-muted/50 text-muted-foreground border-border/80"
+                                >
+                                  Diff Captured
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-xs text-foreground leading-relaxed line-clamp-2">
+                              {log.summary}
+                            </p>
                           </div>
-                          <p className="text-xs text-foreground leading-relaxed line-clamp-2">
-                            {log.summary}
-                          </p>
-                        </div>
-                      </TableCell>
+                        </TableCell>
 
-                      <TableCell className="py-3 align-top">
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "text-[10px] font-bold",
-                            getSeverityBadgeTone(log.severity)
-                          )}
-                        >
-                          {log.severity}
-                        </Badge>
-                      </TableCell>
+                        <TableCell className="py-3.5 align-top">
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "text-[10px] font-bold rounded-md px-2 py-0.5",
+                              getSeverityBadgeTone(log.severity)
+                            )}
+                          >
+                            {log.severity}
+                          </Badge>
+                        </TableCell>
 
-                      <TableCell className="pr-5 py-3 text-right align-top">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setSelectedLog(log)}
-                          className="h-8 rounded-lg px-2.5 text-xs font-medium gap-1.5 cursor-pointer hover:bg-primary/10 hover:text-primary hover:border-primary/30"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          View Details
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))
+                        <TableCell className="pr-5 py-3.5 text-right align-top">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSelectedLog(log)}
+                            className="h-8 rounded-lg px-3 text-xs font-semibold gap-1.5 cursor-pointer bg-background hover:bg-primary/10 hover:text-primary hover:border-primary/30 transition-colors"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            View Details
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>
