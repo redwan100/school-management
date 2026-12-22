@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetPayrollQuery,
@@ -19,17 +20,24 @@ import {
   SlidersHorizontal,
   X,
   Wallet,
+  MoreVertical,
 } from "lucide-react";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { currencyFormatter } from "@/utils/currencyFormatter";
+import {
+  printPayrollPayslips,
+  type PrintablePayrollRecord,
+} from "@/lib/print-payroll-payslips";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShadcnSelect, FormSwitch } from "@/components/ui/form-field";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import {
   Table,
   TableBody,
@@ -53,6 +61,14 @@ function getInitials(name?: string | null): string {
     .toUpperCase();
 }
 
+function getApiErrorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === "object" && "data" in err) {
+    const data = (err as { data?: { message?: string } }).data;
+    if (data?.message) return data.message;
+  }
+  return fallback;
+}
+
 export default function PayrollModule() {
   const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
   const canManagePayroll =
@@ -66,10 +82,11 @@ export default function PayrollModule() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [feedback, setFeedback] = useState("");
-  const [selectedPayslip, setSelectedPayslip] = useState<any>(null);
+  const [selectedPayslip, setSelectedPayslip] = useState<PrintablePayrollRecord | null>(null);
+  const [openActionRowId, setOpenActionRowId] = useState<string | null>(null);
 
   // Edit Salary Modal State
-  const [editingPayroll, setEditingPayroll] = useState<any | null>(null);
+  const [editingPayroll, setEditingPayroll] = useState<PrintablePayrollRecord | null>(null);
   const [editBaseSalary, setEditBaseSalary] = useState("");
   const [editAllowances, setEditAllowances] = useState("");
   const [editDeductions, setEditDeductions] = useState("");
@@ -86,7 +103,10 @@ export default function PayrollModule() {
   const [disbursePayroll, { isLoading: isDisbursing }] = useDisbursePayrollMutation();
   const [updatePayroll, { isLoading: isUpdating }] = useUpdatePayrollMutation();
 
-  const payrolls: any[] = payrollResponse?.data || [];
+  const payrolls: PrintablePayrollRecord[] = useMemo(
+    () => (Array.isArray(payrollResponse?.data) ? payrollResponse.data : []),
+    [payrollResponse]
+  );
 
   const filteredPayrolls = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -105,11 +125,11 @@ export default function PayrollModule() {
   const hasActiveFilters = Boolean(searchQuery.trim()) || statusFilter !== "ALL";
 
   const totalPayrollAmount = payrolls.reduce(
-    (acc: number, curr: any) => acc + Number(curr.netSalary || 0),
+    (acc: number, curr) => acc + Number(curr.netSalary || 0),
     0
   );
-  const paidCount = payrolls.filter((p: any) => p.status === "PAID").length;
-  const pendingCount = payrolls.filter((p: any) => p.status !== "PAID").length;
+  const paidCount = payrolls.filter((p) => p.status === "PAID").length;
+  const pendingCount = payrolls.filter((p) => p.status !== "PAID").length;
 
   const computedNetPreview = Math.max(
     0,
@@ -129,8 +149,8 @@ export default function PayrollModule() {
         refetch();
         setTimeout(() => setFeedback(""), 3000);
       }
-    } catch (err: any) {
-      setFeedback(err?.data?.message || "Failed to generate payroll.");
+    } catch (err: unknown) {
+      setFeedback(getApiErrorMessage(err, "Failed to generate payroll."));
     }
   };
 
@@ -147,18 +167,31 @@ export default function PayrollModule() {
         refetch();
         setTimeout(() => setFeedback(""), 3000);
       }
-    } catch (err: any) {
-      setFeedback(err?.data?.message || "Failed to disburse salary.");
+    } catch (err: unknown) {
+      setFeedback(getApiErrorMessage(err, "Failed to disburse salary."));
     }
   };
 
-  const handleOpenEditSalary = (p: any) => {
+  const handleOpenEditSalary = (p: PrintablePayrollRecord) => {
     setEditingPayroll(p);
     setEditBaseSalary(String(Number(p.baseSalary || 0)));
     setEditAllowances(String(Number(p.allowances || 0)));
     setEditDeductions(String(Number(p.deductions || 0)));
     setSyncStaffBaseSalary(true);
     setEditFeedback("");
+  };
+
+  const handlePrintAllPayslips = () => {
+    if (filteredPayrolls.length === 0) {
+      toast.error("No payslips available to print for the current filter.");
+      return;
+    }
+    printPayrollPayslips(filteredPayrolls, activeTenantName || "Institutional School");
+  };
+
+  const handlePrintSinglePayslip = (record: PrintablePayrollRecord | null) => {
+    if (!record) return;
+    printPayrollPayslips([record], activeTenantName || "Institutional School");
   };
 
   const handleSaveSalaryEdit = async (e: React.FormEvent) => {
@@ -200,8 +233,8 @@ export default function PayrollModule() {
         }, 900);
         setTimeout(() => setFeedback(""), 3500);
       }
-    } catch (err: any) {
-      setEditFeedback(err?.data?.message || "Failed to update salary.");
+    } catch (err: unknown) {
+      setEditFeedback(getApiErrorMessage(err, "Failed to update salary."));
     }
   };
 
@@ -212,6 +245,19 @@ export default function PayrollModule() {
         badgeSubtext={activeTenantName}
         title="Faculty & Staff Payroll Management"
         description={`Calculate monthly institutional salaries, edit salary structures, disburse compensation, and export digital payslips for ${activeTenantName}.`}
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={filteredPayrolls.length === 0}
+            onClick={handlePrintAllPayslips}
+            className="h-9 rounded-lg px-3.5 text-xs font-semibold gap-1.5 cursor-pointer bg-card border-primary/25 text-primary hover:bg-primary/10 shadow-2xs disabled:opacity-50 print:hidden"
+          >
+            <KubaiDuotonePrinter className="h-4 w-4" />
+            Print All Payslips ({filteredPayrolls.length})
+          </Button>
+        }
         buttonText={canManagePayroll ? "Generate Monthly Payroll" : undefined}
         onButtonClick={canManagePayroll ? handleGenerate : undefined}
       />
@@ -323,7 +369,7 @@ export default function PayrollModule() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
             {hasActiveFilters && (
               <Button
                 type="button"
@@ -339,6 +385,17 @@ export default function PayrollModule() {
                 Reset
               </Button>
             )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={filteredPayrolls.length === 0}
+              onClick={handlePrintAllPayslips}
+              className="h-9 rounded-lg px-3.5 text-xs font-semibold gap-1.5 cursor-pointer bg-card border-primary/25 text-primary hover:bg-primary/10 shadow-2xs disabled:opacity-50"
+            >
+              <KubaiDuotonePrinter className="h-4 w-4" />
+              Print All ({filteredPayrolls.length})
+            </Button>
             {canManagePayroll && (
               <Button
                 size="sm"
@@ -394,7 +451,10 @@ export default function PayrollModule() {
             <Table>
               <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-5/[0.08]">
                 <TableRow className="border-b border-border hover:bg-transparent">
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[74px] text-center">
+                    Actions
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                     Employee Name
                   </TableHead>
                   <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
@@ -412,11 +472,8 @@ export default function PayrollModule() {
                   <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                     Net Payable
                   </TableHead>
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pr-5">
                     Status
-                  </TableHead>
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
-                    Actions
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -442,8 +499,10 @@ export default function PayrollModule() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredPayrolls.map((p: any, idx: number) => {
+                  filteredPayrolls.map((p, idx: number) => {
                     const empName = p.staff?.user?.name || "Faculty Member";
+                    const empId = p.staff?.employeeId || "EMP-001";
+                    const isMenuOpen = openActionRowId === p.id;
                     return (
                       <TableRow
                         key={p.id}
@@ -451,7 +510,158 @@ export default function PayrollModule() {
                           idx % 2 === 1 ? "bg-muted/20" : "bg-card"
                         }`}
                       >
-                        <TableCell className="py-3 pl-5">
+                        <TableCell className="py-3 pl-5 text-center">
+                          <Popover
+                            open={isMenuOpen}
+                            onOpenChange={(open) => setOpenActionRowId(open ? p.id : null)}
+                          >
+                            <PopoverTrigger
+                              render={
+                                <button
+                                  type="button"
+                                  aria-label={`Actions for ${empName}`}
+                                  title="Payroll actions"
+                                  className={cn(
+                                    "h-8 w-8 rounded-full border inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shadow-2xs mx-auto",
+                                    isMenuOpen
+                                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                      : "bg-card border-border/90 text-muted-foreground hover:bg-primary/10 hover:border-primary/40 hover:text-primary"
+                                  )}
+                                >
+                                  <MoreVertical className="h-4 w-4" />
+                                </button>
+                              }
+                            />
+                            <PopoverContent
+                              align="start"
+                              sideOffset={8}
+                              className="w-64 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
+                            >
+                              <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80 space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                                    Payroll Actions
+                                  </span>
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[9px] px-1.5 py-0 font-semibold bg-card text-foreground"
+                                  >
+                                    {empId}
+                                  </Badge>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-xs font-semibold text-foreground truncate">
+                                    {empName}
+                                  </p>
+                                  <Badge
+                                    variant="outline"
+                                    className={`text-[9px] px-1.5 py-0 font-semibold shrink-0 ${
+                                      p.status === "PAID"
+                                        ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
+                                        : "bg-chart-4/15 text-chart-4 border-chart-4/30"
+                                    }`}
+                                  >
+                                    {p.status}
+                                  </Badge>
+                                </div>
+                              </div>
+
+                              <div className="p-1.5 space-y-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionRowId(null);
+                                    setSelectedPayslip(p);
+                                  }}
+                                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                                >
+                                  <div className="h-7 w-7 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0">
+                                    <FileText className="h-3.5 w-3.5" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-foreground">
+                                      View Payslip
+                                    </p>
+                                    <p className="text-[10px] text-muted-foreground truncate">
+                                      Inspect breakdown ({currencyFormatter(p.netSalary)})
+                                    </p>
+                                  </div>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionRowId(null);
+                                    handlePrintSinglePayslip(p);
+                                  }}
+                                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-3/10 transition-colors cursor-pointer"
+                                >
+                                  <div className="h-7 w-7 rounded-lg bg-chart-3/12 text-chart-3 flex items-center justify-center shrink-0">
+                                    <KubaiDuotonePrinter className="h-3.5 w-3.5" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-foreground">
+                                      Print Payslip
+                                    </p>
+                                    <p className="text-[10px] text-muted-foreground truncate">
+                                      Print clean A4 salary slip / PDF
+                                    </p>
+                                  </div>
+                                </button>
+
+                                {canManagePayroll && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionRowId(null);
+                                      handleOpenEditSalary(p);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-5/10 transition-colors cursor-pointer"
+                                  >
+                                    <div className="h-7 w-7 rounded-lg bg-chart-5/12 flex items-center justify-center shrink-0">
+                                      <WithiconsEditDuo className="h-3.5 w-3.5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-foreground">
+                                        Edit Salary
+                                      </p>
+                                      <p className="text-[10px] text-muted-foreground truncate">
+                                        Base pay, allowances &amp; deductions
+                                      </p>
+                                    </div>
+                                  </button>
+                                )}
+
+                                {canManagePayroll && p.status !== "PAID" && (
+                                  <div className="pt-1.5 mt-1 border-t border-border/70">
+                                    <button
+                                      type="button"
+                                      disabled={isDisbursing}
+                                      onClick={() => {
+                                        setOpenActionRowId(null);
+                                        handleDisburse(p.id);
+                                      }}
+                                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-2/12 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                      <div className="h-7 w-7 rounded-lg bg-chart-2/15 text-chart-2 flex items-center justify-center shrink-0">
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-chart-2">
+                                          Disburse Salary
+                                        </p>
+                                        <p className="text-[10px] text-muted-foreground truncate">
+                                          Transfer via EFT/Bank &amp; mark PAID
+                                        </p>
+                                      </div>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </PopoverContent>
+                          </Popover>
+                        </TableCell>
+                        <TableCell className="py-3">
                           <div className="flex items-center gap-2.5">
                             <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0">
                               {getInitials(empName)}
@@ -464,7 +674,7 @@ export default function PayrollModule() {
                                 variant="outline"
                                 className="mt-0.5 text-[10px] px-1.5 py-0 bg-chart-3/10 text-chart-3 border-chart-3/25"
                               >
-                                {p.staff?.employeeId || "EMP-001"}
+                                {empId}
                               </Badge>
                             </div>
                           </div>
@@ -504,7 +714,7 @@ export default function PayrollModule() {
                             {currencyFormatter(p.netSalary)}
                           </Badge>
                         </TableCell>
-                        <TableCell className="py-3">
+                        <TableCell className="py-3 pr-5">
                           <Badge
                             variant="outline"
                             className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
@@ -515,42 +725,6 @@ export default function PayrollModule() {
                           >
                             {p.status}
                           </Badge>
-                        </TableCell>
-                        <TableCell className="text-right py-3 pr-5">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {canManagePayroll && (
-                              <Button
-                                type="button"
-                                size="icon-sm"
-                                variant="outline"
-                                onClick={() => handleOpenEditSalary(p)}
-                                className="text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
-                                title="Edit salary breakdown"
-                                aria-label={`Edit salary for ${empName}`}
-                              >
-                                <WithiconsEditDuo className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setSelectedPayslip(p)}
-                              className="h-7 rounded-md px-2.5 text-[11px] font-medium cursor-pointer"
-                            >
-                              <FileText className="h-3 w-3 mr-1" />
-                              Payslip
-                            </Button>
-                            {canManagePayroll && p.status !== "PAID" && (
-                              <Button
-                                size="sm"
-                                onClick={() => handleDisburse(p.id)}
-                                disabled={isDisbursing}
-                                className="h-7 rounded-md px-2.5 text-[11px] font-semibold cursor-pointer bg-chart-2 text-primary-foreground hover:bg-chart-2/90"
-                              >
-                                Disburse
-                              </Button>
-                            )}
-                          </div>
                         </TableCell>
                       </TableRow>
                     );
@@ -759,7 +933,7 @@ export default function PayrollModule() {
         badgeText={selectedPayslip?.status}
         maxWidth="md"
         footer={
-          <div className="flex items-center justify-end gap-2 w-full">
+          <div className="flex items-center justify-end gap-2 w-full print:hidden">
             <Button
               variant="outline"
               size="sm"
@@ -770,7 +944,7 @@ export default function PayrollModule() {
             </Button>
             <Button
               size="sm"
-              onClick={() => window.print()}
+              onClick={() => handlePrintSinglePayslip(selectedPayslip)}
               className="h-9 rounded-lg px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
             >
               <KubaiDuotonePrinter className="h-4 w-4 mr-1.5" />
