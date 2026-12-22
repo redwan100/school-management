@@ -40,9 +40,9 @@ import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDown
 import { printClassExamRoutine } from "@/lib/print-exam-routine";
 import {
   printStudentMarksheets,
-  downloadStudentMarksheetHtml,
   type PrintableMarksheetEntry,
 } from "@/lib/print-exam-marksheet";
+import { downloadMarksheetPdf } from "@/lib/download-academic-pdf";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -151,6 +151,9 @@ function computeEndTime(
 
 export default function ExamsModule() {
   const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector((state) => state.auth);
+  const canManageExams = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
+  const canCreateOrEditExams = canManageExams || activeRole === "TEACHER";
+  const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
   const [activeTab, setActiveTab] = useState<"marks_ledger" | "schedules" | "online_exam">(
     "marks_ledger"
   );
@@ -346,6 +349,13 @@ export default function ExamsModule() {
     const rows: any[] = [];
 
     for (const group of examGroups) {
+      if (isStudentOrParent) {
+        const hasFinalizedReportCard = (group.reportCards || []).some(
+          (rc: any) => Boolean(rc?.isFinalized)
+        );
+        if (!group.isPublished && !hasFinalizedReportCard) continue;
+      }
+
       for (const sch of group.schedules || []) {
         if (classFilter !== "ALL" && sch.gradeLevelId !== classFilter) continue;
 
@@ -367,7 +377,7 @@ export default function ExamsModule() {
     }
 
     return rows;
-  }, [examGroups, classFilter, subjectSearch, studentNameFilter, rollFilter]);
+  }, [examGroups, classFilter, subjectSearch, studentNameFilter, rollFilter, isStudentOrParent]);
 
   const groupedStudentMarks = useMemo(() => {
     const map = new Map<
@@ -458,10 +468,6 @@ export default function ExamsModule() {
     setRollFilter("");
   };
 
-  const canManageExams = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
-  const canCreateOrEditExams = canManageExams || activeRole === "TEACHER";
-  const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
-
   const handleExportMarksCsv = async (studentIdOverride?: string) => {
     if (isExportingCsv) return;
     setIsExportingCsv(true);
@@ -528,8 +534,8 @@ export default function ExamsModule() {
 
   const handleDownloadSingleMarksheet = (entry: PrintableMarksheetEntry | null) => {
     if (!entry) return;
-    downloadStudentMarksheetHtml(entry, activeTenantName || "Ideal International School");
-    toast.success("Student marksheet downloaded!");
+    downloadMarksheetPdf(entry, activeTenantName || "Ideal International School");
+    toast.success("Marksheet PDF downloaded!");
   };
 
   const subjectsForScheduleClass = useMemo(() => {
@@ -1210,7 +1216,7 @@ export default function ExamsModule() {
                                     </div>
                                     <div className="min-w-0">
                                       <p className="text-xs font-semibold text-foreground">
-                                        Print / Save PDF
+                                        Print Marksheet
                                       </p>
                                       <p className="text-[10px] text-muted-foreground truncate">
                                         Print official A4 marksheet transcript
@@ -1231,10 +1237,10 @@ export default function ExamsModule() {
                                     </div>
                                     <div className="min-w-0">
                                       <p className="text-xs font-semibold text-foreground">
-                                        Download Marksheet
+                                        Download PDF
                                       </p>
                                       <p className="text-[10px] text-muted-foreground truncate">
-                                        Save offline HTML marksheet file
+                                        Save official A4 PDF marksheet
                                       </p>
                                     </div>
                                   </button>
@@ -1881,7 +1887,7 @@ export default function ExamsModule() {
                 className="h-9 rounded-lg px-3.5 text-xs font-semibold gap-1.5 cursor-pointer border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15"
               >
                 <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
-                Download Marksheet
+                Download PDF
               </Button>
               <Button
                 type="button"
@@ -1893,7 +1899,7 @@ export default function ExamsModule() {
                 className="h-9 rounded-lg px-3.5 text-xs font-semibold gap-1.5 cursor-pointer border-chart-3/30 text-chart-3 bg-chart-3/8 hover:bg-chart-3/15"
               >
                 <KubaiDuotonePrinter className="h-4 w-4" />
-                Print / Save PDF
+                Print
               </Button>
               <Button
                 type="button"

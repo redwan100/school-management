@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetResultsQuery,
@@ -30,7 +31,9 @@ import {
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
+import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDownloadDuocolorRoundIcon";
 import { printResultSheet } from "@/lib/print-result-sheet";
+import { downloadResultSheetPdf } from "@/lib/download-academic-pdf";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -626,6 +629,16 @@ export default function ResultSheetsModule() {
     );
   };
 
+  const handleDownloadResultSheetPdf = (rc: any) => {
+    if (!rc) return;
+    downloadResultSheetPdf(
+      rc,
+      getViewingSubjectMarks(rc),
+      activeTenantName || "Ideal International School"
+    );
+    toast.success("Result sheet PDF downloaded!");
+  };
+
   const subjectSummary = useMemo(() => {
     const filled = subjectMarkInputs.filter(
       (i) => i.marksObtained !== "" && !isNaN(Number(i.marksObtained))
@@ -968,6 +981,27 @@ export default function ResultSheetsModule() {
                                   type="button"
                                   onClick={() => {
                                     setOpenActionRowId(null);
+                                    handleDownloadResultSheetPdf(rc);
+                                  }}
+                                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-2/12 transition-colors cursor-pointer"
+                                >
+                                  <div className="h-7 w-7 rounded-lg bg-chart-2/15 text-chart-2 flex items-center justify-center shrink-0">
+                                    <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-foreground">
+                                      Download PDF
+                                    </p>
+                                    <p className="text-[10px] text-muted-foreground truncate">
+                                      Save official A4 PDF result sheet
+                                    </p>
+                                  </div>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionRowId(null);
                                     handlePrintResultSheet(rc);
                                   }}
                                   className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-chart-3/10 transition-colors cursor-pointer"
@@ -980,7 +1014,7 @@ export default function ResultSheetsModule() {
                                       Print Result Sheet
                                     </p>
                                     <p className="text-[10px] text-muted-foreground truncate">
-                                      Clean A4 print / Save as PDF
+                                      Open clean A4 print view
                                     </p>
                                   </div>
                                 </button>
@@ -1601,11 +1635,21 @@ export default function ResultSheetsModule() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => handlePrintResultSheet(viewingResult)}
-                  className="h-9 px-3.5 text-xs gap-1.5 cursor-pointer"
+                  onClick={() => handleDownloadResultSheetPdf(viewingResult)}
+                  className="h-9 px-3.5 text-xs gap-1.5 cursor-pointer border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15"
                 >
-                  <KubaiDuotonePrinter className="h-4 w-4 text-primary" />
-                  Print Result Sheet
+                  <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
+                  Download PDF
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handlePrintResultSheet(viewingResult)}
+                  className="h-9 px-3.5 text-xs gap-1.5 cursor-pointer border-chart-3/30 text-chart-3 bg-chart-3/8 hover:bg-chart-3/15"
+                >
+                  <KubaiDuotonePrinter className="h-4 w-4" />
+                  Print
                 </Button>
                 <Button
                   type="button"

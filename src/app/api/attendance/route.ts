@@ -21,6 +21,33 @@ import {
 
 export const dynamic = "force-dynamic";
 
+async function resolveCallerStaff(
+  request: Request,
+  tenantId?: string | null
+): Promise<{ role: string; staffProfile: { id: string; employeeId: string; userId: string } | null }> {
+  const role = (request.headers.get("x-user-role") || "").trim().toUpperCase();
+  const userId = (request.headers.get("x-user-id") || "").trim();
+  const userEmail = (request.headers.get("x-user-email") || "").trim().toLowerCase();
+
+  if (!userId && !userEmail) {
+    return { role, staffProfile: null };
+  }
+
+  const orConditions: Array<Record<string, unknown>> = [];
+  if (userId) orConditions.push({ userId });
+  if (userEmail) orConditions.push({ user: { email: userEmail } });
+
+  const staffProfile = await prisma.staffProfile.findFirst({
+    where: {
+      ...(tenantId ? { tenantId } : {}),
+      OR: orConditions,
+    },
+    select: { id: true, employeeId: true, userId: true },
+  });
+
+  return { role, staffProfile };
+}
+
 async function getTenantWeekendConfig(tenantId?: string | null): Promise<{
   weekendDays: number[];
   weekendDates: string[];
@@ -62,15 +89,16 @@ export async function GET(request: Request) {
         : getLocalTodayIso().slice(0, 7));
 
     const tenantId = await resolveTenantId(tenantParam);
-    const [scope, weekendConfig] = await Promise.all([
+    const [scope, weekendConfig, callerInfo] = await Promise.all([
       getCallerStudentScope(request, tenantId),
       getTenantWeekendConfig(tenantId),
+      resolveCallerStaff(request, tenantId),
     ]);
     const { weekendDays, weekendDates, weekendMonths, weekendWeeks } = weekendConfig;
 
     // 1. Staff / Teacher Attendance Query
     if (target === "STAFF" || staffId) {
-      if (scope.isScoped) {
+      if (scope.isScoped || callerInfo.role === "STUDENT" || callerInfo.role === "PARENT") {
         return NextResponse.json({
           success: true,
           target: "STAFF",
@@ -83,7 +111,42 @@ export async function GET(request: Request) {
       }
       const staffWhere: any = {};
       if (tenantId) staffWhere.tenantId = tenantId;
-      if (staffId) staffWhere.staffId = staffId;
+
+      if (callerInfo.role === "TEACHER") {
+        if (!callerInfo.staffProfile) {
+          return NextResponse.json({
+            success: true,
+            target: "STAFF",
+            data: [],
+            pagination: hasPageParam
+              ? {
+                  page: 1,
+                  limit: requestedLimit,
+                  total: 0,
+                  totalPages: 1,
+                  hasPrevPage: false,
+                  hasNextPage: false,
+                }
+              : undefined,
+            weekendDays,
+            weekendDates,
+            weekendMonths,
+            weekendWeeks,
+          });
+        }
+        if (staffId && staffId !== callerInfo.staffProfile.id) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: "Forbidden: Teachers can only view their own attendance records.",
+            },
+            { status: 403 }
+          );
+        }
+        staffWhere.staffId = callerInfo.staffProfile.id;
+      } else if (staffId) {
+        staffWhere.staffId = staffId;
+      }
       if (dateStr) staffWhere.date = new Date(dateStr);
       if (search) {
         staffWhere.OR = [
@@ -474,11 +537,92 @@ export async function POST(request: Request) {
       );
     }
 
-    const attendanceDate = date ? new Date(date) : new Date();
+    const attendanceDate = date ? new Date(`${targetDateIso}T00:00:00.000Z`) : new Date(`${targetDateIso}T00:00:00.000Z`);
 
-    // 1. Teacher / Staff Attendance Recording (Batch or Clock-in)
+    // 1. Teacher / Staff Attendance Recording (Batch or Self-Submit)
     if (type === "STAFF") {
-      // Single Teacher Clock-in / status update
+      const callerInfo = await resolveCallerStaff(request, tenantId);
+      const callerRole = callerInfo.role || String(body.role || "").trim().toUpperCase();
+
+      if (callerRole === "STUDENT" || callerRole === "PARENT") {
+        return NextResponse.json(
+          { success: false, message: "Forbidden: Students and parents cannot submit teacher attendance." },
+          { status: 403 }
+        );
+      }
+
+      if (callerRole === "TEACHER") {
+        if (!callerInfo.staffProfile) {
+          return NextResponse.json(
+            { success: false, message: "Teacher staff profile not found for your account." },
+            { status: 403 }
+          );
+        }
+        if (Array.isArray(records)) {
+          if (records.length !== 1 || records[0]?.staffId !== callerInfo.staffProfile.id) {
+            return NextResponse.json(
+              {
+                success: false,
+                message: "Forbidden: Teachers can only submit their own attendance and cannot mark others.",
+              },
+              { status: 403 }
+            );
+          }
+        }
+        const submittedStaffId = staffId || callerInfo.staffProfile.id;
+        if (submittedStaffId !== callerInfo.staffProfile.id) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: "Forbidden: Teachers can only submit their own attendance.",
+            },
+            { status: 403 }
+          );
+        }
+
+        const dayStart = new Date(`${targetDateIso}T00:00:00.000Z`);
+        const dayEnd = new Date(`${targetDateIso}T23:59:59.999Z`);
+        const existingRecord = await prisma.staffAttendance.findFirst({
+          where: {
+            staffId: callerInfo.staffProfile.id,
+            date: { gte: dayStart, lte: dayEnd },
+          },
+        });
+
+        if (existingRecord) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: `Attendance already submitted for ${targetDateIso}. Teachers cannot update submitted attendance.`,
+            },
+            { status: 403 }
+          );
+        }
+
+        const singleStatus =
+          (Array.isArray(records) ? records[0]?.status : undefined) || status || "PRESENT";
+        const singleRemarks =
+          (Array.isArray(records) ? records[0]?.remarks : undefined) ?? remarks;
+
+        const created = await prisma.staffAttendance.create({
+          data: {
+            staffId: callerInfo.staffProfile.id,
+            date: dayStart,
+            checkIn: checkIn ? new Date(checkIn) : new Date(),
+            status: singleStatus,
+            remarks: singleRemarks,
+            tenantId,
+          },
+        });
+
+        return NextResponse.json({
+          success: true,
+          data: created,
+          message: `Your attendance (${singleStatus}) for ${targetDateIso} has been submitted!`,
+        });
+      }
+
+      // Single Teacher Clock-in / status update (Admin)
       if (staffId) {
         const record = await prisma.staffAttendance.upsert({
           where: {
@@ -587,6 +731,7 @@ export async function PUT(request: Request) {
   try {
     const body = await request.json();
     const { id, type = "STUDENT", status, remarks, checkIn, checkOut } = body;
+    const callerRole = (request.headers.get("x-user-role") || body.role || "").trim().toUpperCase();
 
     if (!id) {
       return NextResponse.json(
@@ -596,6 +741,15 @@ export async function PUT(request: Request) {
     }
 
     if (type === "STAFF") {
+      if (callerRole === "TEACHER" || callerRole === "STUDENT" || callerRole === "PARENT") {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Forbidden: Teachers cannot update teacher/staff attendance records.",
+          },
+          { status: 403 }
+        );
+      }
       const updated = await prisma.staffAttendance.update({
         where: { id },
         data: {
@@ -655,6 +809,7 @@ export async function DELETE(request: Request) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     const type = searchParams.get("type") || "STUDENT"; // "STUDENT" or "STAFF"
+    const callerRole = (request.headers.get("x-user-role") || searchParams.get("role") || "").trim().toUpperCase();
 
     if (!id) {
       return NextResponse.json(
@@ -664,6 +819,15 @@ export async function DELETE(request: Request) {
     }
 
     if (type === "STAFF") {
+      if (callerRole === "TEACHER" || callerRole === "STUDENT" || callerRole === "PARENT") {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Forbidden: Teachers cannot delete teacher/staff attendance records.",
+          },
+          { status: 403 }
+        );
+      }
       await prisma.staffAttendance.delete({
         where: { id },
       });

@@ -125,8 +125,9 @@ function getStatusBadgeTone(status?: string): string {
 export default function AttendanceModule() {
   const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector((state) => state.auth);
   const isStudentOrParent = activeRole === "STUDENT" || activeRole === "PARENT";
+  const isTeacher = activeRole === "TEACHER";
   const canModify = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
-  const canActivityModify = canModify || activeRole === "TEACHER";
+  const canActivityModify = canModify || isTeacher;
   const canDelete = canModify;
 
   const todayStr = getLocalDateString();
@@ -151,10 +152,9 @@ export default function AttendanceModule() {
 
   // Student Attendance State
   const [studentSheet, setStudentSheet] = useState<Record<string, AttendanceStatus>>({});
-  // Staff Attendance State
-  const [staffSheet, setStaffSheet] = useState<
-    Record<string, { status: AttendanceStatus; checkIn?: string; checkOut?: string; remarks?: string }>
-  >({});
+  // Personal Teacher Staff State (self-submit only)
+  const [myStaffStatus, setMyStaffStatus] = useState<AttendanceStatus>("PRESENT");
+  const [myStaffRemarks, setMyStaffRemarks] = useState("");
 
   // Edit / Delete Dialog State
   const [editingRecord, setEditingRecord] = useState<any | null>(null);
@@ -193,6 +193,15 @@ export default function AttendanceModule() {
     { skip: isStudentOrParent }
   );
 
+  const staffList = staffResponse?.data || [];
+  const currentTeacherStaff = isTeacher
+    ? staffList.find(
+        (m: any) =>
+          (user?.id && m.userId === user.id) ||
+          (user?.email && m.user?.email?.toLowerCase() === user.email.toLowerCase())
+      ) || null
+    : null;
+
   const selectedMonth = selectedDate.slice(0, 7);
 
   const { data: studentAttendanceResponse, refetch: refetchStudentAtt } = useGetAttendanceQuery({
@@ -206,10 +215,11 @@ export default function AttendanceModule() {
   const { data: staffAttendanceResponse, refetch: refetchStaffAtt } = useGetAttendanceQuery(
     {
       tenantId: activeTenantId,
-      date: selectedDate,
+      date: isTeacher ? undefined : selectedDate,
+      staffId: isTeacher ? currentTeacherStaff?.id : undefined,
       target: "STAFF",
     },
-    { skip: isStudentOrParent }
+    { skip: isStudentOrParent || (isTeacher && !currentTeacherStaff?.id) }
   );
 
   const {
@@ -250,7 +260,6 @@ export default function AttendanceModule() {
 
   const classes = classesResponse?.data || [];
   const students = studentsResponse?.data || [];
-  const staffList = staffResponse?.data || [];
   const rawStudentLogs = studentAttendanceResponse?.data || [];
   const staffLogs = staffAttendanceResponse?.data || [];
 
@@ -531,8 +540,50 @@ export default function AttendanceModule() {
     setStudentSheet(initial);
   }, [sectionStudents.length, studentLogs.length, selectedDate, selectedSectionId]);
 
-  // Initialize staff attendance sheet
+  const handleSubmitOwnTeacherAttendance = async () => {
+    if (!currentTeacherStaff?.id) {
+      toast.error("No linked staff profile found for your account.");
+      return;
+    }
+    if (selectedDate > todayStr) {
+      toast.error(`Future dates cannot be submitted. Please choose ${todayStr} or earlier.`);
+      return;
+    }
+    if (isSelectedDateWeekend) {
+      toast.error(
+        `Cannot submit attendance on ${selectedDate} because it is a configured weekend.`
+      );
+      return;
+    }
+    try {
+      const res = await submitAttendance({
+        type: "STAFF",
+        staffId: currentTeacherStaff.id,
+        date: selectedDate,
+        status: myStaffStatus,
+        remarks: myStaffRemarks.trim() || undefined,
+        checkIn: new Date().toISOString(),
+        tenantId: activeTenantId || "ideal-school",
+      }).unwrap();
+
+      if (res?.success) {
+        setMyStaffRemarks("");
+        refetchStaffAtt();
+        refetchHistoryAtt();
+      }
+    } catch {
+      // toastMiddleware handles API errors automatically
+    }
+  };
+
+  // Staff Attendance State for Admin Bulk Roster
+  const [staffSheet, setStaffSheet] = useState<
+    Record<string, { status: AttendanceStatus; checkIn?: string; checkOut?: string; remarks?: string }>
+  >({});
+
+  // Initialize staff attendance sheet (Admins only)
   useEffect(() => {
+    if (!canModify) return;
     const initial: Record<
       string,
       { status: AttendanceStatus; checkIn?: string; checkOut?: string; remarks?: string }
@@ -551,7 +602,7 @@ export default function AttendanceModule() {
       };
     });
     setStaffSheet(initial);
-  }, [staffList.length, staffLogs.length, selectedDate]);
+  }, [canModify, staffList.length, staffLogs.length, selectedDate]);
 
   // Handlers for Student Attendance
   const handleStudentStatusChange = (studentId: string, status: AttendanceStatus) => {
@@ -787,11 +838,25 @@ export default function AttendanceModule() {
     ? Math.round((studentPresentCount / studentTotal) * 100)
     : 100;
 
-  const staffPresentCount = Object.values(staffSheet).filter((s) => s.status === "PRESENT").length;
-  const staffAbsentCount = Object.values(staffSheet).filter((s) => s.status === "ABSENT").length;
-  const staffLateCount = Object.values(staffSheet).filter((s) => s.status === "LATE").length;
-  const staffTotal = staffList.length;
-  const staffRate = staffTotal > 0 ? Math.round((staffPresentCount / staffTotal) * 100) : 100;
+  const teacherOwnLogs = isTeacher
+    ? staffLogs.filter((l: any) => !currentTeacherStaff || l.staffId === currentTeacherStaff.id)
+    : [];
+  const staffPresentCount = isTeacher
+    ? teacherOwnLogs.filter((l: any) => l.status === "PRESENT").length
+    : Object.values(staffSheet).filter((s) => s.status === "PRESENT").length;
+  const staffAbsentCount = isTeacher
+    ? teacherOwnLogs.filter((l: any) => l.status === "ABSENT").length
+    : Object.values(staffSheet).filter((s) => s.status === "ABSENT").length;
+  const staffLateCount = isTeacher
+    ? teacherOwnLogs.filter((l: any) => l.status === "LATE").length
+    : Object.values(staffSheet).filter((s) => s.status === "LATE").length;
+  const staffTotal = isTeacher ? teacherOwnLogs.length : staffList.length;
+  const staffRate =
+    staffTotal > 0
+      ? Math.round(((staffPresentCount + staffLateCount) / staffTotal) * 100)
+      : isTeacher
+      ? 0
+      : 100;
   const hasStudentRowActions =
     canActivityModify &&
     sectionStudents.some((st: any) => studentLogs.some((l: any) => l.studentId === st.id));
@@ -952,7 +1017,7 @@ export default function AttendanceModule() {
           </Badge>
         </Button>
 
-        {canModify && (
+        {(canModify || isTeacher) && (
           <Button
             variant={activeTab === "STAFF" ? "default" : "ghost"}
             size="sm"
@@ -960,7 +1025,7 @@ export default function AttendanceModule() {
             className="gap-2 text-xs font-semibold h-9 rounded-lg cursor-pointer"
           >
             <Briefcase className="h-4 w-4" />
-            Teacher &amp; Staff Attendance
+            {isTeacher ? "My Teacher Attendance" : "Teacher & Staff Attendance"}
             <Badge
               variant={activeTab === "STAFF" ? "ghost" : "outline"}
               className={getTabBadgeClass(activeTab === "STAFF")}
@@ -1638,7 +1703,270 @@ export default function AttendanceModule() {
       )}
 
       {/* TAB 2: TEACHER & STAFF ATTENDANCE */}
-      {activeTab === "STAFF" && (
+      {activeTab === "STAFF" && isTeacher && (() => {
+        const myLogForSelectedDate = teacherOwnLogs.find((l: any) => {
+          const iso = l.date ? getIsoDateFromDbDate(l.date) : "";
+          return iso === selectedDate;
+        });
+
+        return (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <MetricCard
+                title="My Attendance Rate"
+                value={`${staffRate}%`}
+                description="Across your logged days"
+                icon={UserCheck}
+                iconColor="text-primary"
+                iconBg="bg-primary/15"
+                accentClass="border-t-2 border-t-primary bg-gradient-to-br from-primary/[0.06] to-card"
+              />
+              <MetricCard
+                title="Days Present"
+                value={staffPresentCount.toString()}
+                description="Verified on-campus duty"
+                icon={CheckCircle2}
+                iconColor="text-chart-2"
+                iconBg="bg-chart-2/15"
+                accentClass="border-t-2 border-t-chart-2 bg-gradient-to-br from-chart-2/[0.06] to-card"
+              />
+              <MetricCard
+                title="Days Absent"
+                value={staffAbsentCount.toString()}
+                description="Recorded absences"
+                icon={XCircle}
+                iconColor="text-destructive"
+                iconBg="bg-destructive/15"
+                accentClass="border-t-2 border-t-destructive bg-gradient-to-br from-destructive/[0.06] to-card"
+              />
+              <MetricCard
+                title="Late Arrivals"
+                value={staffLateCount.toString()}
+                description="Logged late check-ins"
+                icon={UimClock}
+                iconColor="text-chart-4"
+                iconBg="bg-chart-4/15"
+                accentClass="border-t-2 border-t-chart-4 bg-gradient-to-br from-chart-4/[0.06] to-card"
+              />
+            </div>
+
+            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+              <div className="px-4 py-2.5 bg-gradient-to-r from-primary/[0.06] via-muted/25 to-chart-5/[0.04] border-b border-border/60 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
+                  <span className="font-semibold text-foreground">
+                    Self-Submission for {selectedDate} ({getWeekdayName(getDayOfWeekFromIsoDate(selectedDate))})
+                  </span>
+                </div>
+                <Badge
+                  variant="outline"
+                  className="text-[10px] font-semibold py-0.5 px-2 bg-primary/10 text-primary border-primary/25"
+                >
+                  Personal Attendance Only &bull; Read-Only After Submit
+                </Badge>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+                  <div className="md:col-span-3 space-y-1.5">
+                    <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <UimCalender className="h-3.5 w-3.5 text-primary" />
+                      Select Date
+                    </Label>
+                    <DatePicker
+                      value={selectedDate}
+                      maxDate={todayStr}
+                      isDateDisabled={isDateWeekend}
+                      onChange={(val) => handleDateChange(val)}
+                      placeholder="Select weekday"
+                      className="h-10 rounded-xl bg-background/80 border-border/80 font-medium shadow-2xs"
+                    />
+                  </div>
+
+                  {myLogForSelectedDate ? (
+                    <div className="md:col-span-9 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-chart-2/30 bg-chart-2/10 px-4 py-3">
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="h-4 w-4 text-chart-2" />
+                          <span className="text-xs font-bold text-foreground">
+                            Attendance Already Submitted for {selectedDate}
+                          </span>
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] font-semibold ${getStatusBadgeTone(
+                              myLogForSelectedDate.status
+                            )}`}
+                          >
+                            {myLogForSelectedDate.status}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          {myLogForSelectedDate.checkIn
+                            ? `Submitted at ${new Date(myLogForSelectedDate.checkIn).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}`
+                            : "Recorded"}
+                          {myLogForSelectedDate.remarks ? ` • Note: ${myLogForSelectedDate.remarks}` : ""}
+                          {" • Teachers cannot update submitted faculty attendance."}
+                        </p>
+                      </div>
+                      <Badge variant="outline" className="text-[10px] bg-card text-muted-foreground">
+                        Locked
+                      </Badge>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="md:col-span-3 space-y-1.5">
+                        <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                          Attendance Status
+                        </Label>
+                        <ShadcnSelect
+                          value={myStaffStatus}
+                          onValueChange={(val) => setMyStaffStatus(val as AttendanceStatus)}
+                          className="w-full data-[size=default]:h-10 h-10 rounded-xl bg-background/80 border-border/80 text-xs font-medium"
+                          options={[
+                            { value: "PRESENT", label: "Present (Attended)" },
+                            { value: "LATE", label: "Late Arrival" },
+                            { value: "HALF_DAY", label: "Half Day" },
+                            { value: "EXCUSED", label: "Excused" },
+                            { value: "ABSENT", label: "Absent" },
+                          ]}
+                        />
+                      </div>
+
+                      <div className="md:col-span-4 space-y-1.5">
+                        <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                          Optional Note
+                        </Label>
+                        <Input
+                          type="text"
+                          value={myStaffRemarks}
+                          onChange={(e) => setMyStaffRemarks(e.target.value)}
+                          placeholder="Duty note (optional)..."
+                          className="h-10 rounded-xl text-xs bg-background/80 border-border/80"
+                        />
+                      </div>
+
+                      <div className="md:col-span-2 flex justify-end">
+                        <Button
+                          type="button"
+                          onClick={handleSubmitOwnTeacherAttendance}
+                          disabled={
+                            isSubmitting ||
+                            !currentTeacherStaff?.id ||
+                            selectedDate > todayStr ||
+                            isSelectedDateWeekend
+                          }
+                          className="h-10 w-full rounded-xl px-4 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs disabled:opacity-50"
+                        >
+                          <Save className="h-3.5 w-3.5 mr-1.5" />
+                          {isSubmitting ? "Submitting..." : "Submit"}
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </Card>
+
+            <Card className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+              <CardHeader className="pb-3.5 border-b border-border bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.06] flex flex-wrap items-center justify-between gap-2.5">
+                <div>
+                  <CardTitle className="text-base font-bold text-foreground">
+                    My Teacher Attendance History
+                  </CardTitle>
+                  <CardDescription className="text-xs text-muted-foreground">
+                    Personal faculty attendance records only. Other teachers&apos; records are hidden and updates are disabled.
+                  </CardDescription>
+                </div>
+                <Badge
+                  variant="outline"
+                  className="rounded-md px-2.5 py-0.5 text-[11px] bg-primary/12 text-primary border-primary/25"
+                >
+                  {teacherOwnLogs.length} Record(s)
+                </Badge>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
+                      <TableRow className="border-b border-border hover:bg-transparent">
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                          Date
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          Status
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                          Check-in Time
+                        </TableHead>
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pr-5">
+                          Remarks
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {teacherOwnLogs.length === 0 ? (
+                        <TableRow>
+                          <TableCell
+                            colSpan={4}
+                            className="text-center py-10 text-xs text-muted-foreground"
+                          >
+                            No personal faculty attendance records submitted yet.
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        teacherOwnLogs.map((row: any, idx: number) => (
+                          <TableRow
+                            key={row.id}
+                            className={`border-b border-border/50 ${
+                              idx % 2 === 1 ? "bg-muted/20" : "bg-card"
+                            }`}
+                          >
+                            <TableCell className="pl-5 text-xs font-medium">
+                              <Badge
+                                variant="outline"
+                                className="text-[11px] bg-chart-3/10 text-chart-3 border-chart-3/25 inline-flex items-center gap-1"
+                              >
+                                <UimCalender className="h-3 w-3" />
+                                {row.date ? new Date(row.date).toLocaleDateString("en-GB") : "-"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${getStatusBadgeTone(
+                                  row.status
+                                )}`}
+                              >
+                                {row.status}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {row.checkIn
+                                ? new Date(row.checkIn).toLocaleTimeString([], {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })
+                                : "-"}
+                            </TableCell>
+                            <TableCell className="pr-5 text-xs text-muted-foreground">
+                              {row.remarks || "-"}
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        );
+      })()}
+
+      {activeTab === "STAFF" && canModify && (
         <div className="space-y-6">
           {/* Variable-Color Metrics Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -2185,8 +2513,11 @@ export default function AttendanceModule() {
                     }}
                     className="w-full data-[size=default]:h-10 h-10 rounded-xl bg-background/70 border-border/80 text-xs font-medium shadow-2xs hover:border-primary/40 transition-colors"
                     options={[
-                      { value: "STUDENT", label: "Students Attendance" },
-                      { value: "STAFF", label: "Teachers & Staff Attendance" },
+                    { value: "STUDENT", label: "Students Attendance" },
+                    {
+                      value: "STAFF",
+                      label: isTeacher ? "My Teacher Attendance" : "Teachers & Staff Attendance",
+                    },
                     ]}
                   />
                 </div>
@@ -2299,10 +2630,12 @@ export default function AttendanceModule() {
                 <Table>
                   <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                     <TableRow className="border-b border-border hover:bg-transparent">
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[74px] text-center">
-                        Actions
-                      </TableHead>
-                      <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                      {(!isTeacher || historyTarget === "STUDENT") && (
+                        <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[74px] text-center">
+                          Actions
+                        </TableHead>
+                      )}
+                      <TableHead className={cn("text-[11px] font-bold uppercase tracking-wider text-foreground/80", isTeacher && historyTarget === "STAFF" && "pl-5")}>
                         Date
                       </TableHead>
                       <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
@@ -2360,117 +2693,119 @@ export default function AttendanceModule() {
                               idx % 2 === 1 ? "bg-muted/20" : "bg-card"
                             }`}
                           >
-                            <TableCell className="pl-5 text-center">
-                              <Popover
-                                open={isHistoryMenuOpen}
-                                onOpenChange={(open) =>
-                                  setOpenActionRowId(open ? historyPopoverKey : null)
-                                }
-                              >
-                                <PopoverTrigger
-                                  render={
-                                    <button
-                                      type="button"
-                                      aria-label={`Actions for ${name}`}
-                                      title="Attendance log actions"
-                                      className={cn(
-                                        "h-8 w-8 rounded-full border inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shadow-2xs mx-auto",
-                                        isHistoryMenuOpen
-                                          ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                                          : "bg-card border-border/90 text-muted-foreground hover:bg-primary/10 hover:border-primary/40 hover:text-primary"
-                                      )}
-                                    >
-                                      <MoreVertical className="h-4 w-4" />
-                                    </button>
+                            {(!isTeacher || historyTarget === "STUDENT") && (
+                              <TableCell className="pl-5 text-center">
+                                <Popover
+                                  open={isHistoryMenuOpen}
+                                  onOpenChange={(open) =>
+                                    setOpenActionRowId(open ? historyPopoverKey : null)
                                   }
-                                />
-                                <PopoverContent
-                                  align="start"
-                                  sideOffset={8}
-                                  className="w-60 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
                                 >
-                                  <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80 space-y-1">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
-                                        {historyTarget === "STUDENT" ? "Student Log" : "Faculty Log"}
-                                      </span>
-                                      <Badge
-                                        variant="outline"
-                                        className="text-[9px] px-1.5 py-0 font-semibold bg-card text-foreground"
+                                  <PopoverTrigger
+                                    render={
+                                      <button
+                                        type="button"
+                                        aria-label={`Actions for ${name}`}
+                                        title="Attendance log actions"
+                                        className={cn(
+                                          "h-8 w-8 rounded-full border inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shadow-2xs mx-auto",
+                                          isHistoryMenuOpen
+                                            ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                            : "bg-card border-border/90 text-muted-foreground hover:bg-primary/10 hover:border-primary/40 hover:text-primary"
+                                        )}
                                       >
-                                        {dateDisplay}
-                                      </Badge>
-                                    </div>
-                                    <div className="flex items-center justify-between gap-2">
-                                      <p className="text-xs font-semibold text-foreground truncate">
-                                        {name}
-                                      </p>
-                                      <Badge
-                                        variant="outline"
-                                        className={`text-[9px] px-1.5 py-0 font-semibold shrink-0 ${getStatusBadgeTone(
-                                          row.status
-                                        )}`}
-                                      >
-                                        {row.status}
-                                      </Badge>
-                                    </div>
-                                  </div>
-
-                                  <div className="p-1.5 space-y-0.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenActionRowId(null);
-                                        handleOpenEdit(row, historyTarget);
-                                      }}
-                                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
-                                    >
-                                      <div className="h-7 w-7 rounded-lg bg-primary/12 flex items-center justify-center shrink-0">
-                                        <WithiconsEditDuo className="h-3.5 w-3.5" />
-                                      </div>
-                                      <div className="min-w-0">
-                                        <p className="text-xs font-semibold text-foreground">
-                                          Edit Attendance Log
-                                        </p>
-                                        <p className="text-[10px] text-muted-foreground truncate">
-                                          Modify status, timing &amp; remarks
-                                        </p>
-                                      </div>
-                                    </button>
-
-                                    {canDelete && (
-                                      <div className="pt-1.5 mt-1 border-t border-border/70">
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setOpenActionRowId(null);
-                                            setDeletingRecord({
-                                              ...row,
-                                              _type: historyTarget,
-                                              label: `${name} (${dateDisplay})`,
-                                            });
-                                          }}
-                                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-destructive/12 transition-colors cursor-pointer"
+                                        <MoreVertical className="h-4 w-4" />
+                                      </button>
+                                    }
+                                  />
+                                  <PopoverContent
+                                    align="start"
+                                    sideOffset={8}
+                                    className="w-60 p-0 overflow-hidden rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl shadow-xl text-left"
+                                  >
+                                    <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/10 via-muted/40 to-transparent border-b border-border/80 space-y-1">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                                          {historyTarget === "STUDENT" ? "Student Log" : "Faculty Log"}
+                                        </span>
+                                        <Badge
+                                          variant="outline"
+                                          className="text-[9px] px-1.5 py-0 font-semibold bg-card text-foreground"
                                         >
-                                          <div className="h-7 w-7 rounded-lg bg-destructive/12 flex items-center justify-center shrink-0">
-                                            <IcTwotoneDelete className="h-3.5 w-3.5" />
-                                          </div>
-                                          <div className="min-w-0">
-                                            <p className="text-xs font-semibold text-destructive">
-                                              Delete Entry
-                                            </p>
-                                            <p className="text-[10px] text-muted-foreground truncate">
-                                              Remove attendance record
-                                            </p>
-                                          </div>
-                                        </button>
+                                          {dateDisplay}
+                                        </Badge>
                                       </div>
-                                    )}
-                                  </div>
-                                </PopoverContent>
-                              </Popover>
-                            </TableCell>
-                            <TableCell>
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="text-xs font-semibold text-foreground truncate">
+                                          {name}
+                                        </p>
+                                        <Badge
+                                          variant="outline"
+                                          className={`text-[9px] px-1.5 py-0 font-semibold shrink-0 ${getStatusBadgeTone(
+                                            row.status
+                                          )}`}
+                                        >
+                                          {row.status}
+                                        </Badge>
+                                      </div>
+                                    </div>
+
+                                    <div className="p-1.5 space-y-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionRowId(null);
+                                          handleOpenEdit(row, historyTarget);
+                                        }}
+                                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                                      >
+                                        <div className="h-7 w-7 rounded-lg bg-primary/12 flex items-center justify-center shrink-0">
+                                          <WithiconsEditDuo className="h-3.5 w-3.5" />
+                                        </div>
+                                        <div className="min-w-0">
+                                          <p className="text-xs font-semibold text-foreground">
+                                            Edit Attendance Log
+                                          </p>
+                                          <p className="text-[10px] text-muted-foreground truncate">
+                                            Modify status, timing &amp; remarks
+                                          </p>
+                                        </div>
+                                      </button>
+
+                                      {canDelete && (
+                                        <div className="pt-1.5 mt-1 border-t border-border/70">
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setOpenActionRowId(null);
+                                              setDeletingRecord({
+                                                ...row,
+                                                _type: historyTarget,
+                                                label: `${name} (${dateDisplay})`,
+                                              });
+                                            }}
+                                            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-destructive/12 transition-colors cursor-pointer"
+                                          >
+                                            <div className="h-7 w-7 rounded-lg bg-destructive/12 flex items-center justify-center shrink-0">
+                                              <IcTwotoneDelete className="h-3.5 w-3.5" />
+                                            </div>
+                                            <div className="min-w-0">
+                                              <p className="text-xs font-semibold text-destructive">
+                                                Delete Entry
+                                              </p>
+                                              <p className="text-[10px] text-muted-foreground truncate">
+                                                Remove attendance record
+                                              </p>
+                                            </div>
+                                          </button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </PopoverContent>
+                                </Popover>
+                              </TableCell>
+                            )}
+                            <TableCell className={cn(isTeacher && historyTarget === "STAFF" && "pl-5")}>
                               <Badge
                                 variant="outline"
                                 className="text-[11px] bg-chart-3/10 text-chart-3 border-chart-3/25 inline-flex items-center gap-1"
@@ -2819,12 +3154,16 @@ export default function AttendanceModule() {
               </div>
             </Card>
 
-            {/* Staff Attendance Summary */}
+            {/* Staff Attendance Summary (Admin: Institutional, Teacher: Personal Only) */}
             <Card className="rounded-xl border border-border border-t-2 border-t-primary bg-gradient-to-br from-primary/[0.05] to-card p-5 shadow-xs space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h4 className="text-sm font-bold text-foreground">Faculty Punctuality</h4>
-                  <p className="text-xs text-muted-foreground">Period duty adherence</p>
+                  <h4 className="text-sm font-bold text-foreground">
+                    {isTeacher ? "My Attendance Summary" : "Faculty Punctuality"}
+                  </h4>
+                  <p className="text-xs text-muted-foreground">
+                    {isTeacher ? "Personal duty adherence" : "Period duty adherence"}
+                  </p>
                 </div>
                 <Badge
                   variant="outline"

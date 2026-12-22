@@ -166,6 +166,7 @@ export async function GET(request: Request) {
     if (examGroupId) where.examGroupId = examGroupId;
     if (scope.isScoped) {
       where.studentId = { in: scope.studentIds };
+      where.isFinalized = true;
     } else {
       if (studentId) where.studentId = studentId;
       if (email) {

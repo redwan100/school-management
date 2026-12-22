@@ -138,10 +138,25 @@ export async function GET(request: Request) {
       studentWhere.studentId = { in: scope.studentIds };
     }
 
+    const callerRole = (request.headers.get("x-user-role") || "").trim().toUpperCase();
     const staffWhere: any = {
       tenantId,
       date: { gte: startDate, lte: endDate },
     };
+    if (callerRole === "TEACHER") {
+      const userId = (request.headers.get("x-user-id") || "").trim();
+      const userEmail = (request.headers.get("x-user-email") || "").trim().toLowerCase();
+      const orConds: Array<Record<string, unknown>> = [];
+      if (userId) orConds.push({ userId });
+      if (userEmail) orConds.push({ user: { email: userEmail } });
+      const selfStaff = orConds.length
+        ? await prisma.staffProfile.findFirst({
+            where: { tenantId, OR: orConds },
+            select: { id: true },
+          })
+        : null;
+      staffWhere.staffId = selfStaff ? selfStaff.id : "__NONE__";
+    }
 
     const [gradeLevels, rawStudentLogs, rawStaffLogs] = await Promise.all([
       prisma.gradeLevel.findMany({

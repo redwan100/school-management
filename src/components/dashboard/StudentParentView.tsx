@@ -1,8 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
 import { currencyFormatter } from "@/utils/currencyFormatter";
+import { calculateOverallGradeFromSubjects } from "@/lib/grading";
+import {
+  printResultSheet,
+  type PrintableResultRecord,
+  type PrintableResultSubjectRow,
+} from "@/lib/print-result-sheet";
+import {
+  printStudentMarksheets,
+  type PrintableMarksheetEntry,
+} from "@/lib/print-exam-marksheet";
+import { downloadMarksheetPdf, downloadResultSheetPdf } from "@/lib/download-academic-pdf";
 import {
   formatWeekendSummary,
   getIsoDateFromDbDate,
@@ -18,6 +30,7 @@ import {
   useGetHomeworkQuery,
   useSubmitHomeworkMutation,
   useGetExamsQuery,
+  useGetResultsQuery,
   useGetAttendanceQuery,
   useGetClassFeesQuery,
 } from "@/redux/api/baseApi";
@@ -39,6 +52,7 @@ import {
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
+import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDownloadDuocolorRoundIcon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -67,6 +81,11 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
 
   const { data: examsResponse } = useGetExamsQuery({
     tenantId: activeTenantId,
+  });
+
+  const { data: resultsResponse } = useGetResultsQuery({
+    tenantId: activeTenantId,
+    email: user?.email || undefined,
   });
 
   const { data: attendanceResponse } = useGetAttendanceQuery({
@@ -102,7 +121,169 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
 
   const allInvoices = invoicesResponse?.data || [];
   const homeworkList = homeworkResponse?.data || [];
-  const exams = examsResponse?.data || [];
+  const exams = useMemo(() => examsResponse?.data || [], [examsResponse?.data]);
+  const reportCards = useMemo(
+    () => (resultsResponse?.data || []).filter((rc: { isFinalized?: boolean }) => Boolean(rc?.isFinalized)),
+    [resultsResponse?.data]
+  );
+  const [selectedTranscriptId, setSelectedTranscriptId] = useState<string>("");
+
+  type DashboardTranscriptItem = {
+    key: string;
+    kind: "RESULT_SHEET" | "EXAM_MARKSHEET";
+    title: string;
+    totalObtained: number;
+    totalMax: number;
+    gpa: number;
+    letterGrade: string;
+    meritRank?: number | null;
+    remarks?: string | null;
+    subjectRows: Array<{
+      id: string;
+      subjectName: string;
+      subjectCode: string;
+      fullMarks: number;
+      obtained: number;
+      gradeLetter: string;
+      gradePoint: number;
+    }>;
+    rawReportCard?: PrintableResultRecord;
+    rawResultSubjectRows?: PrintableResultSubjectRow[];
+    rawMarksheetEntry?: PrintableMarksheetEntry;
+  };
+
+  const publishedTranscripts = useMemo<DashboardTranscriptItem[]>(() => {
+    const items: DashboardTranscriptItem[] = [];
+    const coveredExamGroupIds = new Set<string>();
+
+    for (const rc of reportCards) {
+      if (rc.examGroupId) coveredExamGroupIds.add(rc.examGroupId);
+      const rcMarks = (rc.student?.examMarks || []).filter(
+        (m: any) => m.examSchedule?.examGroupId === rc.examGroupId
+      );
+      const subjectRows = rcMarks.map((m: any) => ({
+        id: m.id,
+        subjectName: m.examSchedule?.subject?.name || "Subject",
+        subjectCode: m.examSchedule?.subject?.code || "SUB",
+        fullMarks: Number(m.examSchedule?.totalMarks || 100),
+        obtained: Number(m.marksObtained || 0),
+        gradeLetter: m.gradeLetter || "-",
+        gradePoint: Number(m.gradePoint || 0),
+      }));
+      const computedMax = subjectRows.reduce((sum: number, s: { fullMarks: number }) => sum + s.fullMarks, 0);
+      items.push({
+        key: `rc-${rc.id}`,
+        kind: "RESULT_SHEET",
+        title: rc.examGroup?.name || "Published Result Sheet",
+        totalObtained: Number(rc.totalMarks || 0),
+        totalMax: computedMax,
+        gpa: Number(rc.gpa || 0),
+        letterGrade: rc.letterGrade || "-",
+        meritRank: rc.meritRank,
+        remarks: rc.remarks,
+        subjectRows,
+        rawReportCard: rc,
+        rawResultSubjectRows: rcMarks,
+      });
+    }
+
+    for (const group of exams) {
+      if (!group?.isPublished || coveredExamGroupIds.has(group.id)) continue;
+      const groupMarks: any[] = [];
+      let sampleStudent: any = null;
+      for (const sch of group.schedules || []) {
+        for (const m of sch.marks || []) {
+          groupMarks.push({ ...m, schedule: sch, examGroupName: group.name });
+          if (!sampleStudent && m.student) sampleStudent = m.student;
+        }
+      }
+      if (groupMarks.length === 0) continue;
+      const subjectInputs = groupMarks.map((m) => ({
+        obtained: Number(m.marksObtained || 0),
+        max: Number(m.schedule?.totalMarks || 100),
+      }));
+      const totalMax = subjectInputs.reduce((sum, s) => sum + s.max, 0);
+      const summary = calculateOverallGradeFromSubjects(subjectInputs);
+      const percentage =
+        totalMax > 0 ? Math.min(100, Math.round((summary.totalMarks / totalMax) * 100)) : 0;
+
+      const entry: PrintableMarksheetEntry = {
+        studentId: sampleStudent?.id || "student",
+        student: sampleStudent,
+        marks: groupMarks,
+        examNames: [group.name || "Published Examination"],
+        totalObtained: summary.totalMarks,
+        totalMax,
+        percentage,
+        gpa: summary.gpa,
+        letterGrade: summary.letterGrade,
+      };
+
+      items.push({
+        key: `exam-${group.id}`,
+        kind: "EXAM_MARKSHEET",
+        title: group.name || "Published Examination",
+        totalObtained: summary.totalMarks,
+        totalMax,
+        gpa: summary.gpa,
+        letterGrade: summary.letterGrade,
+        subjectRows: groupMarks.map((m) => ({
+          id: m.id,
+          subjectName: m.schedule?.subject?.name || "Subject",
+          subjectCode: m.schedule?.subject?.code || "SUB",
+          fullMarks: Number(m.schedule?.totalMarks || 100),
+          obtained: Number(m.marksObtained || 0),
+          gradeLetter: m.gradeLetter || "-",
+          gradePoint: Number(m.gradePoint || 0),
+        })),
+        rawMarksheetEntry: entry,
+      });
+    }
+
+    return items;
+  }, [reportCards, exams]);
+
+  const activeTranscript = useMemo(() => {
+    if (publishedTranscripts.length === 0) return null;
+    return (
+      publishedTranscripts.find((t) => t.key === selectedTranscriptId) ||
+      publishedTranscripts[0]
+    );
+  }, [publishedTranscripts, selectedTranscriptId]);
+
+  const handlePrintTranscript = () => {
+    if (!activeTranscript) return;
+    const school = activeTenantName || "Ideal International School";
+    if (activeTranscript.kind === "RESULT_SHEET" && activeTranscript.rawReportCard) {
+      printResultSheet(
+        activeTranscript.rawReportCard,
+        activeTranscript.rawResultSubjectRows || [],
+        school
+      );
+      return;
+    }
+    if (activeTranscript.rawMarksheetEntry) {
+      printStudentMarksheets([activeTranscript.rawMarksheetEntry], school);
+    }
+  };
+
+  const handleDownloadTranscriptPdf = () => {
+    if (!activeTranscript) return;
+    const school = activeTenantName || "Ideal International School";
+    if (activeTranscript.kind === "RESULT_SHEET" && activeTranscript.rawReportCard) {
+      downloadResultSheetPdf(
+        activeTranscript.rawReportCard,
+        activeTranscript.rawResultSubjectRows || [],
+        school
+      );
+      toast.success("Result sheet PDF downloaded!");
+      return;
+    }
+    if (activeTranscript.rawMarksheetEntry) {
+      downloadMarksheetPdf(activeTranscript.rawMarksheetEntry, school);
+      toast.success("Marksheet PDF downloaded!");
+    }
+  };
   const weekendDays = normalizeWeekendDays(attendanceResponse?.weekendDays);
   const weekendDates = normalizeWeekendDates(attendanceResponse?.weekendDates);
   const weekendMonths = normalizeWeekendMonths(attendanceResponse?.weekendMonths);
@@ -248,9 +429,17 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
           icon={CheckCircle}
         />
         <MetricCard
-          title="Term GPA Score"
-          value="5.00 / 5.0"
-          description="Grade A+ (Distinction)"
+          title="Published Term GPA"
+          value={
+            publishedTranscripts[0]
+              ? `${publishedTranscripts[0].gpa.toFixed(2)} / 5.0`
+              : "Pending"
+          }
+          description={
+            publishedTranscripts[0]
+              ? `Grade ${publishedTranscripts[0].letterGrade} • ${publishedTranscripts[0].title}`
+              : "No published result yet"
+          }
           icon={Sparkles}
         />
         <MetricCard
@@ -340,56 +529,155 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
           </CardContent>
         </Card>
 
-        {/* Academic Marksheet / Report Card Preview */}
-        <Card className="rounded-xl border border-border bg-card text-card-foreground shadow-xs">
-          <CardHeader className="p-5 pb-3">
-            <div className="flex items-center justify-between">
+        {/* Published Academic Marksheet / Result Card */}
+        <Card className="rounded-xl border border-border bg-card text-card-foreground shadow-xs flex flex-col justify-between">
+          <CardHeader className="p-5 pb-3 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                   <FileText className="h-4 w-4 text-primary" />
-                  Term Marksheet & Evaluation
+                  Published Result &amp; Marksheet
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Automated marksheet generated from teacher examination marks
+                  Only published examination results for your profile are visible here
                 </CardDescription>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => window.print()}
-                className="h-8 gap-1.5 text-xs cursor-pointer"
-              >
-                <KubaiDuotonePrinter className="h-4 w-4 text-primary" />
-                Print PDF
-              </Button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {activeTranscript && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleDownloadTranscriptPdf}
+                      className="h-8 gap-1.5 px-3 text-xs cursor-pointer border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15"
+                    >
+                      <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
+                      Download PDF
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={handlePrintTranscript}
+                      className="h-8 gap-1.5 px-3 text-xs cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+                    >
+                      <KubaiDuotonePrinter className="h-3.5 w-3.5" />
+                      Print
+                    </Button>
+                  </>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onNavigate?.("results")}
+                  className="h-8 px-2.5 text-xs cursor-pointer"
+                >
+                  All Results
+                </Button>
+              </div>
             </div>
+
+            {publishedTranscripts.length > 1 && activeTranscript && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {publishedTranscripts.map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setSelectedTranscriptId(t.key)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      t.key === activeTranscript.key
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-muted/40 text-muted-foreground border-border hover:text-foreground"
+                    }`}
+                  >
+                    {t.title}
+                  </button>
+                ))}
+              </div>
+            )}
           </CardHeader>
-          <CardContent className="p-5 pt-0 space-y-3">
-            <div className="divide-y divide-border border border-border rounded-lg overflow-hidden text-xs">
-              <div className="flex justify-between p-3 bg-muted/50 font-semibold text-foreground">
-                <span>Subject</span>
-                <span>Marks</span>
-                <span>Grade Point</span>
+
+          <CardContent className="p-5 pt-0 space-y-3 flex-1">
+            {activeTranscript ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/20 bg-primary/[0.04] px-3.5 py-2.5 text-xs">
+                  <div className="flex items-center gap-2">
+                    <Badge variant="success" className="text-[10px]">
+                      Published
+                    </Badge>
+                    <span className="font-semibold text-foreground">{activeTranscript.title}</span>
+                  </div>
+                  <div className="flex items-center gap-3 font-semibold">
+                    <span className="text-muted-foreground">
+                      Total:{" "}
+                      <strong className="text-foreground">
+                        {activeTranscript.totalObtained}
+                        {activeTranscript.totalMax > 0 ? ` / ${activeTranscript.totalMax}` : ""}
+                      </strong>
+                    </span>
+                    <Badge variant="outline" className="text-[10px] border-primary/30 text-primary bg-card">
+                      GPA {activeTranscript.gpa.toFixed(2)} &bull; {activeTranscript.letterGrade}
+                    </Badge>
+                    {activeTranscript.meritRank && (
+                      <Badge variant="outline" className="text-[10px] bg-card">
+                        Rank #{activeTranscript.meritRank}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+
+                {activeTranscript.subjectRows.length > 0 ? (
+                  <div className="divide-y divide-border border border-border rounded-lg overflow-hidden text-xs">
+                    <div className="grid grid-cols-12 p-2.5 bg-muted/50 font-semibold text-foreground">
+                      <span className="col-span-6">Subject</span>
+                      <span className="col-span-3 text-center">Marks</span>
+                      <span className="col-span-3 text-right">Grade Point</span>
+                    </div>
+                    {activeTranscript.subjectRows.map((sub) => (
+                      <div key={sub.id} className="grid grid-cols-12 p-2.5 items-center">
+                        <span className="col-span-6 font-medium text-foreground truncate pr-2">
+                          {sub.subjectName}{" "}
+                          <span className="text-[10px] text-muted-foreground">({sub.subjectCode})</span>
+                        </span>
+                        <span className="col-span-3 text-center font-medium">
+                          {sub.obtained} / {sub.fullMarks}
+                        </span>
+                        <div className="col-span-3 flex justify-end">
+                          <Badge
+                            variant={sub.gradeLetter === "F" ? "destructive" : "success"}
+                            className="text-[10px]"
+                          >
+                            {sub.gradeLetter} ({sub.gradePoint.toFixed(1)})
+                          </Badge>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-lg border border-border bg-muted/30 text-center text-xs text-muted-foreground">
+                    Consolidated result summary published (Total Marks: {activeTranscript.totalObtained}, GPA:{" "}
+                    {activeTranscript.gpa.toFixed(2)}, Grade: {activeTranscript.letterGrade}). Click Download PDF for full transcript.
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="p-8 rounded-lg border border-dashed border-border bg-muted/20 text-center space-y-1.5">
+                <p className="text-xs font-semibold text-foreground">No Published Marksheets Yet</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Unpublished or draft exam marks are hidden. Your official marksheet will appear here as soon as your school publishes it.
+                </p>
               </div>
-              <div className="flex justify-between p-3 items-center">
-                <span>General Mathematics</span>
-                <span className="font-medium">95 / 100</span>
-                <Badge variant="success" className="text-[10px]">A+ (5.0)</Badge>
-              </div>
-              <div className="flex justify-between p-3 items-center">
-                <span>English Language</span>
-                <span className="font-medium">88 / 100</span>
-                <Badge variant="success" className="text-[10px]">A+ (5.0)</Badge>
-              </div>
-              <div className="flex justify-between p-3 items-center">
-                <span>General Science</span>
-                <span className="font-medium">92 / 100</span>
-                <Badge variant="success" className="text-[10px]">A+ (5.0)</Badge>
-              </div>
-            </div>
+            )}
           </CardContent>
           <CardFooter className="p-5 pt-0 border-t border-border text-xs text-muted-foreground">
-            <span className="pt-3 block">Academic remarks: &quot;Outstanding analytical aptitude and consistent participation.&quot;</span>
+            <span className="pt-3 block">
+              {activeTranscript?.remarks
+                ? `Academic remarks: "${activeTranscript.remarks}"`
+                : activeTranscript
+                ? "Click Download PDF to save or print your official A4 marksheet."
+                : "Contact your class teacher or examination office regarding result publication dates."}
+            </span>
           </CardFooter>
         </Card>
       </div>

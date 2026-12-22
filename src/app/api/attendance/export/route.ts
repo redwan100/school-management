@@ -131,10 +131,36 @@ export async function GET(request: Request) {
         );
       }
 
+      let teacherStaffId: string | null = null;
+      if (actor.actorRole === "TEACHER") {
+        const userId = (request.headers.get("x-user-id") || "").trim();
+        const userEmail = (request.headers.get("x-user-email") || "").trim().toLowerCase();
+        const orConds: Array<Record<string, unknown>> = [];
+        if (userId) orConds.push({ userId });
+        if (userEmail) orConds.push({ user: { email: userEmail } });
+        const selfStaff = orConds.length
+          ? await prisma.staffProfile.findFirst({
+              where: {
+                ...(tenantId ? { tenantId } : {}),
+                OR: orConds,
+              },
+              select: { id: true },
+            })
+          : null;
+        if (!selfStaff) {
+          return NextResponse.json(
+            { success: false, message: "Forbidden: Teacher profile not found." },
+            { status: 403 }
+          );
+        }
+        teacherStaffId = selfStaff.id;
+      }
+
       if (mode === "STAFF_SHEET") {
         const targetDate = dateStr || todayIso;
         const staffWhere: Record<string, unknown> = {};
         if (tenantId) staffWhere.tenantId = tenantId;
+        if (teacherStaffId) staffWhere.id = teacherStaffId;
         if (search) {
           staffWhere.OR = [
             { employeeId: { contains: search, mode: "insensitive" } },
@@ -220,6 +246,7 @@ export async function GET(request: Request) {
       // HISTORY_STAFF
       const staffLogWhere: Record<string, unknown> = {};
       if (tenantId) staffLogWhere.tenantId = tenantId;
+      if (teacherStaffId) staffLogWhere.staffId = teacherStaffId;
       if (dateStr) staffLogWhere.date = new Date(dateStr);
       if (search) {
         staffLogWhere.OR = [

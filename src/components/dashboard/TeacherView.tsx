@@ -26,7 +26,6 @@ import {
   CheckCircle2,
   AlertCircle,
   UserCheck,
-  LogOut,
 } from "lucide-react";
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
@@ -88,33 +87,42 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
     tenantId: activeTenantId,
   });
 
+  const staffList = staffResponse?.data || [];
+
+  // Match only the logged-in teacher's exact staff profile (never fall back to other staff)
+  const teacherProfile = staffList.find(
+    (s: any) =>
+      (user?.id && s.userId === user.id) ||
+      (user?.email && s.user?.email?.toLowerCase() === user.email.toLowerCase())
+  );
+
   const { data: attendanceResponse, refetch: refetchAttendance } = useGetAttendanceQuery({
     tenantId: activeTenantId,
     target: "STAFF",
+    staffId: teacherProfile?.id,
     date: todayStr,
   });
 
   const [submitAttendance, { isLoading: isClockingIn }] = useSubmitAttendanceMutation();
   const [clockFeedback, setClockFeedback] = useState("");
 
-  const staffList = staffResponse?.data || [];
   const staffAttendances = attendanceResponse?.data || [];
 
-  // Match the logged in teacher profile
-  const teacherProfile = staffList.find(
-    (s: any) => s.userId === user?.id || s.user?.email === user?.email
-  ) || staffList[0];
+  const myAttendanceToday = teacherProfile?.id
+    ? staffAttendances.find((a: any) => a.staffId === teacherProfile.id)
+    : undefined;
 
-  const myAttendanceToday = staffAttendances.find(
-    (a: any) => a.staffId === teacherProfile?.id
-  );
-
+  const isSubmittedToday = Boolean(myAttendanceToday);
   const isCheckedIn = Boolean(myAttendanceToday?.checkIn);
   const isCheckedOut = Boolean(myAttendanceToday?.checkOut);
 
   const handleClockIn = async () => {
     if (!teacherProfile?.id) {
       setClockFeedback("Staff profile not found for current session.");
+      return;
+    }
+    if (isSubmittedToday) {
+      setClockFeedback("Attendance for today is already submitted and cannot be updated.");
       return;
     }
     try {
@@ -128,34 +136,16 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
       }).unwrap();
 
       if (res?.success) {
-        setClockFeedback("Morning clock-in successfully logged at " + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + "!");
+        setClockFeedback(
+          "Today's attendance submitted at " +
+            new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) +
+            "!"
+        );
         refetchAttendance();
         setTimeout(() => setClockFeedback(""), 4000);
       }
     } catch (err: any) {
-      setClockFeedback(err?.data?.message || "Failed to log clock-in.");
-    }
-  };
-
-  const handleClockOut = async () => {
-    if (!teacherProfile?.id) return;
-    try {
-      const res = await submitAttendance({
-        type: "STAFF",
-        staffId: teacherProfile.id,
-        date: todayStr,
-        status: "PRESENT",
-        checkOut: new Date().toISOString(),
-        tenantId: activeTenantId || "ideal-school",
-      }).unwrap();
-
-      if (res?.success) {
-        setClockFeedback("Departure clock-out successfully logged at " + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + "!");
-        refetchAttendance();
-        setTimeout(() => setClockFeedback(""), 4000);
-      }
-    } catch (err: any) {
-      setClockFeedback(err?.data?.message || "Failed to log clock-out.");
+      setClockFeedback(err?.data?.message || "Failed to submit attendance.");
     }
   };
   const routines = routinesResponse?.data || [];
@@ -266,49 +256,40 @@ export default function TeacherView({ onNavigate }: TeacherViewProps) {
                 </h4>
                 <Badge
                   className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                    isCheckedIn
+                    isSubmittedToday
                       ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
                       : "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
                   }`}
                 >
-                  {isCheckedOut ? "Shift Completed" : isCheckedIn ? "Checked In • Active Duty" : "Clock-in Pending"}
+                  {isSubmittedToday
+                    ? `Submitted (${myAttendanceToday?.status || "PRESENT"})`
+                    : "Submission Pending"}
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                {isCheckedIn
-                  ? `Logged in at ${new Date(myAttendanceToday.checkIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${
-                      isCheckedOut ? ` • Checked out at ${new Date(myAttendanceToday.checkOut).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : " • On-campus duty"
-                    }`
-                  : `Official campus shift starts at 08:30 AM. Please clock-in upon campus entry.`}
+                {isSubmittedToday
+                  ? `Submitted${isCheckedIn ? ` at ${new Date(myAttendanceToday.checkIn).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}${
+                      isCheckedOut ? ` • Checked out at ${new Date(myAttendanceToday.checkOut).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""
+                    } • Read-only after submission`
+                  : `Submit your daily faculty attendance status upon arrival.`}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 self-end sm:self-center">
-            {!isCheckedIn ? (
+            {!isSubmittedToday ? (
               <Button
                 size="sm"
                 onClick={handleClockIn}
-                disabled={isClockingIn}
+                disabled={isClockingIn || !teacherProfile?.id}
                 className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white"
               >
                 <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" />
-                {isClockingIn ? "Clocking In..." : "Clock In for Today"}
-              </Button>
-            ) : !isCheckedOut ? (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleClockOut}
-                disabled={isClockingIn}
-                className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
-              >
-                <LogOut className="h-3.5 w-3.5 mr-1.5" />
-                {isClockingIn ? "Updating..." : "Clock Out"}
+                {isClockingIn ? "Submitting..." : "Submit Today's Attendance"}
               </Button>
             ) : (
               <Badge variant="outline" className="text-xs py-1 px-3 bg-muted/40">
-                Duty Finished
+                Attendance Submitted (Locked)
               </Badge>
             )}
           </div>

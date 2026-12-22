@@ -15,6 +15,19 @@ export async function GET(request: Request) {
 
     const where: any = {};
     if (tenantId) where.tenantId = tenantId;
+    if (scope.isScoped) {
+      where.OR = [
+        { isPublished: true },
+        {
+          reportCards: {
+            some: {
+              studentId: { in: scope.studentIds },
+              isFinalized: true,
+            },
+          },
+        },
+      ];
+    }
 
     const examGroups = await prisma.examGroup.findMany({
       where,
@@ -51,7 +64,9 @@ export async function GET(request: Request) {
           orderBy: [{ gradeLevel: { orderIndex: "asc" } }, { examDate: "asc" }, { startTime: "asc" }],
         },
         reportCards: {
-          ...(scope.isScoped ? { where: { studentId: { in: scope.studentIds } } } : {}),
+          ...(scope.isScoped
+            ? { where: { studentId: { in: scope.studentIds }, isFinalized: true } }
+            : {}),
           include: {
             student: { include: { user: { select: { name: true, email: true } } } },
           },
