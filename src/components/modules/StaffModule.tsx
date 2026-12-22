@@ -33,9 +33,16 @@ import {
   EyeOff,
   ShieldCheck,
   Trash2,
+  Loader2,
+  MoreVertical,
 } from "lucide-react";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
+import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
+import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDownloadDuocolorRoundIcon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -56,6 +63,7 @@ import { FormDialog } from "@/components/common/FormDialog";
 import { AddressFieldsCard } from "@/components/common/AddressFieldsCard";
 import { PhotoUploadField } from "@/components/common/PhotoUploadField";
 import { DocumentUploaderCard, type DocumentItem } from "@/components/common/DocumentUploaderCard";
+import { StaffImportModal } from "@/components/modules/StaffImportModal";
 
 const FALLBACK_ROLE_OPTIONS = [
   { id: "sys-teacher", label: "Teaching Faculty / Lecturer", baseRole: "TEACHER", isSystem: true },
@@ -190,20 +198,26 @@ function parseStaffMeta(raw?: string | null) {
 }
 
 export default function StaffModule() {
-  const { activeTenantId, activeTenantName, activeRole } = useAppSelector((state) => state.auth);
+  const { activeTenantId, activeTenantName, activeRole, user } = useAppSelector(
+    (state) => state.auth
+  );
   const canAdminManage = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
 
   // Filter & Search States
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [designationFilter, setDesignationFilter] = useState("");
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [openCsvMenu, setOpenCsvMenu] = useState(false);
+  const [openActionRowId, setOpenActionRowId] = useState<string | null>(null);
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
 
   // Modal State (Unified Create / Edit)
   const [formOpen, setFormOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<any | null>(null);
   const isEditMode = Boolean(editingStaff?.id);
 
-  const { data: staffResponse, isLoading } = useGetStaffQuery({
+  const { data: staffResponse, isLoading, refetch: refetchStaff } = useGetStaffQuery({
     tenantId: activeTenantId,
   });
   const { data: rolesResponse } = useGetStaffRolesQuery({
@@ -314,6 +328,47 @@ export default function StaffModule() {
     setSearchQuery("");
     setRoleFilter("ALL");
     setDesignationFilter("");
+  };
+
+  const handleExportCsv = async () => {
+    if (isExportingCsv) return;
+    setIsExportingCsv(true);
+    try {
+      const params = new URLSearchParams();
+      if (activeTenantId) params.append("tenantId", activeTenantId);
+      if (searchQuery.trim()) params.append("search", searchQuery.trim());
+      if (designationFilter.trim()) params.append("designation", designationFilter.trim());
+      if (roleFilter !== "ALL") params.append("roleLabel", roleFilter);
+
+      const res = await fetch(`/api/staff/export?${params.toString()}`, {
+        headers: {
+          ...(activeTenantId ? { "x-tenant-id": activeTenantId } : {}),
+          ...(activeRole ? { "x-user-role": activeRole } : {}),
+          ...(user?.id ? { "x-user-id": user.id } : {}),
+          ...(user?.email ? { "x-user-email": user.email } : {}),
+        },
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        throw new Error(errJson?.message || "Failed to export staff directory.");
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `staff-faculty-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success("Staff & Faculty directory exported to CSV!");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to export CSV.");
+    } finally {
+      setIsExportingCsv(false);
+    }
   };
 
   const resetFormFields = () => {
@@ -562,6 +617,15 @@ export default function StaffModule() {
             </Button>
           </div>
         }
+      />
+
+      {/* Bulk CSV Staff Import Modal */}
+      <StaffImportModal
+        open={showImportModal}
+        onOpenChange={setShowImportModal}
+        onImported={() => {
+          refetchStaff();
+        }}
       />
 
       {/* Unified Appoint / Edit Staff Form Dialog (Single Scroller + CSS Variable Colors) */}
@@ -1041,47 +1105,135 @@ export default function StaffModule() {
             )}
           </div>
 
-          {/* Search & Role Filter Bar */}
-          <div className="w-full p-3 rounded-xl border border-primary/20 bg-card/85 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-            <div className="relative sm:col-span-5">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary" />
-              <Input
-                placeholder="Search name, email, Emp ID, or phone..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-9 pl-8 text-xs bg-background border-border/80"
-              />
-            </div>
-
-            <div className="relative sm:col-span-4">
-              <Briefcase className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-chart-2" />
-              <Input
-                placeholder="Filter by designation or subject..."
-                value={designationFilter}
-                onChange={(e) => setDesignationFilter(e.target.value)}
-                className="h-9 pl-8 text-xs bg-background border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
-              />
-            </div>
-
-            <div className="sm:col-span-3 flex items-center gap-2">
-              <div className="h-7 w-7 rounded-md bg-chart-5/15 text-chart-5 flex items-center justify-center shrink-0">
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <ShadcnSelect
-                  value={roleFilter}
-                  onValueChange={setRoleFilter}
-                  className="bg-background border-border/80"
-                  options={[
-                    { value: "ALL", label: "All Roles" },
-                    ...staffRoles.map((opt) => ({
-                      value: opt.label,
-                      label: opt.label,
-                    })),
-                  ]}
+          {/* Search & Role Filter Bar + Import/Export Popover */}
+          <div className="w-full p-3 rounded-xl border border-primary/20 bg-card/90 shadow-xs flex flex-col lg:flex-row lg:items-center gap-2.5">
+            <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+              <div className="relative sm:col-span-5">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary pointer-events-none" />
+                <Input
+                  placeholder="Search name, email, Emp ID, or phone..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-9 pl-9 text-xs rounded-lg bg-background border-border/80"
                 />
               </div>
+
+              <div className="relative sm:col-span-4">
+                <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-chart-2 pointer-events-none" />
+                <Input
+                  placeholder="Filter by designation or subject..."
+                  value={designationFilter}
+                  onChange={(e) => setDesignationFilter(e.target.value)}
+                  className="h-9 pl-9 text-xs rounded-lg bg-background border-border/80 focus-visible:border-chart-2 focus-visible:ring-chart-2/25"
+                />
+              </div>
+
+              <div className="sm:col-span-3 flex items-center gap-2">
+                <div className="h-8 w-8 rounded-lg bg-chart-5/15 text-chart-5 border border-chart-5/25 flex items-center justify-center shrink-0">
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <ShadcnSelect
+                    value={roleFilter}
+                    onValueChange={setRoleFilter}
+                    className="h-9 bg-background border-border/80 rounded-lg text-xs"
+                    options={[
+                      { value: "ALL", label: "All Roles" },
+                      ...staffRoles.map((opt) => ({
+                        value: opt.label,
+                        label: opt.label,
+                      })),
+                    ]}
+                  />
+                </div>
+              </div>
             </div>
+
+            {canAdminManage && (
+              <div className="flex items-center justify-end lg:pl-2 lg:border-l border-border/60 shrink-0">
+                <Popover open={openCsvMenu} onOpenChange={setOpenCsvMenu}>
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        title="Import / Export Staff CSV"
+                        aria-label="Import or Export Staff CSV"
+                        className={cn(
+                          "h-9 w-9 rounded-lg cursor-pointer transition-colors shadow-xs",
+                          openCsvMenu
+                            ? "bg-primary text-primary-foreground border-primary hover:bg-primary/90 hover:text-primary-foreground"
+                            : "bg-background border-primary/30 text-primary hover:bg-primary/10 hover:border-primary/45"
+                        )}
+                      >
+                        {isExportingCsv ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <CooliconsDownloadDuocolorRound className="h-4 w-4" />
+                        )}
+                      </Button>
+                    }
+                  />
+                  <PopoverContent
+                    align="end"
+                    sideOffset={6}
+                    className="w-64 p-0 rounded-2xl border border-border/80 bg-popover shadow-xl overflow-hidden"
+                  >
+                    <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/[0.07] via-card to-card border-b border-border/70">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                        Staff &amp; Faculty CSV
+                      </p>
+                      <p className="text-xs font-semibold text-foreground mt-0.5">
+                        Bulk Import or Export Directory
+                      </p>
+                    </div>
+                    <div className="p-1.5 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenCsvMenu(false);
+                          setShowImportModal(true);
+                        }}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                      >
+                        <div className="h-8 w-8 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0">
+                          <KubaiDuotoneUpload className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-foreground">Import CSV</p>
+                          <p className="text-[10px] text-muted-foreground truncate">
+                            Upload spreadsheet to appoint or update
+                          </p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isExportingCsv}
+                        onClick={() => {
+                          setOpenCsvMenu(false);
+                          handleExportCsv();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-emerald-500/10 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <div className="h-8 w-8 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                          <KubaiDuotoneDownload className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                            {isExportingCsv ? "Exporting CSV..." : "Export CSV"}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground truncate">
+                            Download current filtered staff directory
+                          </p>
+                        </div>
+                      </button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              </div>
+            )}
           </div>
         </CardHeader>
 
@@ -1090,7 +1242,10 @@ export default function StaffModule() {
             <Table>
               <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                 <TableRow className="border-b border-border hover:bg-transparent">
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5">
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pl-5 w-[74px] text-center">
+                    Actions
+                  </TableHead>
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                     Employee
                   </TableHead>
                   <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
@@ -1105,11 +1260,8 @@ export default function StaffModule() {
                   <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
                     Base Salary
                   </TableHead>
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80">
+                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 pr-5">
                     Contact
-                  </TableHead>
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider text-foreground/80 text-right pr-5">
-                    Actions
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -1137,6 +1289,7 @@ export default function StaffModule() {
                       .toUpperCase();
                     const meta = parseStaffMeta(st.emergencyContact);
                     const roleTone = getRoleVariableTone(st.user?.role);
+                    const isMenuOpen = openActionRowId === st.id;
 
                     return (
                       <TableRow
@@ -1145,7 +1298,124 @@ export default function StaffModule() {
                           idx % 2 === 1 ? "bg-muted/20" : "bg-card"
                         }`}
                       >
-                        <TableCell className="py-3 pl-5">
+                        <TableCell className="py-3 pl-5 text-center">
+                          <Popover
+                            open={isMenuOpen}
+                            onOpenChange={(open) => setOpenActionRowId(open ? st.id : null)}
+                          >
+                            <PopoverTrigger
+                              render={
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="outline"
+                                  aria-label={`Actions for ${sName}`}
+                                  className={cn(
+                                    "h-8 w-8 rounded-full cursor-pointer transition-colors",
+                                    isMenuOpen
+                                      ? "bg-primary text-primary-foreground border-primary hover:bg-primary/90 hover:text-primary-foreground"
+                                      : "bg-card border-border/80 text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                                  )}
+                                >
+                                  <MoreVertical className="h-4 w-4" />
+                                </Button>
+                              }
+                            />
+                            <PopoverContent
+                              align="start"
+                              sideOffset={6}
+                              className="w-64 p-0 rounded-2xl border border-border/80 bg-popover shadow-xl overflow-hidden"
+                            >
+                              <div className="px-3.5 py-2.5 bg-gradient-to-r from-primary/[0.07] via-card to-card border-b border-border/70">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                                    Staff Actions
+                                  </span>
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[9px] font-semibold px-1.5 py-0"
+                                  >
+                                    {st.employeeId}
+                                  </Badge>
+                                </div>
+                                <p className="text-xs font-semibold text-foreground truncate mt-0.5">
+                                  {sName}
+                                </p>
+                              </div>
+
+                              <div className="p-1.5 space-y-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionRowId(null);
+                                    handleOpenEdit(st);
+                                  }}
+                                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-primary/10 transition-colors cursor-pointer"
+                                >
+                                  <div className="h-7 w-7 rounded-lg bg-primary/12 flex items-center justify-center shrink-0">
+                                    <WithiconsEditDuo className="h-3.5 w-3.5" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-foreground">
+                                      Edit Staff Info
+                                    </p>
+                                    <p className="text-[10px] text-muted-foreground truncate">
+                                      Update profile, salary &amp; role
+                                    </p>
+                                  </div>
+                                </button>
+
+                                {canAdminManage && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionRowId(null);
+                                      handleOpenResetPassword(st);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-amber-500/12 transition-colors cursor-pointer"
+                                  >
+                                    <div className="h-7 w-7 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                                      <KeyRound className="h-3.5 w-3.5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                                        Reset Password
+                                      </p>
+                                      <p className="text-[10px] text-muted-foreground truncate">
+                                        Set default or custom password
+                                      </p>
+                                    </div>
+                                  </button>
+                                )}
+
+                                <div className="pt-1.5 mt-1 border-t border-border/70">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionRowId(null);
+                                      setDeletingStaff(st);
+                                      setDeleteFeedback("");
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-destructive/12 transition-colors cursor-pointer"
+                                  >
+                                    <div className="h-7 w-7 rounded-lg bg-destructive/12 flex items-center justify-center shrink-0">
+                                      <IcTwotoneDelete className="h-3.5 w-3.5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-destructive">
+                                        Delete Staff
+                                      </p>
+                                      <p className="text-[10px] text-muted-foreground truncate">
+                                        Remove faculty/staff account
+                                      </p>
+                                    </div>
+                                  </button>
+                                </div>
+                              </div>
+                            </PopoverContent>
+                          </Popover>
+                        </TableCell>
+                        <TableCell className="py-3">
                           <div className="flex items-center gap-2.5">
                             <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/20 to-chart-5/20 text-primary border border-primary/25 font-bold text-[11px] flex items-center justify-center shrink-0 overflow-hidden">
                               {st.user?.avatarUrl ? (
@@ -1216,7 +1486,7 @@ export default function StaffModule() {
                             {currencyFormatter(st.baseSalary || 0)}
                           </Badge>
                         </TableCell>
-                        <TableCell className="py-3">
+                        <TableCell className="py-3 pr-5">
                           <div className="space-y-1">
                             <div className="flex items-center gap-1.5">
                               <span className="text-xs font-medium text-foreground">
@@ -1234,48 +1504,6 @@ export default function StaffModule() {
                                 {meta.fullAddress}
                               </p>
                             )}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right py-3 pr-5">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {canAdminManage && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                onClick={() => handleOpenResetPassword(st)}
-                                className="text-amber-600 dark:text-amber-400 border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 cursor-pointer"
-                                title="Reset teacher / staff password"
-                                aria-label={`Reset password for ${sName}`}
-                              >
-                                <KeyRound className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon-sm"
-                              onClick={() => handleOpenEdit(st)}
-                              className="text-primary border-primary/25 bg-primary/8 hover:bg-primary/15 cursor-pointer"
-                              title="Edit staff details"
-                              aria-label={`Edit ${sName}`}
-                            >
-                              <WithiconsEditDuo className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon-sm"
-                              onClick={() => {
-                                setDeletingStaff(st);
-                                setDeleteFeedback("");
-                              }}
-                              className="text-destructive border-destructive/25 bg-destructive/8 hover:bg-destructive/15 cursor-pointer"
-                              title="Delete staff record"
-                              aria-label={`Delete ${sName}`}
-                            >
-                              <IcTwotoneDelete className="h-3.5 w-3.5" />
-                            </Button>
                           </div>
                         </TableCell>
                       </TableRow>

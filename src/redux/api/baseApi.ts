@@ -294,6 +294,27 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["Staff", "User"],
     }),
+    importStaffCsv: builder.mutation<
+      {
+        success: boolean;
+        data?: {
+          totalRows: number;
+          createdCount: number;
+          updatedCount: number;
+          skippedCount: number;
+          errors: Array<{ row: number; email?: string; reason: string }>;
+        };
+        message: string;
+      },
+      FormData
+    >({
+      query: (formData) => ({
+        url: "/staff/import",
+        method: "POST",
+        body: formData,
+      }),
+      invalidatesTags: ["Staff", "Stats", "AuditLog"],
+    }),
 
     // Academics: Classes, Sections, Subjects
     getClasses: builder.query<any, { tenantId?: string | null }>({
@@ -1210,6 +1231,7 @@ export const {
   useCreateStaffRoleMutation,
   useDeleteStaffRoleMutation,
   useResetStaffPasswordMutation,
+  useImportStaffCsvMutation,
   useGetClassesQuery,
   useCreateAcademicEntityMutation,
   useUpdateAcademicEntityMutation,

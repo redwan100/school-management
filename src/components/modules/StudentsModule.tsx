@@ -28,6 +28,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
+import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
 import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDownloadDuocolorRoundIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
@@ -485,7 +486,7 @@ export default function StudentsModule() {
                         className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-emerald-500/10 transition-colors cursor-pointer disabled:opacity-50"
                       >
                         <div className="h-8 w-8 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                          <CooliconsDownloadDuocolorRound className="h-4 w-4" />
+                          <KubaiDuotoneDownload className="h-4 w-4" />
                         </div>
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">

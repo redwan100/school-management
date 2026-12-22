@@ -42,7 +42,7 @@ import {
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
-import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDownloadDuocolorRoundIcon";
+import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
@@ -2627,7 +2627,7 @@ export default function ExpenseTrackerModule() {
                 }
                 className="h-9 px-3 text-xs font-semibold gap-1.5 cursor-pointer"
               >
-                <CooliconsDownloadDuocolorRound className="h-3.5 w-3.5" />
+                <KubaiDuotoneDownload className="h-3.5 w-3.5" />
                 Export Excel / CSV
               </Button>
               <Button
