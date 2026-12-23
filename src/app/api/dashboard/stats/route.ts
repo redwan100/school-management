@@ -33,20 +33,47 @@ export async function GET(request: Request) {
     const tenantIdParam = searchParams.get("tenantId");
     const role = searchParams.get("role") || "SCHOOL_ADMIN";
 
-    // 1. Super Admin Global SaaS Stats
+    // 1. Super Admin Stats (supports tenant-scoped view when tenantId is provided, plus SaaS totals)
     if (role === "SUPER_ADMIN") {
+      const scopedTenantId = tenantIdParam ? await resolveTenantId(tenantIdParam) : "";
+      const tenantScopeWhere = scopedTenantId ? { tenantId: scopedTenantId } : {};
+
       const [
         totalTenants,
         totalUsers,
         totalStudents,
         totalTeachers,
+        totalStaff,
+        publishedNoticesCount,
+        feeAggregate,
+        paymentAggregate,
         activeSubscriptions,
         recentTenants,
       ] = await Promise.all([
         prisma.tenant.count(),
         prisma.user.count(),
-        prisma.studentProfile.count(),
-        prisma.staffProfile.count({ where: { user: { role: "TEACHER" } } }),
+        prisma.studentProfile.count({ where: tenantScopeWhere }),
+        prisma.staffProfile.count({
+          where: {
+            ...tenantScopeWhere,
+            user: { role: "TEACHER" },
+          },
+        }),
+        prisma.staffProfile.count({ where: tenantScopeWhere }),
+        prisma.notice.count({ where: tenantScopeWhere }),
+        prisma.studentInvoice.aggregate({
+          where: tenantScopeWhere,
+          _sum: {
+            totalAmount: true,
+            paidAmount: true,
+          },
+        }),
+        prisma.paymentTransaction.aggregate({
+          where: tenantScopeWhere,
+          _sum: {
+            amount: true,
+          },
+        }),
         prisma.tenant.count({ where: { subscriptionStatus: "ACTIVE" } }),
         prisma.tenant.findMany({
           take: 5,
@@ -57,14 +84,27 @@ export async function GET(request: Request) {
         }),
       ]);
 
+      const totalBilled = Number(feeAggregate._sum.totalAmount || 0);
+      const paidFromInvoices = Number(feeAggregate._sum.paidAmount || 0);
+      const paidFromTransactions = Number(paymentAggregate._sum.amount || 0);
+      const collectedRevenue = Math.max(paidFromInvoices, paidFromTransactions);
+      const pendingDues = Math.max(0, totalBilled - collectedRevenue);
+
       return NextResponse.json({
         success: true,
-        scope: "GLOBAL_SAAS",
+        scope: scopedTenantId ? "TENANT_ISOLATED" : "GLOBAL_SAAS",
         stats: {
           totalTenants,
           totalUsers,
           totalStudents,
           totalTeachers,
+          totalStaff,
+          publishedNoticesCount,
+          totalBilled,
+          collectedRevenue,
+          collectedFees: collectedRevenue,
+          totalRevenue: collectedRevenue,
+          pendingDues,
           activeSubscriptions,
           mrr: totalTenants * 12500,
           recentTenants,

@@ -96,6 +96,10 @@ const REEL_DIGITS = [
 ];
 const CELL_EM = 1.18;
 
+function indexToYPercent(index: number): number {
+  return -(index / REEL_DIGITS.length) * 100;
+}
+
 interface RollingDigitSlotProps {
   digit: number;
   totalNumeric: number;
@@ -112,9 +116,8 @@ function RollingDigitSlot({
   duration,
 }: RollingDigitSlotProps) {
   const reelRef = useRef<HTMLSpanElement | null>(null);
-  const currentIndexRef = useRef<number>(10);
+  const settledDigitRef = useRef<number | null>(null);
   const prevTotalRef = useRef<number>(totalNumeric);
-  const isFirstRenderRef = useRef<boolean>(true);
 
   useGSAP(
     () => {
@@ -124,36 +127,40 @@ function RollingDigitSlot({
       const direction: 1 | -1 = totalNumeric >= prevTotalRef.current ? 1 : -1;
       prevTotalRef.current = totalNumeric;
 
+      const restIndex = 10 + digit;
       const prefersReducedMotion =
         typeof window !== "undefined" &&
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-      const restIndex = 10 + digit;
-
       if (prefersReducedMotion) {
-        currentIndexRef.current = restIndex;
-        gsap.set(reel, { y: `${-restIndex * CELL_EM}em` });
-        isFirstRenderRef.current = false;
+        settledDigitRef.current = digit;
+        gsap.set(reel, { yPercent: indexToYPercent(restIndex) });
         return;
       }
 
-      if (isFirstRenderRef.current) {
-        isFirstRenderRef.current = false;
-        const startIdx = 10;
-        const targetIdx = spinCycle ? 20 + digit : 10 + digit;
-        currentIndexRef.current = restIndex;
+      // First mount (StrictMode-safe: settledDigitRef updates ONLY after completion)
+      if (settledDigitRef.current === null) {
+        if (digit === 0 && !spinCycle) {
+          settledDigitRef.current = 0;
+          gsap.set(reel, { yPercent: indexToYPercent(restIndex) });
+          return;
+        }
+
+        const startIdx = 0;
+        const targetIdx = spinCycle ? 10 + digit : digit;
 
         gsap.fromTo(
           reel,
-          { y: `${-startIdx * CELL_EM}em` },
+          { yPercent: indexToYPercent(startIdx) },
           {
-            y: `${-targetIdx * CELL_EM}em`,
-            duration: Math.max(0.75, duration + staggerIndex * 0.09),
+            yPercent: indexToYPercent(targetIdx),
+            duration: Math.max(0.75, duration + staggerIndex * 0.08),
             ease: "expo.out",
             overwrite: "auto",
             onComplete: () => {
+              settledDigitRef.current = digit;
               if (reelRef.current) {
-                gsap.set(reelRef.current, { y: `${-restIndex * CELL_EM}em` });
+                gsap.set(reelRef.current, { yPercent: indexToYPercent(restIndex) });
               }
             },
           }
@@ -161,9 +168,13 @@ function RollingDigitSlot({
         return;
       }
 
-      const prevDigit = currentIndexRef.current % 10;
-      if (prevDigit === digit) return;
+      const prevDigit = settledDigitRef.current;
+      if (prevDigit === digit) {
+        gsap.set(reel, { yPercent: indexToYPercent(restIndex) });
+        return;
+      }
 
+      const startIdx = 10 + prevDigit;
       let targetIdx = 10 + digit;
       if (direction > 0 && digit < prevDigit) {
         targetIdx = 20 + digit;
@@ -171,20 +182,18 @@ function RollingDigitSlot({
         targetIdx = digit;
       }
 
-      const startIdx = 10 + prevDigit;
-      currentIndexRef.current = restIndex;
-
       gsap.fromTo(
         reel,
-        { y: `${-startIdx * CELL_EM}em` },
+        { yPercent: indexToYPercent(startIdx) },
         {
-          y: `${-targetIdx * CELL_EM}em`,
+          yPercent: indexToYPercent(targetIdx),
           duration: Math.max(0.55, duration * 0.7 + staggerIndex * 0.05),
           ease: "power3.out",
           overwrite: "auto",
           onComplete: () => {
+            settledDigitRef.current = digit;
             if (reelRef.current) {
-              gsap.set(reelRef.current, { y: `${-restIndex * CELL_EM}em` });
+              gsap.set(reelRef.current, { yPercent: indexToYPercent(restIndex) });
             }
           },
         }
@@ -201,7 +210,6 @@ function RollingDigitSlot({
       <span
         ref={reelRef}
         className="flex flex-col items-center will-change-transform"
-        style={{ transform: `translateY(${-10 * CELL_EM}em)` }}
       >
         {REEL_DIGITS.map((num, idx) => (
           <span

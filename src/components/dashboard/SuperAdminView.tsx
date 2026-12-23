@@ -2,7 +2,13 @@
 
 import { useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
-import { useGetDashboardStatsQuery, useGetStudentsQuery, useGetStaffQuery, useGetNoticesQuery } from "@/redux/api/baseApi";
+import {
+  useGetDashboardStatsQuery,
+  useGetStudentsQuery,
+  useGetStaffQuery,
+  useGetNoticesQuery,
+  useGetInvoicesQuery,
+} from "@/redux/api/baseApi";
 import {
   ShieldCheck,
   Users,
@@ -41,15 +47,36 @@ export default function SuperAdminView({ onNavigate }: SuperAdminViewProps) {
   const { data: studentsRes } = useGetStudentsQuery({ tenantId: activeTenantId });
   const { data: staffRes } = useGetStaffQuery({ tenantId: activeTenantId });
   const { data: noticesRes } = useGetNoticesQuery({ tenantId: activeTenantId });
+  const { data: invoicesRes } = useGetInvoicesQuery({ tenantId: activeTenantId });
 
   const students = studentsRes?.data || [];
   const staff = staffRes?.data || [];
   const notices = noticesRes?.data || [];
+  const invoices = invoicesRes?.data || [];
   const stats = statsData?.stats || {};
 
-  const totalStudents = stats.totalStudents ?? students.length;
-  const totalStaff = stats.totalTeachers ?? staff.length;
-  const totalRevenue = stats.totalRevenue ?? stats.collectedFees ?? 0;
+  const invoiceCollectedSum = invoices.reduce(
+    (sum: number, inv: { paidAmount?: number | string }) =>
+      sum + Number(inv.paidAmount || 0),
+    0
+  );
+
+  const totalStudents = studentsRes?.data
+    ? studentsRes?.pagination?.total ?? students.length
+    : stats.totalStudents ?? 0;
+  const totalStaff = staffRes?.data
+    ? staff.length
+    : stats.totalStaff ?? stats.totalTeachers ?? 0;
+  const totalRevenue =
+    invoicesRes?.data
+      ? Math.max(
+          invoiceCollectedSum,
+          Number(stats.collectedRevenue ?? stats.collectedFees ?? 0)
+        )
+      : Number(stats.collectedRevenue ?? stats.collectedFees ?? stats.totalRevenue ?? 0);
+  const totalNotices = noticesRes?.data
+    ? notices.length
+    : stats.publishedNoticesCount ?? 0;
 
   const quickModules = [
     {
@@ -162,7 +189,7 @@ export default function SuperAdminView({ onNavigate }: SuperAdminViewProps) {
         />
         <MetricCard
           title="Published Notices"
-          value={notices.length}
+          value={totalNotices}
           subtitle="Active campus circulars"
           icon={Bell}
         />

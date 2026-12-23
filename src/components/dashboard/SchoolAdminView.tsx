@@ -98,13 +98,13 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
   const [formMsg, setFormMsg] = useState("");
 
   const stats = statsResponse?.stats || {
-    totalStudents: 2,
-    totalStaff: 2,
-    totalClasses: 2,
-    dailyAttendanceRate: 94.6,
-    totalRevenue: 185000,
-    collectedRevenue: 142000,
-    pendingDues: 43000,
+    totalStudents: 0,
+    totalStaff: 0,
+    totalClasses: 0,
+    dailyAttendanceRate: 0,
+    totalRevenue: 0,
+    collectedRevenue: 0,
+    pendingDues: 0,
     notices: [],
   };
 
