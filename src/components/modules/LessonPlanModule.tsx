@@ -33,6 +33,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { Switch } from "@/components/ui/switch";
 import { FormDialog } from "@/components/common/FormDialog";
+import { AnimatedNumber } from "@/components/common/AnimatedNumber";
 import AiTeachingAssistantPanel from "@/components/modules/AiTeachingAssistantPanel";
 
 export default function LessonPlanModule() {
@@ -235,7 +236,7 @@ export default function LessonPlanModule() {
             <div className="space-y-1">
               <p className="text-xs font-semibold text-muted-foreground">Total Lesson Plans</p>
               <div className="text-3xl font-extrabold tracking-tight text-foreground">
-                {lessons.length}
+                <AnimatedNumber value={lessons.length} />
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary border border-primary/20 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -251,7 +252,7 @@ export default function LessonPlanModule() {
             <div className="space-y-1">
               <p className="text-xs font-semibold text-muted-foreground">Syllabus Completion</p>
               <div className="text-3xl font-extrabold tracking-tight text-foreground">
-                {progressPercent}%
+                <AnimatedNumber value={`${progressPercent}%`} />
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-chart-2/15 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -277,7 +278,7 @@ export default function LessonPlanModule() {
             <div className="space-y-1">
               <p className="text-xs font-semibold text-muted-foreground">Upcoming Lectures</p>
               <div className="text-3xl font-extrabold tracking-tight text-foreground">
-                {pendingCount}
+                <AnimatedNumber value={pendingCount} />
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-chart-4/15 text-chart-4 border border-chart-4/30 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">

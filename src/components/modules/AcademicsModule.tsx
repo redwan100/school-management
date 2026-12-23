@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { FormDialog } from "@/components/common/FormDialog";
+import { AnimatedNumber } from "@/components/common/AnimatedNumber";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
 import ClassSubjectManager from "@/components/modules/ClassSubjectManager";
 
@@ -322,7 +323,7 @@ export default function AcademicsModule() {
             <div className="space-y-1">
               <p className="text-xs font-semibold text-muted-foreground">Active Classes</p>
               <div className="text-3xl font-extrabold tracking-tight text-foreground">
-                {classes.length}
+                <AnimatedNumber value={classes.length} />
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary border border-primary/20 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -343,7 +344,7 @@ export default function AcademicsModule() {
             <div className="space-y-1">
               <p className="text-xs font-semibold text-muted-foreground">Total Sections &amp; Subjects</p>
               <div className="text-3xl font-extrabold tracking-tight text-foreground">
-                {totalSectionsCount}
+                <AnimatedNumber value={totalSectionsCount} />
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-chart-2/15 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -366,7 +367,7 @@ export default function AcademicsModule() {
             <div className="space-y-1">
               <p className="text-xs font-semibold text-muted-foreground">Scheduled Routine Periods</p>
               <div className="text-3xl font-extrabold tracking-tight text-foreground">
-                {routines.length}
+                <AnimatedNumber value={routines.length} />
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-chart-5/15 text-chart-5 border border-chart-5/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">

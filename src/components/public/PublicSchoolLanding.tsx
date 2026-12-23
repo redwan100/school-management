@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { FormDialog } from "@/components/common/FormDialog";
+import { AnimatedNumber } from "@/components/common/AnimatedNumber";
 import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import {
@@ -219,25 +220,25 @@ export default function PublicSchoolLanding() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-border/70">
                   <div>
                     <p className="text-xl sm:text-2xl font-extrabold text-foreground">
-                      {isLoading ? "—" : `${stats.students}+`}
+                      {isLoading ? "—" : <AnimatedNumber value={`${stats.students}+`} />}
                     </p>
                     <p className="text-[11px] text-muted-foreground font-medium">Enrolled Learners</p>
                   </div>
                   <div>
                     <p className="text-xl sm:text-2xl font-extrabold text-foreground">
-                      {isLoading ? "—" : `${stats.faculty}+`}
+                      {isLoading ? "—" : <AnimatedNumber value={`${stats.faculty}+`} />}
                     </p>
                     <p className="text-[11px] text-muted-foreground font-medium">Expert Faculty</p>
                   </div>
                   <div>
                     <p className="text-xl sm:text-2xl font-extrabold text-foreground">
-                      {isLoading ? "—" : stats.classes}
+                      {isLoading ? "—" : <AnimatedNumber value={stats.classes} />}
                     </p>
                     <p className="text-[11px] text-muted-foreground font-medium">Academic Grades</p>
                   </div>
                   <div>
                     <p className="text-xl sm:text-2xl font-extrabold text-foreground">
-                      {isLoading ? "—" : `${stats.libraryBooks}+`}
+                      {isLoading ? "—" : <AnimatedNumber value={`${stats.libraryBooks}+`} />}
                     </p>
                     <p className="text-[11px] text-muted-foreground font-medium">Library Books</p>
                   </div>

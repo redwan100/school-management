@@ -1,6 +1,7 @@
 import React from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { AnimatedNumber } from "@/components/common/AnimatedNumber";
 
 interface MetricCardProps {
   title: string;
@@ -40,7 +41,9 @@ export function MetricCard({
         </div>
 
         <div className="mt-3">
-          <div className="text-2xl font-bold tracking-tight text-foreground">{value}</div>
+          <div className="text-2xl font-bold tracking-tight text-foreground">
+            <AnimatedNumber value={value} />
+          </div>
           <div className="mt-1 flex items-center gap-2">
             {trend && (
               <Badge

@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
 import { useAppSelector } from "@/redux/hooks";
 import {
   LayoutDashboard,
@@ -54,6 +56,273 @@ interface AppSidebarProps {
   onMobileClose?: () => void;
 }
 
+gsap.registerPlugin(useGSAP);
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+  );
+}
+
+interface SidebarNavLinkProps {
+  item: NavItem;
+  isActive: boolean;
+  collapsed: boolean;
+  onSelect: () => void;
+}
+
+function SidebarNavLink({
+  item,
+  isActive,
+  collapsed,
+  onSelect,
+}: SidebarNavLinkProps) {
+  const linkRef = useRef<HTMLAnchorElement | null>(null);
+  const iconWrapRef = useRef<HTMLSpanElement | null>(null);
+  const Icon = item.icon;
+  const href = getRouteForTab(item.id);
+
+  const handleMouseEnter = () => {
+    if (prefersReducedMotion()) return;
+    if (linkRef.current) {
+      gsap.to(linkRef.current, {
+        x: collapsed ? 0 : 4,
+        y: collapsed ? -1 : 0,
+        duration: 0.22,
+        ease: "power2.out",
+        overwrite: "auto",
+      });
+    }
+    if (iconWrapRef.current) {
+      gsap.to(iconWrapRef.current, {
+        scale: 1.15,
+        rotation: collapsed ? 0 : -6,
+        duration: 0.24,
+        ease: "back.out(2.2)",
+        overwrite: "auto",
+      });
+    }
+  };
+
+  const handleMouseLeave = () => {
+    if (prefersReducedMotion()) return;
+    if (linkRef.current) {
+      gsap.to(linkRef.current, {
+        x: 0,
+        y: 0,
+        duration: 0.2,
+        ease: "power2.out",
+        overwrite: "auto",
+      });
+    }
+    if (iconWrapRef.current) {
+      gsap.to(iconWrapRef.current, {
+        scale: 1,
+        rotation: 0,
+        duration: 0.2,
+        ease: "power2.out",
+        overwrite: "auto",
+      });
+    }
+  };
+
+  if (collapsed) {
+    return (
+      <Link
+        ref={linkRef}
+        href={href}
+        title={item.label}
+        aria-label={item.label}
+        aria-current={isActive ? "page" : undefined}
+        onClick={onSelect}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        className={`w-full h-9 flex items-center justify-center rounded-lg transition-colors duration-150 cursor-pointer relative ${
+          isActive
+            ? "bg-primary/12 text-primary shadow-2xs"
+            : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+        }`}
+      >
+        <span ref={iconWrapRef} className="inline-flex items-center justify-center">
+          <Icon
+            className={`h-4 w-4 shrink-0 ${
+              isActive ? "text-primary" : "text-muted-foreground"
+            }`}
+          />
+        </span>
+        {isActive && (
+          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
+        )}
+      </Link>
+    );
+  }
+
+  return (
+    <Link
+      ref={linkRef}
+      href={href}
+      aria-current={isActive ? "page" : undefined}
+      onClick={onSelect}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className={`sidebar-nav-item w-full h-9 flex items-center gap-2.5 px-3 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer ${
+        isActive
+          ? "bg-primary/10 text-primary font-semibold"
+          : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+      }`}
+    >
+      <span ref={iconWrapRef} className="inline-flex items-center justify-center shrink-0">
+        <Icon
+          className={`h-4 w-4 shrink-0 ${
+            isActive ? "text-primary" : "text-muted-foreground"
+          }`}
+        />
+      </span>
+      <span className="flex-1 text-left truncate">{item.label}</span>
+      {isActive && <div className="h-1.5 w-1.5 rounded-full bg-primary" />}
+    </Link>
+  );
+}
+
+interface SidebarNavGroupProps {
+  group: NavGroup;
+  isOpen: boolean;
+  currentTab: string;
+  onToggle: () => void;
+  onSelectItem: (tabId: string) => void;
+}
+
+function SidebarNavGroup({
+  group,
+  isOpen,
+  currentTab,
+  onToggle,
+  onSelectItem,
+}: SidebarNavGroupProps) {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const chevronRef = useRef<SVGSVGElement | null>(null);
+  const isFirstMountRef = useRef(true);
+  const hasActiveInGroup = group.items.some((item) => item.id === currentTab);
+
+  useGSAP(
+    () => {
+      const content = contentRef.current;
+      const chevron = chevronRef.current;
+      if (!content) return;
+
+      if (isFirstMountRef.current || prefersReducedMotion()) {
+        isFirstMountRef.current = false;
+        gsap.set(content, {
+          height: isOpen ? "auto" : 0,
+          opacity: isOpen ? 1 : 0,
+        });
+        if (chevron) {
+          gsap.set(chevron, { rotation: isOpen ? 0 : -90 });
+        }
+        return;
+      }
+
+      if (chevron) {
+        gsap.to(chevron, {
+          rotation: isOpen ? 0 : -90,
+          duration: 0.28,
+          ease: "power2.out",
+          overwrite: "auto",
+        });
+      }
+
+      if (isOpen) {
+        gsap.killTweensOf(content);
+        gsap.fromTo(
+          content,
+          { height: content.offsetHeight, opacity: Number(gsap.getProperty(content, "opacity")) || 0 },
+          {
+            height: "auto",
+            opacity: 1,
+            duration: 0.34,
+            ease: "power3.out",
+            overwrite: "auto",
+          }
+        );
+
+        const items = content.querySelectorAll(".sidebar-nav-item");
+        if (items.length > 0) {
+          gsap.fromTo(
+            items,
+            { y: -6, opacity: 0 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.24,
+              stagger: 0.025,
+              ease: "power2.out",
+              clearProps: "transform",
+              overwrite: "auto",
+            }
+          );
+        }
+      } else {
+        gsap.killTweensOf(content);
+        gsap.to(content, {
+          height: 0,
+          opacity: 0,
+          duration: 0.26,
+          ease: "power2.inOut",
+          overwrite: "auto",
+        });
+      }
+    },
+    { dependencies: [isOpen], scope: wrapperRef }
+  );
+
+  return (
+    <div ref={wrapperRef} className="space-y-1">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        onMouseEnter={() => {
+          if (prefersReducedMotion() || !chevronRef.current) return;
+          gsap.to(chevronRef.current, { scale: 1.15, duration: 0.18, ease: "power2.out" });
+        }}
+        onMouseLeave={() => {
+          if (prefersReducedMotion() || !chevronRef.current) return;
+          gsap.to(chevronRef.current, { scale: 1, duration: 0.18, ease: "power2.out" });
+        }}
+        className="w-full px-3 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/40 transition-colors cursor-pointer rounded-md"
+      >
+        <span className="flex items-center gap-1.5 truncate">
+          {group.title}
+          {!isOpen && hasActiveInGroup && (
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+          )}
+        </span>
+        <ChevronDown ref={chevronRef} className="h-3.5 w-3.5 shrink-0" />
+      </button>
+
+      <div
+        ref={contentRef}
+        aria-hidden={!isOpen}
+        className={`overflow-hidden ${isOpen ? "" : "pointer-events-none"}`}
+      >
+        <div className="space-y-0.5 pt-0.5">
+          {group.items.map((item) => (
+            <SidebarNavLink
+              key={item.id}
+              item={item}
+              isActive={currentTab === item.id}
+              collapsed={false}
+              onSelect={() => onSelectItem(item.id)}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function AppSidebar({
   currentTab,
   onTabChange,
@@ -69,14 +338,42 @@ export default function AppSidebar({
     community: true,
   });
   const [showCreateClass, setShowCreateClass] = useState(false);
+  const desktopAsideRef = useRef<HTMLElement | null>(null);
+  const isInitialWidthRef = useRef(true);
+
+  useGSAP(
+    () => {
+      const aside = desktopAsideRef.current;
+      if (!aside) return;
+      const targetWidth = isCollapsed ? 74 : 256;
+      if (isInitialWidthRef.current || prefersReducedMotion()) {
+        isInitialWidthRef.current = false;
+        gsap.set(aside, { width: targetWidth });
+        return;
+      }
+      gsap.to(aside, {
+        width: targetWidth,
+        duration: 0.32,
+        ease: "power3.inOut",
+        overwrite: "auto",
+      });
+    },
+    { dependencies: [isCollapsed] }
+  );
 
   useEffect(() => {
+    let timerId: ReturnType<typeof setTimeout> | null = null;
     try {
       const saved = window.localStorage.getItem("sms_sidebar_collapsed");
-      if (saved === "true") setIsCollapsed(true);
+      if (saved === "true") {
+        timerId = setTimeout(() => setIsCollapsed(true), 0);
+      }
     } catch {
       // ignore storage errors
     }
+    return () => {
+      if (timerId) clearTimeout(timerId);
+    };
   }, []);
 
   const toggleCollapsed = () => {
@@ -376,97 +673,28 @@ export default function AppSidebar({
           {collapsed
             ? navGroups
                 .flatMap((g) => g.items)
-                .map((item) => {
-                  const Icon = item.icon;
-                  const isActive = currentTab === item.id;
-                  const href = getRouteForTab(item.id);
-                  return (
-                    <Link
-                      key={item.id}
-                      href={href}
-                      title={item.label}
-                      aria-label={item.label}
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => onTabChange?.(item.id)}
-                      className={`w-full h-9 flex items-center justify-center rounded-lg transition-all duration-150 cursor-pointer relative ${
-                        isActive
-                          ? "bg-primary/12 text-primary shadow-2xs"
-                          : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-                      }`}
-                    >
-                      <Icon
-                        className={`h-4 w-4 shrink-0 ${
-                          isActive ? "text-primary" : "text-muted-foreground"
-                        }`}
-                      />
-                      {isActive && (
-                        <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
-                      )}
-                    </Link>
-                  );
-                })
-            : navGroups.map((group) => {
-                const isGroupOpen = expandedGroups[group.key] ?? true;
-                const hasActiveInGroup = group.items.some((item) => item.id === currentTab);
-                return (
-                  <div key={group.key} className="space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => toggleGroup(group.key)}
-                      aria-expanded={isGroupOpen}
-                      className="w-full px-3 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors cursor-pointer rounded-md"
-                    >
-                      <span className="flex items-center gap-1.5 truncate">
-                        {group.title}
-                        {!isGroupOpen && hasActiveInGroup && (
-                          <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-                        )}
-                      </span>
-                      <ChevronDown
-                        className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
-                          isGroupOpen ? "rotate-0" : "-rotate-90"
-                        }`}
-                      />
-                    </button>
-
-                    {isGroupOpen && (
-                      <div className="space-y-0.5">
-                        {group.items.map((item) => {
-                          const Icon = item.icon;
-                          const isActive = currentTab === item.id;
-                          const href = getRouteForTab(item.id);
-                          return (
-                            <Link
-                              key={item.id}
-                              href={href}
-                              aria-current={isActive ? "page" : undefined}
-                              onClick={() => {
-                                onTabChange?.(item.id);
-                                if (isMobileDrawer) onMobileClose?.();
-                              }}
-                              className={`w-full h-9 flex items-center gap-2.5 px-3 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer ${
-                                isActive
-                                  ? "bg-primary/10 text-primary font-semibold"
-                                  : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-                              }`}
-                            >
-                              <Icon
-                                className={`h-4 w-4 shrink-0 ${
-                                  isActive ? "text-primary" : "text-muted-foreground"
-                                }`}
-                              />
-                              <span className="flex-1 text-left truncate">{item.label}</span>
-                              {isActive && (
-                                <div className="h-1.5 w-1.5 rounded-full bg-primary" />
-                              )}
-                            </Link>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                .map((item) => (
+                  <SidebarNavLink
+                    key={item.id}
+                    item={item}
+                    isActive={currentTab === item.id}
+                    collapsed={true}
+                    onSelect={() => onTabChange?.(item.id)}
+                  />
+                ))
+            : navGroups.map((group) => (
+                <SidebarNavGroup
+                  key={group.key}
+                  group={group}
+                  isOpen={expandedGroups[group.key] ?? true}
+                  currentTab={currentTab}
+                  onToggle={() => toggleGroup(group.key)}
+                  onSelectItem={(tabId) => {
+                    onTabChange?.(tabId);
+                    if (isMobileDrawer) onMobileClose?.();
+                  }}
+                />
+              ))}
         </div>
       </div>
 
@@ -501,9 +729,8 @@ export default function AppSidebar({
     <>
       {/* Desktop Expandable / Collapsible Sidebar */}
       <aside
-        className={`hidden md:flex ${
-          isCollapsed ? "w-[74px]" : "w-64"
-        } border-r border-border bg-sidebar text-sidebar-foreground flex-col justify-between shrink-0 select-none transition-all duration-200 ease-in-out`}
+        ref={desktopAsideRef}
+        className="hidden md:flex w-64 border-r border-border bg-sidebar text-sidebar-foreground flex-col justify-between shrink-0 select-none overflow-hidden"
       >
         {renderSidebarBody(isCollapsed, false)}
       </aside>

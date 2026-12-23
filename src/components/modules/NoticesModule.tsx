@@ -35,6 +35,7 @@ import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { FormSwitch, ShadcnSelect } from "@/components/ui/form-field";
 import { FormDialog } from "@/components/common/FormDialog";
+import { AnimatedNumber } from "@/components/common/AnimatedNumber";
 import { RichTextEditor } from "@/components/blogs/RichTextEditor";
 import { stripBlogPreviewText } from "@/components/blogs/BlogContentRenderer";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
@@ -397,7 +398,7 @@ export default function NoticesModule() {
             <div className="space-y-1">
               <p className="text-xs font-semibold text-muted-foreground">Published Notices</p>
               <div className="text-3xl font-extrabold tracking-tight text-foreground">
-                {notices.length}
+                <AnimatedNumber value={notices.length} />
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary border border-primary/20 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -413,7 +414,7 @@ export default function NoticesModule() {
             <div className="space-y-1">
               <p className="text-xs font-semibold text-muted-foreground">Pinned High-Priority</p>
               <div className="text-3xl font-extrabold tracking-tight text-foreground">
-                {pinnedCount}
+                <AnimatedNumber value={pinnedCount} />
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-chart-4/15 text-chart-4 border border-chart-4/30 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -429,7 +430,7 @@ export default function NoticesModule() {
             <div className="space-y-1">
               <p className="text-xs font-semibold text-muted-foreground">All-Campus Reach</p>
               <div className="text-3xl font-extrabold tracking-tight text-foreground">
-                {allCampusCount}
+                <AnimatedNumber value={allCampusCount} />
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-chart-2/15 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -445,7 +446,7 @@ export default function NoticesModule() {
             <div className="space-y-1">
               <p className="text-xs font-semibold text-muted-foreground">Role Targeted</p>
               <div className="text-3xl font-extrabold tracking-tight text-foreground">
-                {targetedCount}
+                <AnimatedNumber value={targetedCount} />
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-chart-5/15 text-chart-5 border border-chart-5/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">

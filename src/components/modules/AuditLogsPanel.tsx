@@ -30,6 +30,7 @@ import { UimClock } from "@/components/icons/UimClockIcon";
 import { UimCalender } from "@/components/icons/UimCalenderIcon";
 import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { AnimatedNumber } from "@/components/common/AnimatedNumber";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -261,7 +262,9 @@ function AuditKpiCard({
           <div className="space-y-1 min-w-0">
             <p className="text-xs font-semibold text-muted-foreground truncate">{title}</p>
             <div className="flex items-baseline gap-2.5">
-              <span className="text-3xl font-bold tracking-tight text-foreground">{value}</span>
+              <span className="text-3xl font-bold tracking-tight text-foreground">
+                <AnimatedNumber value={value} />
+              </span>
               <Badge
                 variant="outline"
                 className={cn("text-[10px] font-semibold px-2 py-0 h-5", palette.badge)}
