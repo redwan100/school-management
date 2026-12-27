@@ -41,8 +41,8 @@ import {
   Save,
   Sparkles,
   Trash2,
-  Upload,
 } from "lucide-react";
+import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
 
 interface SettingsFormState {
   name: string;
@@ -429,7 +429,7 @@ export default function InstituteSettingsModule() {
                         {uploadingTarget === "logo" ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
-                          <Upload className="h-3.5 w-3.5" />
+                          <KubaiDuotoneUpload className="h-3.5 w-3.5" />
                         )}
                         Upload Logo
                       </Button>
@@ -499,7 +499,7 @@ export default function InstituteSettingsModule() {
                         {uploadingTarget === "banner" ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
-                          <Upload className="h-3.5 w-3.5" />
+                          <KubaiDuotoneUpload className="h-3.5 w-3.5" />
                         )}
                         Upload Banner
                       </Button>
