@@ -1,23 +1,25 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Provider } from "react-redux";
 import { makeStore, AppStore } from "./store";
 import { hydrateAuth } from "./features/authSlice";
+import { BrandingProvider } from "@/components/providers/BrandingProvider";
 
 export default function ReduxProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const storeRef = useRef<AppStore | null>(null);
-  if (!storeRef.current) {
-    storeRef.current = makeStore();
-  }
+  const [store] = useState<AppStore>(() => makeStore());
 
   useEffect(() => {
-    storeRef.current?.dispatch(hydrateAuth());
-  }, []);
+    store.dispatch(hydrateAuth());
+  }, [store]);
 
-  return <Provider store={storeRef.current}>{children}</Provider>;
+  return (
+    <Provider store={store}>
+      <BrandingProvider>{children}</BrandingProvider>
+    </Provider>
+  );
 }

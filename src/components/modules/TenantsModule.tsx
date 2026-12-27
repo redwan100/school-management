@@ -155,7 +155,7 @@ export default function TenantsModule() {
               Registered Institutional Tenants
             </CardTitle>
             <CardDescription className="text-xs text-muted-foreground">
-              All schools onboarded to the SaaS platform. Click 'Switch Context' to inspect an isolated tenant.
+              All schools onboarded to the SaaS platform. Click &apos;Switch Context&apos; to inspect an isolated tenant.
             </CardDescription>
           </div>
           <Button

@@ -1,5 +1,7 @@
 "use client";
 
+import { BrandLogo } from "@/components/common/BrandLogo";
+import { useInstitutionBranding } from "@/components/providers/BrandingProvider";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,6 +82,7 @@ export default function LoginPage() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { isAuthenticated, hydrated } = useAppSelector((state) => state.auth);
+  const { branding } = useInstitutionBranding();
   const [login, { isLoading }] = useLoginMutation();
 
   const [selectedRole, setSelectedRole] = useState<RoleOption>("SUPER_ADMIN");
@@ -159,15 +162,18 @@ export default function LoginPage() {
       <header className="relative z-10 border-b border-border/70 bg-background/75 backdrop-blur-lg">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3 group">
-            <div className="h-9 w-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-xs group-hover:scale-105 transition-transform">
-              <GraduationCap className="h-5 w-5" />
-            </div>
+            <BrandLogo
+              logoUrl={branding.logoUrl}
+              schoolName={branding.name}
+              className="h-9 w-9 group-hover:scale-105 transition-transform"
+              iconClassName="h-5 w-5"
+            />
             <div>
               <span className="font-bold text-sm text-foreground tracking-tight block leading-tight group-hover:text-primary transition-colors">
-                Ideal International School
+                {branding.name}
               </span>
               <span className="text-[11px] text-muted-foreground font-medium">
-                Institutional Management Portal
+                {branding.tagline || "Institutional Management Portal"}
               </span>
             </div>
           </Link>
@@ -196,8 +202,8 @@ export default function LoginPage() {
             <div className="rounded-3xl border border-border/80 bg-card/90 p-2.5 shadow-xl backdrop-blur-sm">
               <div className="relative overflow-hidden rounded-2xl aspect-[16/10] bg-muted">
                 <img
-                  src="/images/campus-hero.jpg"
-                  alt="Ideal International School Campus"
+                  src={branding.bannerUrl || "/images/campus-hero.jpg"}
+                  alt={`${branding.name} Campus`}
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
@@ -454,8 +460,7 @@ export default function LoginPage() {
 
       {/* Subtle Footer */}
       <footer className="relative z-10 py-4 px-4 text-center text-[11px] text-muted-foreground">
-        &copy; 2026 Ideal International School &bull; Role-Protected
-        Single-Institution Portal
+        &copy; {new Date().getFullYear()} {branding.name} &bull; Role-Protected Portal
       </footer>
     </div>
   );

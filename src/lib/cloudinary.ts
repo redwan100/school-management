@@ -78,7 +78,7 @@ export async function uploadBufferToCloudinary({
       (error, result) => {
         if (error || !result) {
           const message =
-            (error as any)?.message ||
+            (error as { message?: string } | null)?.message ||
             (typeof error === "string" ? error : "Cloudinary upload failed");
           reject(new Error(message));
           return;
@@ -183,6 +183,66 @@ export function getCloudinarySignedDownloadUrl({
     type: "upload",
     expires_at: Math.floor(Date.now() / 1000) + 600,
   });
+}
+
+/**
+ * Generates ordered candidate Cloudinary URLs (inferred signed URL, alternate resource-type
+ * signed URL for legacy PDF uploads, and original URL) so previews recover cleanly.
+ */
+export function getCloudinaryCandidateUrls({
+  url,
+  publicId,
+  fileType,
+  fileName,
+}: {
+  url?: string | null;
+  publicId?: string | null;
+  fileType?: string | null;
+  fileName?: string | null;
+}): string[] {
+  const candidates: string[] = [];
+  const pushUnique = (val?: string | null) => {
+    if (val && !candidates.includes(val)) candidates.push(val);
+  };
+
+  if (isCloudinaryConfigured()) {
+    configureCloudinary();
+    const { resourceType, format, resolvedPublicId } = inferResourceTypeAndFormat({
+      url,
+      publicId,
+      fileType,
+      fileName,
+    });
+
+    if (resolvedPublicId) {
+      pushUnique(
+        cloudinary.utils.private_download_url(resolvedPublicId, format, {
+          resource_type: resourceType,
+          type: "upload",
+          expires_at: Math.floor(Date.now() / 1000) + 600,
+        })
+      );
+
+      // For PDFs or raw files, also try the alternate resource_type / publicId format
+      if (fileType === "application/pdf" || format === "pdf") {
+        const altType = resourceType === "image" ? "raw" : "image";
+        const altId =
+          altType === "raw" && !resolvedPublicId.toLowerCase().endsWith(".pdf")
+            ? `${resolvedPublicId}.pdf`
+            : resolvedPublicId.replace(/\.pdf$/i, "");
+        pushUnique(
+          cloudinary.utils.private_download_url(altId, altType === "raw" ? "" : "pdf", {
+            resource_type: altType,
+            type: "upload",
+            expires_at: Math.floor(Date.now() / 1000) + 600,
+          })
+        );
+      }
+    }
+  }
+
+  pushUnique(url);
+  return candidates;
 }
 
 export async function deleteFromCloudinary(

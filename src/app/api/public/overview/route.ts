@@ -2,11 +2,14 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantId } from "@/lib/tenantHelper";
 
+import { TENANT_BRANDING_SELECT } from "@/lib/tenant-branding";
+
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const tenantId = await resolveTenantId("ideal-school");
+    const { searchParams } = new URL(request.url);
+    const tenantId = await resolveTenantId(searchParams.get("tenantId") || "ideal-school");
 
     const [
       institution,
@@ -21,14 +24,7 @@ export async function GET() {
     ] = await Promise.all([
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: {
-          name: true,
-          email: true,
-          phone: true,
-          address: true,
-          city: true,
-          country: true,
-        },
+        select: TENANT_BRANDING_SELECT,
       }),
       prisma.studentProfile.count({ where: { tenantId } }),
       prisma.staffProfile.count({ where: { tenantId, user: { role: "TEACHER" } } }),

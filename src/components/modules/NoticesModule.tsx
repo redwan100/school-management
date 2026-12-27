@@ -23,11 +23,15 @@ import {
   Search,
   Sparkles,
   Paperclip,
+  MoreVertical,
+  ArrowRight,
+  Clock,
 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
 import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDownloadDuocolorRoundIcon";
 import { cn } from "@/lib/utils";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -541,11 +545,30 @@ export default function NoticesModule() {
       </div>
 
       {/* Notices Feed Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {isLoading ? (
-          <Card className="col-span-full rounded-2xl border border-border/80 bg-card p-12 text-center text-xs text-muted-foreground">
-            Loading announcements...
-          </Card>
+          <div className="col-span-full grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {[0, 1].map((idx) => (
+              <div
+                key={idx}
+                className="rounded-2xl border border-border/70 bg-card p-6 space-y-4 animate-pulse"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="h-5 w-36 rounded-full bg-muted" />
+                  <div className="h-7 w-7 rounded-lg bg-muted" />
+                </div>
+                <div className="h-5 w-3/4 rounded-lg bg-muted" />
+                <div className="space-y-2">
+                  <div className="h-3.5 w-full rounded bg-muted/70" />
+                  <div className="h-3.5 w-5/6 rounded bg-muted/70" />
+                </div>
+                <div className="pt-4 border-t border-border/60 flex items-center justify-between">
+                  <div className="h-6 w-32 rounded-full bg-muted" />
+                  <div className="h-8 w-28 rounded-xl bg-muted" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : filteredNotices.length === 0 ? (
           <Card className="col-span-full rounded-2xl border border-dashed border-border bg-card/70 p-12 text-center space-y-3">
             <div className="h-11 w-11 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center mx-auto">
@@ -574,124 +597,149 @@ export default function NoticesModule() {
             const authorName = n.createdBy?.name || "School Administration";
             const isPdf = isPdfAttachment(n.attachmentUrl);
             const attachmentLabel = getFileNameFromUrl(n.attachmentUrl);
-            const previewSnippet = stripBlogPreviewText(n.content, 210);
+            const previewSnippet = stripBlogPreviewText(n.content, 200);
+            const formattedDate = new Date(n.createdAt).toLocaleDateString("en-GB", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            });
 
             return (
               <Card
                 key={n.id}
                 className={cn(
-                  "group relative overflow-hidden rounded-2xl border bg-card shadow-xs transition-all duration-150 hover:shadow-sm flex flex-col",
+                  "group relative overflow-hidden rounded-2xl border bg-card shadow-xs transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 flex flex-col",
                   n.isPinned
-                    ? "border-primary/40 hover:border-primary/60"
+                    ? "border-primary/35 ring-1 ring-primary/10 hover:border-primary/55"
                     : "border-border/80 hover:border-primary/35"
                 )}
               >
+                {/* Top Accent Strip */}
                 <div
                   className={cn(
-                    "absolute inset-x-0 top-0 h-1",
+                    "h-1 w-full",
                     n.isPinned
-                      ? "bg-gradient-to-r from-primary via-chart-4/80 to-transparent"
-                      : "bg-gradient-to-r from-chart-2/70 via-primary/40 to-transparent"
+                      ? "bg-gradient-to-r from-primary via-amber-500/80 to-chart-2/70"
+                      : "bg-gradient-to-r from-primary/65 via-chart-3/45 to-transparent"
                   )}
                 />
 
-                <CardHeader className="p-5 pb-3.5 border-b border-border/70 bg-gradient-to-r from-muted/30 via-card to-transparent space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {n.isPinned && (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-chart-4/15 text-chart-4 border-chart-4/30 gap-1"
-                        >
-                          <Pin className="h-2.5 w-2.5 fill-current" />
-                          Pinned
-                        </Badge>
-                      )}
+                {/* Card Header: Badges + 3-Dot Admin Action Popover */}
+                <div className="px-5 pt-4 pb-3 border-b border-border/60 bg-gradient-to-br from-muted/35 via-card to-card flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {n.isPinned && (
                       <Badge
                         variant="outline"
-                        className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full", audience.cls)}
+                        className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30 gap-1"
                       >
-                        {audience.label}
+                        <Pin className="h-2.5 w-2.5 fill-current" />
+                        Pinned
                       </Badge>
-                      {n.attachmentUrl && (
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "text-[10px] font-semibold px-2 py-0.5 rounded-full gap-1",
-                            isPdf
-                              ? "bg-destructive/10 text-destructive border-destructive/25"
-                              : "bg-chart-2/12 text-chart-2 border-chart-2/25"
-                          )}
-                        >
-                          <Paperclip className="h-2.5 w-2.5" />
-                          {isPdf ? "PDF Circular" : "Image"}
-                        </Badge>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Button
-                        type="button"
-                        size="sm"
+                    )}
+                    <Badge
+                      variant="outline"
+                      className={cn("text-[10px] font-semibold px-2.5 py-0.5 rounded-full", audience.cls)}
+                    >
+                      {audience.label}
+                    </Badge>
+                    {n.attachmentUrl && (
+                      <Badge
                         variant="outline"
-                        onClick={() => setViewingNotice(n)}
-                        className="h-7.5 px-2.5 rounded-lg text-[11px] font-semibold border-primary/25 bg-primary/8 text-primary hover:bg-primary/15 cursor-pointer gap-1"
+                        className={cn(
+                          "text-[10px] font-semibold px-2.5 py-0.5 rounded-full gap-1",
+                          isPdf
+                            ? "bg-destructive/10 text-destructive border-destructive/25"
+                            : "bg-chart-2/12 text-chart-2 border-chart-2/25"
+                        )}
                       >
-                        <Eye className="h-3.5 w-3.5" />
-                        Read
-                      </Button>
-
-                      {canModify && (
-                        <>
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => handleTogglePin(n)}
-                            title={n.isPinned ? "Unpin notice" : "Pin to top"}
-                            className={cn(
-                              "h-7.5 w-7.5 rounded-lg border cursor-pointer",
-                              n.isPinned
-                                ? "bg-chart-4/15 text-chart-4 border-chart-4/30 hover:bg-chart-4/25"
-                                : "bg-muted/50 text-muted-foreground border-border/80 hover:text-primary"
-                            )}
-                          >
-                            <Pin className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => openEditModal(n)}
-                            title="Edit notice"
-                            className="h-7.5 w-7.5 rounded-lg bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 cursor-pointer"
-                          >
-                            <WithiconsEditDuo className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => setDeletingNotice(n)}
-                            title="Delete notice"
-                            className="h-7.5 w-7.5 rounded-lg bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/20 cursor-pointer"
-                          >
-                            <IcTwotoneDelete className="h-3.5 w-3.5" />
-                          </Button>
-                        </>
-                      )}
-                    </div>
+                        <Paperclip className="h-2.5 w-2.5" />
+                        {isPdf ? "PDF Circular" : "Image"}
+                      </Badge>
+                    )}
                   </div>
 
-                  <CardTitle className="text-base font-bold text-foreground leading-snug">
-                    {n.title}
-                  </CardTitle>
-                </CardHeader>
+                  {canModify && (
+                    <Popover>
+                      <PopoverTrigger
+                        aria-label={`Actions for ${n.title}`}
+                        className="h-8 w-8 rounded-xl border border-border/70 bg-background/80 hover:bg-muted text-muted-foreground hover:text-foreground inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                      >
+                        <MoreVertical className="h-4 w-4" />
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="end"
+                        sideOffset={6}
+                        className="w-48 p-1.5 rounded-xl border border-border/90 bg-popover shadow-lg space-y-1"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePin(n)}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-foreground hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300 transition-colors cursor-pointer"
+                        >
+                          <span className="h-6 w-6 rounded-md bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                            <Pin className="h-3.5 w-3.5" />
+                          </span>
+                          <span>{n.isPinned ? "Unpin Notice" : "Pin to Top"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(n)}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-foreground hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer"
+                        >
+                          <span className="h-6 w-6 rounded-md bg-primary/12 text-primary flex items-center justify-center shrink-0">
+                            <WithiconsEditDuo className="h-3.5 w-3.5" />
+                          </span>
+                          <span>Edit Notice</span>
+                        </button>
+                        <div className="h-px bg-border/70 my-1" />
+                        <button
+                          type="button"
+                          onClick={() => setDeletingNotice(n)}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                        >
+                          <span className="h-6 w-6 rounded-md bg-destructive/12 text-destructive flex items-center justify-center shrink-0">
+                            <IcTwotoneDelete className="h-3.5 w-3.5" />
+                          </span>
+                          <span>Delete Notice</span>
+                        </button>
+                      </PopoverContent>
+                    </Popover>
+                  )}
+                </div>
 
-                <CardContent className="p-5 pt-4 space-y-3.5 flex-1 flex flex-col justify-between">
+                {/* Card Body: Icon + Title + Excerpt + Optional Attachment */}
+                <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
                   <div className="space-y-3">
+                    <div
+                      onClick={() => setViewingNotice(n)}
+                      className="flex items-start gap-3 cursor-pointer"
+                    >
+                      <div
+                        className={cn(
+                          "h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border transition-transform duration-200 group-hover:scale-105",
+                          n.isPinned
+                            ? "bg-primary/12 text-primary border-primary/25"
+                            : "bg-muted/60 text-primary border-border/80"
+                        )}
+                      >
+                        <Megaphone className="h-4.5 w-4.5" />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <h3 className="text-[15.5px] font-bold text-foreground leading-snug group-hover:text-primary transition-colors line-clamp-2">
+                          {n.title}
+                        </h3>
+                        <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                          <Clock className="h-3 w-3 text-primary/70 shrink-0" />
+                          <span>Published {formattedDate}</span>
+                        </p>
+                      </div>
+                    </div>
+
                     {previewSnippet && (
-                      <p className="text-xs text-muted-foreground leading-relaxed line-clamp-3">
+                      <p
+                        onClick={() => setViewingNotice(n)}
+                        className="text-xs text-muted-foreground leading-relaxed line-clamp-3 cursor-pointer pl-0.5"
+                      >
                         {previewSnippet}
                       </p>
                     )}
@@ -769,21 +817,36 @@ export default function NoticesModule() {
                     )}
                   </div>
 
-                  <div className="pt-3 border-t border-border/70 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Avatar className="h-6 w-6 border border-primary/20">
-                        <AvatarFallback className="bg-primary/10 text-primary text-[9px] font-bold">
+                  {/* Clean Modern Footer: Author Profile & Read Circular CTA */}
+                  <div className="pt-3.5 border-t border-border/65 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Avatar className="h-7 w-7 border border-primary/25 shrink-0">
+                        <AvatarFallback className="bg-primary/10 text-primary text-[10px] font-bold">
                           {getInitials(authorName)}
                         </AvatarFallback>
                       </Avatar>
-                      <span className="font-medium text-foreground/85 truncate">
-                        {authorName}
-                      </span>
+                      <div className="min-w-0">
+                        <span className="text-xs font-semibold text-foreground block truncate leading-tight">
+                          {authorName}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground flex items-center gap-1 leading-tight mt-0.5">
+                          <UimCalender className="h-2.5 w-2.5 text-primary/75" />
+                          {formattedDate}
+                        </span>
+                      </div>
                     </div>
-                    <span className="inline-flex items-center gap-1 shrink-0 font-medium">
-                      <UimCalender className="h-3 w-3 text-primary" />
-                      {new Date(n.createdAt).toLocaleDateString()}
-                    </span>
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setViewingNotice(n)}
+                      className="h-8 px-3.5 rounded-xl text-xs font-semibold border-primary/25 bg-primary/[0.06] text-primary hover:bg-primary hover:text-primary-foreground transition-all cursor-pointer gap-1.5 shrink-0"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>Read Notice</span>
+                      <ArrowRight className="h-3 w-3 opacity-80" />
+                    </Button>
                   </div>
                 </CardContent>
               </Card>

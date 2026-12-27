@@ -4,28 +4,47 @@ import "./globals.css";
 import ReduxProvider from "@/redux/provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AppToaster } from "@/components/AppToaster";
+import { getResolvedTenantBranding } from "@/lib/tenant-branding";
+import { buildBrandStyleSheetText } from "@/lib/branding";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Ideal International School — Institutional Management Portal",
-  description: "Single-Institution School Management Portal built with Next.js, Shadcn UI, Tailwind CSS, Redux Toolkit, and Prisma PostgreSQL",
-};
+export const dynamic = "force-dynamic";
 
-export default function RootLayout({
+export async function generateMetadata(): Promise<Metadata> {
+  const branding = await getResolvedTenantBranding();
+  return {
+    title: branding.siteTitle || `${branding.name} — Institutional Management Portal`,
+    description:
+      branding.description ||
+      `${branding.name} — Institutional School Management Portal`,
+    icons: branding.logoUrl ? { icon: branding.logoUrl } : undefined,
+  };
+}
+
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const branding = await getResolvedTenantBranding();
+  const initialBrandCss = buildBrandStyleSheetText(branding.brandColor);
+
   return (
     <html
       lang="en"
       suppressHydrationWarning
       className={`${geistSans.variable} h-full antialiased`}
     >
+      <head>
+        <style
+          id="tenant-brand-vars"
+          dangerouslySetInnerHTML={{ __html: initialBrandCss }}
+        />
+      </head>
       <body className="min-h-full flex flex-col bg-background text-foreground selection:bg-primary/20 selection:text-primary">
         <ThemeProvider
           attribute="class"

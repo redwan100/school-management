@@ -7,7 +7,7 @@ import { buildCsvDocument } from "@/lib/csv";
 
 export const dynamic = "force-dynamic";
 
-export const EXAM_MARKS_CSV_HEADERS = [
+const EXAM_MARKS_CSV_HEADERS = [
   "examGroupName",
   "className",
   "sectionName",

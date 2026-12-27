@@ -13,6 +13,7 @@ const ALLOWED_FOLDERS = new Set([
   "blogs",
   "avatars",
   "photos",
+  "branding",
   "documents",
   "expenses",
   "notices",
@@ -72,7 +73,8 @@ export async function POST(request: Request) {
       .trim()
       .toLowerCase();
     const targetFolder = ALLOWED_FOLDERS.has(rawFolder) ? rawFolder : "notices";
-    const isPhotoFolder = targetFolder === "avatars" || targetFolder === "photos";
+    const isPhotoFolder =
+      targetFolder === "avatars" || targetFolder === "photos" || targetFolder === "branding";
     const isDocumentFolder = targetFolder === "documents";
 
     const useCloudinary = isCloudinaryConfigured();
@@ -122,10 +124,7 @@ export async function POST(request: Request) {
       const buffer = Buffer.from(bytes);
 
       if (useCloudinary) {
-        const resourceType =
-          PHOTO_MIME_TYPES.has(file.type) || file.type === "application/pdf"
-            ? "auto"
-            : "raw";
+        const resourceType = PHOTO_MIME_TYPES.has(file.type) ? "auto" : "raw";
         const cloudRes = await uploadBufferToCloudinary({
           buffer,
           folder: targetFolder,
@@ -184,12 +183,12 @@ export async function POST(request: Request) {
           ? `${uploadedResults.length} files uploaded successfully!`
           : "File uploaded successfully!",
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     const detailedMessage =
       error instanceof Error
         ? error.message
-        : typeof error?.message === "string"
-        ? error.message
+        : typeof (error as { message?: unknown } | null)?.message === "string"
+        ? String((error as { message?: unknown }).message)
         : "File upload failed";
     return NextResponse.json(
       {

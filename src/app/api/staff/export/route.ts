@@ -6,7 +6,7 @@ import { buildCsvDocument } from "@/lib/csv";
 
 export const dynamic = "force-dynamic";
 
-export const STAFF_CSV_HEADERS = [
+const STAFF_CSV_HEADERS = [
   "name",
   "email",
   "phone",

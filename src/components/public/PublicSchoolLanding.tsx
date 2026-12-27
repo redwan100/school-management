@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useAppSelector } from "@/redux/hooks";
 import { useGetPublicOverviewQuery } from "@/redux/api/baseApi";
+import { BrandLogo } from "@/components/common/BrandLogo";
+import { useInstitutionBranding } from "@/components/providers/BrandingProvider";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 import { estimateReadingTime, stripBlogPreviewText } from "@/components/blogs/BlogContentRenderer";
 import { Button } from "@/components/ui/button";
@@ -85,6 +87,7 @@ const FACILITIES = [
 
 export default function PublicSchoolLanding() {
   const { isAuthenticated, hydrated, user, activeTenantName } = useAppSelector((state) => state.auth);
+  const { branding } = useInstitutionBranding();
   const { data: overviewRes, isLoading } = useGetPublicOverviewQuery();
 
   const [previewNotice, setPreviewNotice] = useState<{
@@ -101,7 +104,16 @@ export default function PublicSchoolLanding() {
   const publicNotices = overview?.notices || [];
   const publicBlogs = overview?.blogs || [];
 
-  const schoolName = institution?.name || activeTenantName || "Ideal International School";
+  const schoolName = institution?.name || branding.name || activeTenantName || "Ideal International School";
+  const schoolLogoUrl = institution?.logoUrl ?? branding.logoUrl;
+  const schoolBannerUrl = institution?.bannerUrl || branding.bannerUrl || "/images/campus-hero.jpg";
+  const schoolTagline = institution?.tagline || branding.tagline || "Est. 1998 • Excellence in Education";
+  const schoolDescription = institution?.description || branding.description;
+  const schoolEstYear = institution?.establishedYear || branding.establishedYear || "1998";
+  const schoolAddress = institution?.address || branding.address;
+  const schoolPhone = institution?.phone || branding.phone;
+  const schoolEmail = institution?.email || branding.email;
+  const schoolOfficeHours = institution?.officeHours || branding.officeHours;
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground font-sans selection:bg-primary/20 selection:text-primary">
@@ -109,15 +121,18 @@ export default function PublicSchoolLanding() {
       <header className="sticky top-0 z-40 border-b border-border/80 bg-background/80 backdrop-blur-lg">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3 group">
-            <div className="h-9 w-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-xs group-hover:scale-105 transition-transform">
-              <GraduationCap className="h-5 w-5" />
-            </div>
+            <BrandLogo
+              logoUrl={schoolLogoUrl}
+              schoolName={schoolName}
+              className="h-9 w-9 group-hover:scale-105 transition-transform"
+              iconClassName="h-5 w-5"
+            />
             <div>
               <span className="font-bold text-sm tracking-tight text-foreground block leading-tight">
                 {schoolName}
               </span>
               <span className="text-[10px] text-muted-foreground font-medium">
-                Est. 1998 &bull; Excellence in Education
+                {schoolTagline}
               </span>
             </div>
           </Link>
@@ -187,7 +202,7 @@ export default function PublicSchoolLanding() {
                 </h1>
 
                 <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-xl">
-                  A premier single-campus academic institution nurturing intellectual curiosity, ethical leadership, and digital literacy from Primary through Higher Secondary levels.
+                  {schoolDescription}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -250,7 +265,7 @@ export default function PublicSchoolLanding() {
                 <div className="relative rounded-2xl border border-border bg-card p-2 shadow-xl">
                   <div className="relative overflow-hidden rounded-xl aspect-[16/10] bg-muted">
                     <img
-                      src="/images/campus-hero.jpg"
+                      src={schoolBannerUrl}
                       alt={`${schoolName} Modern Campus`}
                       className="w-full h-full object-cover"
                     />
@@ -261,7 +276,7 @@ export default function PublicSchoolLanding() {
                           Main Academic Campus
                         </p>
                         <p className="text-sm font-bold">
-                          {institution?.address || "Motijheel, Dhaka-1000, Bangladesh"}
+                          {schoolAddress}
                         </p>
                       </div>
                       <Badge className="bg-emerald-500/90 text-white border-none text-[10px] font-semibold shrink-0">
@@ -284,7 +299,7 @@ export default function PublicSchoolLanding() {
                   About Our Institution
                 </Badge>
                 <CardTitle className="text-2xl font-bold tracking-tight">
-                  Tradition of Academic Distinction Since 1998
+                  Tradition of Academic Distinction Since {schoolEstYear}
                 </CardTitle>
                 <CardDescription className="text-xs leading-relaxed pt-1">
                   {schoolName} combines rigorous national and international curriculum frameworks with personalized mentorship, ensuring every learner develops strong analytical skills, integrity, and global readiness.
@@ -779,13 +794,16 @@ export default function PublicSchoolLanding() {
         <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8">
           <div className="space-y-2">
             <div className="flex items-center gap-2.5 font-bold text-sm text-foreground">
-              <div className="h-8 w-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center">
-                <GraduationCap className="h-4 w-4" />
-              </div>
+              <BrandLogo
+                logoUrl={schoolLogoUrl}
+                schoolName={schoolName}
+                className="h-8 w-8 rounded-lg"
+                iconClassName="h-4 w-4"
+              />
               {schoolName}
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Dedicated single-institution academic campus providing transparent administration, faculty collaboration, and student excellence.
+              {schoolDescription}
             </p>
           </div>
 
@@ -793,11 +811,11 @@ export default function PublicSchoolLanding() {
             <p className="font-semibold text-foreground">Campus Address &amp; Hours</p>
             <p className="text-muted-foreground flex items-center gap-2">
               <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-              {institution?.address || "Motijheel Academic Campus, Dhaka-1000, Bangladesh"}
+              {schoolAddress}
             </p>
             <p className="text-muted-foreground flex items-center gap-2">
               <UimClock className="h-3.5 w-3.5 text-primary shrink-0" />
-              Sunday – Thursday: 8:00 AM – 4:00 PM
+              {schoolOfficeHours}
             </p>
           </div>
 
@@ -805,11 +823,11 @@ export default function PublicSchoolLanding() {
             <p className="font-semibold text-foreground">Admissions &amp; Helpdesk</p>
             <p className="text-muted-foreground flex items-center gap-2">
               <Phone className="h-3.5 w-3.5 text-primary shrink-0" />
-              {institution?.phone || "+880 2-9550112"}
+              {schoolPhone}
             </p>
             <p className="text-muted-foreground flex items-center gap-2">
               <Mail className="h-3.5 w-3.5 text-primary shrink-0" />
-              {institution?.email || "admin@ideal.edu"}
+              {schoolEmail}
             </p>
             <div className="pt-1">
               <Link href="/login" className="text-primary font-semibold hover:underline inline-flex items-center gap-1">

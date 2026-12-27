@@ -107,7 +107,17 @@ export async function POST(request: Request) {
     const [tenant, students, latestAbsences] = await Promise.all([
       prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, email: true, phone: true },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          address: true,
+          brandColor: true,
+          logoUrl: true,
+          website: true,
+          tagline: true,
+        },
       }),
       prisma.studentProfile.findMany({
         where: { id: { in: studentIds }, tenantId },
@@ -164,6 +174,11 @@ export async function POST(request: Request) {
         thresholdPercent,
         supportPhone: tenant?.phone || null,
         supportEmail: tenant?.email || null,
+        brandColor: tenant?.brandColor || null,
+        logoUrl: tenant?.logoUrl || null,
+        schoolAddress: tenant?.address || null,
+        schoolWebsite: tenant?.website || null,
+        schoolTagline: tenant?.tagline || null,
         replyTo: tenant?.email || null,
       };
     };

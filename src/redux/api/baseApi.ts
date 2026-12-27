@@ -50,6 +50,7 @@ export const baseApi = createApi({
     "Message",
     "QuestionPaper",
     "AiUsage",
+    "InstitutionSettings",
   ],
   endpoints: (builder) => ({
     // Auth endpoints
@@ -107,7 +108,24 @@ export const baseApi = createApi({
     // Public Institute Overview (No Auth Required)
     getPublicOverview: builder.query<any, void>({
       query: () => "/public/overview",
-      providesTags: ["Notice", "Blog", "Stats", "Class", "Staff", "Student"],
+      providesTags: ["Notice", "Blog", "Stats", "Class", "Staff", "Student", "InstitutionSettings"],
+    }),
+
+    // Institution Settings & Dynamic Branding
+    getInstitutionSettings: builder.query<any, string | null | undefined | void>({
+      query: (tenantId) =>
+        tenantId
+          ? `/institution/settings?tenantId=${encodeURIComponent(tenantId)}`
+          : "/institution/settings",
+      providesTags: ["InstitutionSettings", "Tenant"],
+    }),
+    updateInstitutionSettings: builder.mutation<any, Record<string, unknown>>({
+      query: (payload) => ({
+        url: "/institution/settings",
+        method: "PATCH",
+        body: payload,
+      }),
+      invalidatesTags: ["InstitutionSettings", "Tenant", "Stats", "Notice", "Blog", "AuditLog"],
     }),
 
     // Dashboard Stats
@@ -1397,6 +1415,8 @@ export const {
   useDeleteConversationMutation,
   useGetAuditLogsQuery,
   useDeleteAuditLogsMutation,
+  useGetInstitutionSettingsQuery,
+  useUpdateInstitutionSettingsMutation,
   useGetAiUsageQuery,
   useGenerateAiLessonPlanMutation,
   useGenerateAiQuestionPaperMutation,

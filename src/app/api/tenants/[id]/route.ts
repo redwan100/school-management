@@ -44,7 +44,20 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { name, email, phone, subscriptionPlan, subscriptionStatus, isActive } = body;
+    const {
+      name,
+      email,
+      phone,
+      address,
+      logoUrl,
+      bannerUrl,
+      siteTitle,
+      tagline,
+      brandColor,
+      subscriptionPlan,
+      subscriptionStatus,
+      isActive,
+    } = body;
 
     const updated = await prisma.tenant.update({
       where: { id },
@@ -52,6 +65,12 @@ export async function PUT(
         name,
         email,
         phone,
+        address,
+        logoUrl,
+        bannerUrl,
+        siteTitle,
+        tagline,
+        brandColor,
         subscriptionPlan,
         subscriptionStatus,
         isActive,

@@ -76,7 +76,9 @@ export async function POST(request: Request) {
 
     // 2. Quick role login switcher fallback (only when email is omitted)
     if (roleQuickLogin) {
-      let whereClause: any = { role: roleQuickLogin };
+      const whereClause: { role: typeof roleQuickLogin; tenant?: { slug: string } } = {
+        role: roleQuickLogin,
+      };
       if (tenantSlug && roleQuickLogin !== "SUPER_ADMIN") {
         whereClause.tenant = { slug: tenantSlug };
       }

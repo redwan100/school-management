@@ -26,12 +26,9 @@ export function CreateExamModal({
   const { activeTenantId } = useAppSelector((state) => state.auth);
   const [createExamGroup, { isLoading }] = useCreateExamGroupMutation();
 
-  const today = new Date().toISOString().split("T")[0];
-  const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0];
-
   const [name, setName] = useState("");
-  const [startDate, setStartDate] = useState(today);
-  const [endDate, setEndDate] = useState(nextWeek);
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [endDate, setEndDate] = useState(() => new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0]);
   const [isPublished, setIsPublished] = useState(true);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
     null

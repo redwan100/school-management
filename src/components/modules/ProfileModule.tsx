@@ -23,7 +23,6 @@ import {
   Library,
   Award,
   KeyRound,
-  Sparkles,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -423,14 +422,15 @@ export default function ProfileModule() {
   const feeSummary = profile?.feeStatusSummary || null;
 
   return (
-    <div className="space-y-6 animate-in fade-in-50 duration-200">
-      {/* Aesthetic Profile Hero Card */}
-      <Card className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.08] via-card to-chart-5/[0.06] shadow-xs overflow-hidden">
-        <CardContent className="p-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-            <div className="flex items-start sm:items-center gap-4 min-w-0">
-              <div className="relative group shrink-0">
-                <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-gradient-to-br from-primary to-chart-5 text-primary-foreground font-bold text-xl sm:text-2xl flex items-center justify-center shadow-sm overflow-hidden border border-primary/25">
+    <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in-50 duration-200">
+      {/* Minimalist Aesthetic Profile Header */}
+      <Card className="rounded-2xl border border-border/75 bg-card shadow-2xs overflow-hidden">
+        <div className="h-16 sm:h-20 w-full bg-gradient-to-r from-primary/[0.08] via-primary/[0.03] to-transparent border-b border-border/40" />
+        <CardContent className="px-5 sm:px-7 pb-6 pt-0">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-9 sm:-mt-10">
+            <div className="flex flex-col sm:flex-row sm:items-end gap-4 min-w-0">
+              <div className="relative group shrink-0 self-start">
+                <div className="h-20 w-20 rounded-2xl bg-primary text-primary-foreground font-bold text-xl flex items-center justify-center shadow-sm overflow-hidden ring-4 ring-card border border-border/60">
                   {profile?.avatarUrl || user?.avatarUrl ? (
                     <img
                       src={profile?.avatarUrl || user?.avatarUrl || ""}
@@ -443,11 +443,11 @@ export default function ProfileModule() {
                 </div>
 
                 <label
-                  title="Upload or change profile picture"
-                  className="absolute -bottom-1.5 -right-1.5 h-7 w-7 rounded-xl bg-primary text-primary-foreground border-2 border-card shadow-sm flex items-center justify-center cursor-pointer hover:scale-105 transition-transform"
+                  title="Change profile photo"
+                  className="absolute -bottom-1 -right-1 h-7 w-7 rounded-lg bg-card text-foreground border border-border shadow-sm flex items-center justify-center cursor-pointer hover:text-primary hover:border-primary/40 transition-colors"
                 >
                   {isUploadingAvatar ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
                   ) : (
                     <Camera className="h-3.5 w-3.5" />
                   )}
@@ -465,8 +465,8 @@ export default function ProfileModule() {
                     type="button"
                     disabled={isUploadingAvatar}
                     onClick={handleRemoveAvatarImmediately}
-                    title="Remove profile picture"
-                    aria-label="Remove profile picture"
+                    title="Remove profile photo"
+                    aria-label="Remove profile photo"
                     className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-destructive text-destructive-foreground border border-card shadow-xs opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
                   >
                     <X className="h-3 w-3" />
@@ -474,103 +474,90 @@ export default function ProfileModule() {
                 )}
               </div>
 
-              <div className="space-y-1.5 min-w-0">
+              <div className="space-y-1 min-w-0 pt-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] font-semibold bg-primary/10 text-primary border-primary/25"
-                  >
-                    <Sparkles className="h-3 w-3 mr-1" />
+                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground truncate">
+                    {displayName}
+                  </h1>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-primary/10 text-primary">
                     {isStudent
-                      ? "Student Profile Portal"
+                      ? "Student"
                       : isTeacher
-                      ? "Faculty Profile Portal"
-                      : "Administrator Profile"}
-                  </Badge>
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] bg-card/80 text-muted-foreground border-border"
-                  >
-                    {activeTenantName || "Ideal International School"}
-                  </Badge>
+                      ? staffProfile?.designation || "Faculty"
+                      : staffProfile?.designation || activeRole.replace("_", " ")}
+                  </span>
                 </div>
 
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground truncate">
-                  {displayName}
-                </h1>
-
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1.5">
-                    <Mail className="h-3.5 w-3.5 text-primary" />
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Mail className="h-3.5 w-3.5 text-muted-foreground/75" />
                     {displayEmail}
                   </span>
-                  <span className="flex items-center gap-1.5">
-                    <Phone className="h-3.5 w-3.5 text-chart-2" />
+                  <span className="text-border">&bull;</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Phone className="h-3.5 w-3.5 text-muted-foreground/75" />
                     {displayPhone}
                   </span>
                   {isStudent && studentProfile ? (
                     <>
-                      <Badge
-                        variant="outline"
-                        className="text-[10px] font-semibold bg-chart-5/10 text-chart-5 border-chart-5/25"
-                      >
-                        {studentProfile.gradeLevel?.name} • Section {studentProfile.section?.name || "A"} • Roll #{studentProfile.rollNumber}
-                      </Badge>
+                      <span className="text-border">&bull;</span>
+                      <span className="font-medium text-foreground/80">
+                        {studentProfile.gradeLevel?.name} ({studentProfile.section?.name || "Section A"}) &middot; Roll #{studentProfile.rollNumber}
+                      </span>
                       {feeSummary && (
-                        <Badge
-                          variant="outline"
-                          className={`text-[10px] font-semibold ${
-                            feeSummary.allActiveFeesPaid && feeSummary.totalDue === 0
-                              ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
-                              : feeSummary.allActiveFeesPaid
-                              ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
-                              : feeSummary.totalPaid > 0
-                              ? "bg-chart-4/15 text-chart-4 border-chart-4/30"
-                              : "bg-destructive/10 text-destructive border-destructive/25"
-                          }`}
-                        >
-                          {feeSummary.allActiveFeesPaid
-                            ? "Active Class Fees: Paid"
-                            : feeSummary.totalClassFeesCount > 0
-                            ? `Class Fees: ${feeSummary.paidClassFeesCount}/${feeSummary.totalClassFeesCount} Paid`
-                            : feeSummary.totalDue === 0
-                            ? "Account: Cleared"
-                            : `Due: ${currencyFormatter(feeSummary.totalDue || 0)}`}
-                        </Badge>
+                        <>
+                          <span className="text-border">&bull;</span>
+                          <span
+                            className={`font-medium ${
+                              feeSummary.allActiveFeesPaid
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : feeSummary.totalPaid > 0
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-destructive"
+                            }`}
+                          >
+                            {feeSummary.allActiveFeesPaid
+                              ? "Fees Paid"
+                              : feeSummary.totalDue === 0
+                              ? "Account Cleared"
+                              : `Due ${currencyFormatter(feeSummary.totalDue || 0)}`}
+                          </span>
+                        </>
                       )}
                     </>
-                  ) : staffProfile ? (
-                    <Badge
-                      variant="outline"
-                      className="text-[10px] font-semibold bg-chart-5/10 text-chart-5 border-chart-5/25"
-                    >
-                      {staffProfile.designation} • {staffProfile.employeeId}
-                    </Badge>
+                  ) : staffProfile?.employeeId ? (
+                    <>
+                      <span className="text-border">&bull;</span>
+                      <span className="font-medium text-foreground/80">
+                        ID {staffProfile.employeeId}
+                      </span>
+                    </>
                   ) : null}
+                  {activeTenantName && (
+                    <>
+                      <span className="text-border hidden sm:inline">&bull;</span>
+                      <span className="hidden sm:inline text-muted-foreground">
+                        {activeTenantName}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <Badge
-                variant="outline"
-                className="text-[11px] py-1.5 px-3 bg-card/90 text-muted-foreground border-border gap-1.5"
-              >
-                <Lock className="h-3.5 w-3.5 text-chart-3" />
-                {isStudent ? "Academic Info Locked" : "Institutional Info Locked"}
-              </Badge>
+            <div className="flex items-center gap-2.5 shrink-0 pt-1">
               <Button
                 type="button"
                 size="sm"
                 onClick={handleOpenEditModal}
-                className="h-9 px-4 rounded-xl text-xs font-semibold gap-2 cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
+                className="h-9 px-4 rounded-xl text-xs font-semibold gap-2 cursor-pointer shadow-2xs"
               >
                 <WithiconsEditDuo
                   primaryColor="currentColor"
                   secondaryColor="currentColor"
-                  className="h-4 w-4"
+                  className="h-3.5 w-3.5"
                 />
-                Edit Personal Info
+                Edit Profile
               </Button>
             </div>
           </div>
@@ -579,51 +566,47 @@ export default function ProfileModule() {
 
       {isStudent ? (
         <>
-          {/* Student 3-Column Details Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Student 3-Column Minimal Cards */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {/* Academic Identity (Read-Only) */}
-            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
-              <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-primary/[0.06] to-transparent">
+            <Card className="rounded-2xl border border-border/75 bg-card shadow-2xs">
+              <CardHeader className="px-5 pt-5 pb-3 border-b border-border/50">
                 <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="text-sm font-bold flex items-center gap-2">
-                    <span className="h-7 w-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
-                      <GraduationCap className="h-4 w-4" />
-                    </span>
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                    <GraduationCap className="h-4 w-4 text-primary" />
                     Academic Identity
                   </CardTitle>
-                  <Badge variant="outline" className="text-[10px] text-muted-foreground">
-                    Read-Only
-                  </Badge>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
+                    <Lock className="h-3 w-3" />
+                    Read-only
+                  </span>
                 </div>
-                <CardDescription className="text-xs">
-                  Official enrolled student credentials
-                </CardDescription>
               </CardHeader>
-              <CardContent className="pt-4 space-y-2.5 text-xs">
-                <div className="flex justify-between py-1.5 border-b border-border/50">
+              <CardContent className="px-5 py-3 divide-y divide-border/50 text-xs">
+                <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Admission No</span>
-                  <span className="font-bold text-primary">
+                  <span className="font-semibold text-foreground">
                     {studentProfile?.admissionNumber || "N/A"}
                   </span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border/50">
+                <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Class &amp; Section</span>
-                  <span className="font-semibold text-foreground">
+                  <span className="font-medium text-foreground">
                     {studentProfile?.gradeLevel?.name || "N/A"} &mdash;{" "}
                     {studentProfile?.section?.name || "Section A"}
                   </span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border/50">
+                <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Roll Number</span>
-                  <span className="font-semibold text-foreground">
+                  <span className="font-medium text-foreground">
                     #{studentProfile?.rollNumber || "01"}
                   </span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border/50">
+                <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Email Address</span>
                   <span className="text-foreground truncate max-w-[180px]">{displayEmail}</span>
                 </div>
-                <div className="flex justify-between py-1.5">
+                <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Admission Date</span>
                   <span className="text-foreground">
                     {studentProfile?.admissionDate
@@ -634,56 +617,45 @@ export default function ProfileModule() {
               </CardContent>
             </Card>
 
-            {/* Personal & Guardian Details (With Quick Edit Button) */}
-            <Card className="rounded-2xl border border-primary/25 bg-card shadow-xs overflow-hidden">
-              <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-chart-5/[0.08] to-transparent">
+            {/* Personal & Guardian Details */}
+            <Card className="rounded-2xl border border-border/75 bg-card shadow-2xs">
+              <CardHeader className="px-5 pt-5 pb-3 border-b border-border/50">
                 <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="text-sm font-bold flex items-center gap-2">
-                    <span className="h-7 w-7 rounded-lg bg-chart-5/15 text-chart-5 flex items-center justify-center">
-                      <User className="h-4 w-4" />
-                    </span>
-                    Personal &amp; Contact Info
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                    <User className="h-4 w-4 text-primary" />
+                    Personal &amp; Guardian Info
                   </CardTitle>
-                  <Button
+                  <button
                     type="button"
-                    size="sm"
-                    variant="outline"
                     onClick={handleOpenEditModal}
-                    className="h-7 px-2.5 text-[11px] font-semibold gap-1 border-primary/25 text-primary bg-primary/5 hover:bg-primary/15 cursor-pointer"
+                    className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
                   >
-                    <WithiconsEditDuo className="h-3.5 w-3.5" />
                     Edit
-                  </Button>
+                  </button>
                 </div>
-                <CardDescription className="text-xs">
-                  Editable personal profile &amp; parent info
-                </CardDescription>
               </CardHeader>
-              <CardContent className="pt-4 space-y-2.5 text-xs">
-                <div className="flex justify-between py-1.5 border-b border-border/50">
+              <CardContent className="px-5 py-3 divide-y divide-border/50 text-xs">
+                <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Gender</span>
                   <span className="font-medium text-foreground">
                     {studentProfile?.gender || "N/A"}
                   </span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border/50">
-                  <span className="text-muted-foreground flex items-center gap-1">
-                    <HeartPulse className="h-3.5 w-3.5 text-destructive" /> Blood Group
+                <div className="flex justify-between py-2.5 items-center">
+                  <span className="text-muted-foreground flex items-center gap-1.5">
+                    <HeartPulse className="h-3.5 w-3.5 text-rose-500" /> Blood Group
                   </span>
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] bg-destructive/10 text-destructive border-destructive/25"
-                  >
+                  <span className="font-semibold text-rose-600 dark:text-rose-400">
                     {displayBlood}
-                  </Badge>
+                  </span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border/50">
+                <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Religion</span>
                   <span className="font-medium text-foreground">
                     {studentProfile?.religion || "Not Specified"}
                   </span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border/50">
+                <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Father&apos;s Name</span>
                   <span className="font-medium text-foreground">
                     {studentProfile?.parent?.fatherName ||
@@ -691,15 +663,15 @@ export default function ProfileModule() {
                       "Registered Guardian"}
                   </span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border/50">
+                <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Mother&apos;s Name</span>
                   <span className="font-medium text-foreground">
                     {studentProfile?.parent?.motherName || "Recorded"}
                   </span>
                 </div>
-                <div className="flex justify-between py-1.5">
-                  <span className="text-muted-foreground flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 text-primary" /> Address
+                <div className="flex justify-between py-2.5">
+                  <span className="text-muted-foreground flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 text-muted-foreground/80" /> Address
                   </span>
                   <span className="text-foreground text-right max-w-[190px] truncate">
                     {studentProfile?.address || "Dhaka, Bangladesh"}
@@ -709,66 +681,49 @@ export default function ProfileModule() {
             </Card>
 
             {/* Campus Facilities & Summary */}
-            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
-              <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-chart-2/[0.08] to-transparent">
-                <CardTitle className="text-sm font-bold flex items-center gap-2">
-                  <span className="h-7 w-7 rounded-lg bg-chart-2/15 text-chart-2 flex items-center justify-center">
-                    <Bus className="h-4 w-4" />
-                  </span>
-                  Campus Facilities &amp; Summary
+            <Card className="rounded-2xl border border-border/75 bg-card shadow-2xs">
+              <CardHeader className="px-5 pt-5 pb-3 border-b border-border/50">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                  <Bus className="h-4 w-4 text-primary" />
+                  Campus Summary
                 </CardTitle>
-                <CardDescription className="text-xs">
-                  Transport, library &amp; recent attendance
-                </CardDescription>
               </CardHeader>
-              <CardContent className="pt-4 space-y-2.5 text-xs">
-                <div className="flex justify-between py-1.5 border-b border-border/50">
-                  <span className="text-muted-foreground">Recent Attendance</span>
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] bg-chart-2/15 text-chart-2 border-chart-2/30 font-semibold"
-                  >
-                    {presentCount} / {attendances.length || 0} Days Present
-                  </Badge>
+              <CardContent className="px-5 py-3 divide-y divide-border/50 text-xs">
+                <div className="flex justify-between py-2.5">
+                  <span className="text-muted-foreground">Attendance</span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                    {presentCount} / {attendances.length || 0} Days
+                  </span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border/50">
+                <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Transport Route</span>
                   <span className="font-medium text-foreground">
                     {studentProfile?.transportAllocation?.route?.routeName || "Self Commute"}
                   </span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border/50">
-                  <span className="text-muted-foreground flex items-center gap-1">
-                    <Library className="h-3.5 w-3.5 text-chart-5" /> Books Borrowed
+                <div className="flex justify-between py-2.5">
+                  <span className="text-muted-foreground flex items-center gap-1.5">
+                    <Library className="h-3.5 w-3.5 text-muted-foreground/80" /> Books Borrowed
                   </span>
-                  <span className="font-semibold text-foreground">
+                  <span className="font-medium text-foreground">
                     {bookIssues.filter((b: any) => b.status === "ISSUED").length} Active
                   </span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border/50">
-                  <span className="text-muted-foreground flex items-center gap-1">
-                    <Coins className="h-3.5 w-3.5 text-chart-3" /> Class Fee Status
+                <div className="flex justify-between py-2.5">
+                  <span className="text-muted-foreground flex items-center gap-1.5">
+                    <Coins className="h-3.5 w-3.5 text-muted-foreground/80" /> Fee Status
                   </span>
-                  <Badge
-                    variant="outline"
-                    className={`text-[10px] font-semibold ${
-                      feeSummary?.allActiveFeesPaid
-                        ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
-                        : feeSummary?.paidClassFeesCount > 0
-                        ? "bg-chart-4/15 text-chart-4 border-chart-4/30"
-                        : "bg-muted text-muted-foreground border-border"
-                    }`}
-                  >
+                  <span className="font-medium text-foreground">
                     {feeSummary?.allActiveFeesPaid
                       ? "All Active Fees Paid"
                       : feeSummary?.totalClassFeesCount > 0
                       ? `${feeSummary.paidClassFeesCount} / ${feeSummary.totalClassFeesCount} Paid`
                       : "No Active Fees"}
-                  </Badge>
+                  </span>
                 </div>
-                <div className="flex justify-between py-1.5">
+                <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Account Balance</span>
-                  <span className="font-semibold text-foreground">
+                  <span className="font-medium text-foreground">
                     {feeSummary
                       ? `Paid ${currencyFormatter(feeSummary.totalPaid || 0)} • Due ${currencyFormatter(feeSummary.totalDue || 0)}`
                       : `${invoices.length} Records`}
@@ -779,46 +734,44 @@ export default function ProfileModule() {
           </div>
 
           {/* Academic Results & Fee Ledger Summary */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
-              <CardHeader className="pb-3 border-b border-border/60">
-                <CardTitle className="text-sm font-bold flex items-center gap-2">
-                  <span className="h-7 w-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
-                    <Award className="h-4 w-4" />
-                  </span>
-                  My Exam Marks &amp; Transcripts
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <Card className="rounded-2xl border border-border/75 bg-card shadow-2xs">
+              <CardHeader className="px-5 pt-5 pb-3 border-b border-border/50">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                  <Award className="h-4 w-4 text-primary" />
+                  Exam Marks &amp; Transcripts
                 </CardTitle>
                 <CardDescription className="text-xs">
                   Latest published subject scores
                 </CardDescription>
               </CardHeader>
-              <CardContent className="pt-4">
+              <CardContent className="p-5">
                 {examMarks.length === 0 ? (
                   <p className="text-xs text-muted-foreground py-4 text-center">
                     No exam marks published yet for this student.
                   </p>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="divide-y divide-border/50">
                     {examMarks.slice(0, 6).map((mk: any) => (
                       <div
                         key={mk.id}
-                        className="flex items-center justify-between p-3 rounded-xl border border-border bg-muted/20 text-xs"
+                        className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0 text-xs"
                       >
                         <div>
-                          <p className="font-semibold text-foreground">
+                          <p className="font-medium text-foreground">
                             {mk.examSchedule?.subject?.name || "Subject"}
                           </p>
-                          <p className="text-[10px] text-muted-foreground">
+                          <p className="text-[11px] text-muted-foreground">
                             {mk.examSchedule?.examGroup?.name || "Examination"}
                           </p>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-primary">
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-semibold text-foreground">
                             {mk.marksObtained} / {mk.examSchedule?.maxMarks || 100}
                           </span>
                           <Badge
                             variant="outline"
-                            className="text-[10px] bg-chart-2/15 text-chart-2 border-chart-2/30"
+                            className="text-[10px] font-semibold bg-primary/8 text-primary border-primary/20"
                           >
                             {mk.gradeLetter || mk.grade || "A"}
                           </Badge>
@@ -830,70 +783,68 @@ export default function ProfileModule() {
               </CardContent>
             </Card>
 
-            <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
-              <CardHeader className="pb-3 border-b border-border/60">
+            <Card className="rounded-2xl border border-border/75 bg-card shadow-2xs">
+              <CardHeader className="px-5 pt-5 pb-3 border-b border-border/50">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <CardTitle className="text-sm font-bold flex items-center gap-2">
-                      <span className="h-7 w-7 rounded-lg bg-chart-3/15 text-chart-3 flex items-center justify-center">
-                        <BookOpen className="h-4 w-4" />
-                      </span>
-                      My Fee Statements &amp; Dues
+                    <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                      <BookOpen className="h-4 w-4 text-primary" />
+                      Fee Statements &amp; Dues
                     </CardTitle>
                     <CardDescription className="text-xs">
-                      Synced institutional fee payments &amp; billing status
+                      Synced institutional payments &amp; billing
                     </CardDescription>
                   </div>
                   {feeSummary && (
-                    <Badge
-                      variant="outline"
-                      className={`text-[10px] font-semibold ${
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
                         feeSummary.feeAccountStatus === "PAID" || feeSummary.allActiveFeesPaid
-                          ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
+                          ? "text-emerald-600 dark:text-emerald-400"
                           : feeSummary.feeAccountStatus === "PARTIAL"
-                          ? "bg-chart-4/15 text-chart-4 border-chart-4/30"
-                          : "bg-destructive/10 text-destructive border-destructive/25"
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-destructive"
                       }`}
                     >
+                      <span className="h-1.5 w-1.5 rounded-full bg-current" />
                       {feeSummary.allActiveFeesPaid && feeSummary.totalDue === 0
-                        ? "PAID & CLEARED"
+                        ? "Cleared"
                         : feeSummary.allActiveFeesPaid
-                        ? "ACTIVE FEES PAID"
+                        ? "Active Paid"
                         : feeSummary.feeAccountStatus}
-                    </Badge>
+                    </span>
                   )}
                 </div>
               </CardHeader>
-              <CardContent className="pt-4">
+              <CardContent className="p-5">
                 {invoices.length === 0 ? (
                   <p className="text-xs text-muted-foreground py-4 text-center">
                     No fee invoices generated yet.
                   </p>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="divide-y divide-border/50">
                     {invoices.slice(0, 6).map((inv: any) => (
                       <div
                         key={inv.id}
-                        className="flex items-center justify-between p-3 rounded-xl border border-border bg-muted/20 text-xs"
+                        className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0 text-xs"
                       >
                         <div>
-                          <p className="font-semibold text-foreground">
+                          <p className="font-medium text-foreground">
                             {inv.items?.[0]?.description || inv.title || "Tuition Fee"}
                           </p>
-                          <p className="text-[10px] text-muted-foreground">
-                            {inv.invoiceNumber} &bull; Due:{" "}
+                          <p className="text-[11px] text-muted-foreground">
+                            {inv.invoiceNumber} &bull; Due{" "}
                             {new Date(inv.dueDate).toLocaleDateString()}
                           </p>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-foreground">
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-semibold text-foreground">
                             {currencyFormatter(inv.totalAmount)}
                           </span>
                           <Badge
                             variant={inv.status === "PAID" ? "outline" : "destructive"}
                             className={`text-[10px] ${
                               inv.status === "PAID"
-                                ? "bg-chart-2/15 text-chart-2 border-chart-2/30"
+                                ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
                                 : ""
                             }`}
                           >
@@ -908,73 +859,59 @@ export default function ProfileModule() {
             </Card>
           </div>
 
-          {/* Student One-Time Password Change & Security Card */}
-          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
-            <CardHeader className="pb-3 border-b border-border/60 bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.05]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-sm font-bold flex items-center gap-2">
-                    <span className="h-7 w-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
-                      <KeyRound className="h-4 w-4" />
-                    </span>
-                    Account Password &amp; Security
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    Students can change their password once while using the default password (student123).
-                  </CardDescription>
-                </div>
-
-                {canStudentChangePassword ? (
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] font-semibold bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25"
-                  >
-                    Default Password Active &bull; 1-Time Change Open
-                  </Badge>
-                ) : (
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 gap-1"
-                  >
-                    <CheckCircle2 className="h-3 w-3" />
-                    Custom Password Set (Locked)
-                  </Badge>
-                )}
-              </div>
-            </CardHeader>
-
-            <CardContent className="pt-4">
-              {canStudentChangePassword ? (
-                <form onSubmit={handleStudentOneTimePasswordChange} className="space-y-4">
-                  {pwError && (
-                    <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
-                      <AlertCircle className="h-4 w-4 shrink-0" />
-                      <span>{pwError}</span>
-                    </div>
-                  )}
-
-                  <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2">
-                    <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-                    <p>
-                      You are currently using the default student password (<span className="font-bold">student123</span>). You can set a new personal password <span className="font-semibold">one time</span> below.
-                    </p>
+          {/* Student Security + Documents Bento Row */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <Card className="lg:col-span-5 rounded-2xl border border-border/75 bg-card shadow-2xs flex flex-col">
+              <CardHeader className="px-5 pt-5 pb-3 border-b border-border/50">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                      <KeyRound className="h-4 w-4 text-primary" />
+                      Password &amp; Security
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-0.5">
+                      One-time update for default password accounts.
+                    </CardDescription>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                  {canStudentChangePassword ? (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                      1-Time Open
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Custom Set
+                    </span>
+                  )}
+                </div>
+              </CardHeader>
+
+              <CardContent className="p-5 flex-1 flex flex-col justify-center">
+                {canStudentChangePassword ? (
+                  <form onSubmit={handleStudentOneTimePasswordChange} className="space-y-3.5">
+                    {pwError && (
+                      <div className="p-3 rounded-xl text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/20">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        <span>{pwError}</span>
+                      </div>
+                    )}
+
                     <div className="space-y-1.5">
-                      <Label className="text-[11px] font-semibold">Current Default Password *</Label>
+                      <Label className="text-[11px] font-medium text-muted-foreground">Current Default Password *</Label>
                       <Input
                         type={showStudentPw ? "text" : "password"}
                         value={currentDefaultPw}
                         onChange={(e) => setCurrentDefaultPw(e.target.value)}
                         placeholder="student123"
                         required
-                        className="h-9 text-xs bg-background"
+                        className="h-9.5 text-xs rounded-xl bg-muted/20 focus:bg-card"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label className="text-[11px] font-semibold">New Password *</Label>
+                      <Label className="text-[11px] font-medium text-muted-foreground">New Password *</Label>
                       <Input
                         type={showStudentPw ? "text" : "password"}
                         value={studentNewPw}
@@ -982,12 +919,12 @@ export default function ProfileModule() {
                         placeholder="Min 6 characters"
                         minLength={6}
                         required
-                        className="h-9 text-xs bg-background"
+                        className="h-9.5 text-xs rounded-xl bg-muted/20 focus:bg-card"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label className="text-[11px] font-semibold">Confirm New Password *</Label>
+                      <Label className="text-[11px] font-medium text-muted-foreground">Confirm New Password *</Label>
                       <div className="relative">
                         <Input
                           type={showStudentPw ? "text" : "password"}
@@ -996,7 +933,7 @@ export default function ProfileModule() {
                           placeholder="Re-enter new password"
                           minLength={6}
                           required
-                          className="h-9 pr-9 text-xs bg-background"
+                          className="h-9.5 pr-9 text-xs rounded-xl bg-muted/20 focus:bg-card"
                         />
                         <button
                           type="button"
@@ -1008,98 +945,104 @@ export default function ProfileModule() {
                         </button>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex justify-end">
-                    <Button
-                      type="submit"
-                      size="sm"
-                      disabled={isSaving}
-                      className="h-9 px-5 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer"
-                    >
-                      <KeyRound className="h-3.5 w-3.5" />
-                      {isSaving ? "Updating..." : "Change Password (One-Time)"}
-                    </Button>
-                  </div>
-                </form>
-              ) : (
-                <div className="rounded-xl border border-border bg-muted/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <div className="h-9 w-9 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <div className="flex justify-end pt-1">
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={isSaving}
+                        className="h-9 px-5 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        {isSaving ? "Updating..." : "Update Password"}
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex items-start gap-3 py-2">
+                    <div className="h-9 w-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                       <Lock className="h-4 w-4" />
                     </div>
-                    <div className="space-y-0.5 text-xs">
-                      <p className="font-bold text-foreground">
-                        Student Password Change Locked
+                    <div className="text-xs space-y-1">
+                      <p className="font-semibold text-foreground">
+                        Personal password is already active
                       </p>
                       <p className="text-muted-foreground leading-relaxed">
-                        You have already set your personal password (or one-time change is not active). Only a School Administrator can reset your password back to default if needed.
+                        Contact a School Administrator if you ever need a password reset.
                       </p>
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[10px] shrink-0 self-start sm:self-center">
-                    Admin Reset Only
-                  </Badge>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                )}
+              </CardContent>
+            </Card>
+
+            {(profile?.id || user?.id) && (
+              <div className="lg:col-span-7">
+                <DocumentUploaderCard
+                  mode="persisted"
+                  userId={profile?.id || user?.id}
+                  title="Documents & Certificates"
+                  description="Upload Birth Certificate, NID, transcripts, or supporting files."
+                  optionalBadge={false}
+                />
+              </div>
+            )}
+          </div>
         </>
       ) : (
-        /* Teacher / Admin Read-Only Two-Card Showcase */
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left: Read-Only Institutional Credentials */}
-          <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
-            <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-primary/[0.06] to-transparent">
-              <CardTitle className="text-sm font-bold flex items-center gap-2">
-                <span className="h-7 w-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
-                  <Briefcase className="h-4 w-4" />
+        /* Teacher / Admin Minimalist Clean Layout */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Left: Minimalist Key-Value Institutional Credentials */}
+          <Card className="lg:col-span-4 rounded-2xl border border-border/75 bg-card shadow-2xs">
+            <CardHeader className="px-5 pt-5 pb-3 border-b border-border/50">
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                  <Briefcase className="h-4 w-4 text-primary" />
+                  Institutional Record
+                </CardTitle>
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
+                  <Lock className="h-3 w-3" />
+                  Locked
                 </span>
-                Institutional Assignment
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Managed by Super Admin (Read-Only)
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-4 space-y-3 text-xs">
-              <div className="flex justify-between py-1.5 border-b border-border/50">
-                <span className="text-muted-foreground">Account Role</span>
-                <Badge
-                  variant="outline"
-                  className="text-[10px] bg-primary/10 text-primary border-primary/25"
-                >
-                  {staffProfile?.roleLabel || profile?.role || activeRole}
-                </Badge>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-border/50">
-                <span className="text-muted-foreground">Email Address</span>
-                <span className="font-medium text-foreground truncate max-w-[180px]">
-                  {displayEmail}
+            </CardHeader>
+            <CardContent className="px-5 py-3 divide-y divide-border/50 text-xs">
+              <div className="flex items-center justify-between py-3">
+                <span className="text-muted-foreground">Role</span>
+                <span className="font-medium text-foreground">
+                  {staffProfile?.roleLabel || profile?.role || activeRole}
                 </span>
+              </div>
+              <div className="flex items-center justify-between py-3 gap-3">
+                <span className="text-muted-foreground shrink-0">Official Email</span>
+                <span className="font-medium text-foreground truncate">{displayEmail}</span>
               </div>
               {staffProfile && (
                 <>
-                  <div className="flex justify-between py-1.5 border-b border-border/50">
+                  <div className="flex items-center justify-between py-3">
                     <span className="text-muted-foreground">Employee ID</span>
-                    <span className="font-bold text-primary">
+                    <span className="font-semibold text-primary font-mono">
                       {staffProfile.employeeId}
                     </span>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-border/50">
-                    <span className="text-muted-foreground">Designation</span>
-                    <span className="font-medium text-foreground">{staffProfile.designation}</span>
+                  <div className="flex items-center justify-between py-3 gap-3">
+                    <span className="text-muted-foreground shrink-0">Designation</span>
+                    <span className="font-medium text-foreground text-right">
+                      {staffProfile.designation}
+                    </span>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-border/50">
+                  <div className="flex items-center justify-between py-3">
                     <span className="text-muted-foreground">Base Salary</span>
                     <span className="font-semibold text-foreground">
                       {currencyFormatter(staffProfile.baseSalary || 0)}
                     </span>
                   </div>
-                  <div className="flex justify-between py-1.5">
-                    <span className="text-muted-foreground flex items-center gap-1">
-                      <UimCalender className="h-3.5 w-3.5 text-chart-3" /> Joining Date
+                  <div className="flex items-center justify-between py-3">
+                    <span className="text-muted-foreground inline-flex items-center gap-1.5">
+                      <UimCalender className="h-3.5 w-3.5 text-muted-foreground/80" />
+                      Joining Date
                     </span>
-                    <span className="text-foreground">
+                    <span className="font-medium text-foreground">
                       {staffProfile.joiningDate
                         ? new Date(staffProfile.joiningDate).toLocaleDateString()
                         : "N/A"}
@@ -1110,217 +1053,202 @@ export default function ProfileModule() {
             </CardContent>
           </Card>
 
-          {/* Right: Personal & Contact Overview Card (Opens Edit Modal on Click) */}
-          <Card className="lg:col-span-2 rounded-2xl border border-primary/25 bg-card shadow-xs overflow-hidden">
-            <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-chart-5/[0.08] via-card to-chart-2/[0.06]">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {/* Right: Clean Airy Personal & Contact Grid (Zero Box-In-Box Clutter) */}
+          <Card className="lg:col-span-8 rounded-2xl border border-border/75 bg-card shadow-2xs flex flex-col justify-between">
+            <CardHeader className="px-6 pt-5 pb-3.5 border-b border-border/50">
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <CardTitle className="text-sm font-bold flex items-center gap-2">
-                    <span className="h-7 w-7 rounded-lg bg-chart-5/15 text-chart-5 flex items-center justify-center">
-                      <ShieldCheck className="h-4 w-4" />
-                    </span>
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                    <ShieldCheck className="h-4 w-4 text-primary" />
                     Personal &amp; Contact Information
                   </CardTitle>
                   <CardDescription className="text-xs mt-0.5">
-                    Click Edit to update your name, phone, qualification, blood group, or password.
+                    Personal contact, qualification, and medical metadata.
                   </CardDescription>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={handleOpenEditModal}
-                  className="h-8 px-3 text-xs font-semibold gap-1.5 border-primary/25 text-primary bg-primary/5 hover:bg-primary/15 cursor-pointer self-start sm:self-center"
-                >
-                  <WithiconsEditDuo className="h-3.5 w-3.5" />
-                  Edit Personal Info
-                </Button>
               </div>
             </CardHeader>
-            <CardContent className="pt-5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-                <div className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            <CardContent className="p-6 flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-6">
+                <div className="space-y-1">
+                  <span className="text-[11px] font-medium text-muted-foreground">
                     Full Name
                   </span>
                   <p className="text-sm font-semibold text-foreground">{displayName}</p>
                 </div>
 
-                <div className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Primary Phone Number
+                <div className="space-y-1">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Primary Phone
                   </span>
                   <p className="text-sm font-semibold text-foreground">{displayPhone}</p>
                 </div>
 
                 {staffProfile && (
                   <>
-                    <div className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <div className="space-y-1 pt-2 border-t border-border/40">
+                      <span className="text-[11px] font-medium text-muted-foreground">
                         Academic Qualification
                       </span>
-                      <p className="text-sm font-semibold text-foreground">
-                        {staffProfile.qualification || "Not Specified"}
+                      <p className="text-sm font-medium text-foreground">
+                        {staffProfile.qualification || "Not specified"}
                       </p>
                     </div>
 
-                    <div className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <div className="space-y-1 pt-2 border-t border-border/40">
+                      <span className="text-[11px] font-medium text-muted-foreground">
                         Blood Group
                       </span>
                       <div>
-                        <Badge
-                          variant="outline"
-                          className="text-xs bg-destructive/10 text-destructive border-destructive/25"
-                        >
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400">
                           {displayBlood}
-                        </Badge>
+                        </span>
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <div className="space-y-1 pt-2 border-t border-border/40">
+                      <span className="text-[11px] font-medium text-muted-foreground">
                         Emergency Contact
                       </span>
-                      <p className="text-sm font-semibold text-foreground">
-                        {cleanStaffEmergency || "Not Provided"}
+                      <p className="text-sm font-medium text-foreground">
+                        {cleanStaffEmergency || "Not provided"}
                       </p>
                     </div>
                   </>
                 )}
 
-                <div className="p-3.5 rounded-xl border border-border/70 bg-muted/20 space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                    <KeyRound className="h-3 w-3 text-primary" /> Account Security
+                <div className="space-y-1 pt-2 border-t border-border/40">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Account Security
                   </span>
-                  <p className="text-xs text-muted-foreground">
-                    Password protected &bull; Change or reset anytime below
+                  <p className="text-xs font-medium text-muted-foreground flex items-center gap-1.5 pt-0.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Password protected &bull; Editable below
                   </p>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          {/* Faculty / Staff Account Password & Security Card (Unlimited Changes & Reset) */}
-          <Card className="lg:col-span-3 rounded-2xl border border-primary/25 bg-card shadow-xs overflow-hidden">
-            <CardHeader className="pb-3 border-b border-border/70 bg-gradient-to-r from-primary/[0.06] via-card to-chart-5/[0.06]">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          {/* Faculty / Staff Account Password & Security Card */}
+          <Card className="lg:col-span-5 rounded-2xl border border-border/75 bg-card shadow-2xs flex flex-col">
+            <CardHeader className="px-5 pt-5 pb-3.5 border-b border-border/50">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <CardTitle className="text-sm font-bold flex items-center gap-2">
-                    <span className="h-7 w-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
-                      <KeyRound className="h-4 w-4" />
-                    </span>
-                    Account Password &amp; Security
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                    <KeyRound className="h-4 w-4 text-primary" />
+                    Password &amp; Security
                   </CardTitle>
                   <CardDescription className="text-xs mt-0.5">
-                    Teachers and staff can update or reset their account password anytime.
+                    Update or reset your password anytime.
                   </CardDescription>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                <div className="flex items-center gap-2 text-[11px] font-medium">
                   {profile?.isDefaultPassword ? (
-                    <Badge
-                      variant="outline"
-                      className="text-[10px] border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300"
-                    >
-                      Default Password Active (teacher123)
-                    </Badge>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                      Default Active
+                    </span>
                   ) : (
-                    <Badge
-                      variant="outline"
-                      className="text-[10px] border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                    >
-                      Custom Password Active
-                    </Badge>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      Custom Active
+                    </span>
                   )}
-                  <Badge variant="outline" className="text-[10px]">
-                    Unlimited Changes
-                  </Badge>
                 </div>
               </div>
             </CardHeader>
 
-            <CardContent className="pt-4">
-              <form onSubmit={handleStaffPasswordChange} className="space-y-4">
+            <CardContent className="p-5 flex-1">
+              <form onSubmit={handleStaffPasswordChange} className="space-y-3.5">
                 {staffPwError && (
-                  <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/25">
+                  <div className="p-3 rounded-xl text-xs font-medium flex items-center gap-2 bg-destructive/10 text-destructive border border-destructive/20">
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span>{staffPwError}</span>
                   </div>
                 )}
 
                 {staffPwSuccess && (
-                  <div className="p-3 rounded-lg text-xs font-medium flex items-center gap-2 bg-chart-2/12 text-chart-2 border border-chart-2/30">
+                  <div className="p-3 rounded-xl text-xs font-medium flex items-center gap-2 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
                     <span>{staffPwSuccess}</span>
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <Label className="text-[11px] font-semibold">Current Password (Optional)</Label>
+                    <Label className="text-[11px] font-medium text-muted-foreground">
+                      Current Password (Optional)
+                    </Label>
                     <Input
                       type={showStaffPw ? "text" : "password"}
                       value={staffCurrentPw}
                       onChange={(e) => setStaffCurrentPw(e.target.value)}
                       placeholder="Leave blank if resetting"
-                      className="h-9 text-xs bg-background"
+                      className="h-9.5 text-xs rounded-xl bg-muted/20 focus:bg-card"
                     />
                   </div>
 
-                  <div className="space-y-1.5">
-                    <Label className="text-[11px] font-semibold">New Password *</Label>
-                    <Input
-                      type={showStaffPw ? "text" : "password"}
-                      value={staffNewPw}
-                      onChange={(e) => setStaffNewPw(e.target.value)}
-                      placeholder="Min 6 characters"
-                      minLength={6}
-                      required
-                      className="h-9 text-xs bg-background"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label className="text-[11px] font-semibold">Confirm New Password *</Label>
-                    <div className="relative">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-[11px] font-medium text-muted-foreground">
+                        New Password *
+                      </Label>
                       <Input
                         type={showStaffPw ? "text" : "password"}
-                        value={staffConfirmPw}
-                        onChange={(e) => setStaffConfirmPw(e.target.value)}
-                        placeholder="Re-enter new password"
+                        value={staffNewPw}
+                        onChange={(e) => setStaffNewPw(e.target.value)}
+                        placeholder="Min 6 characters"
                         minLength={6}
                         required
-                        className="h-9 pr-9 text-xs bg-background"
+                        className="h-9.5 text-xs rounded-xl bg-muted/20 focus:bg-card"
                       />
-                      <button
-                        type="button"
-                        onClick={() => setShowStaffPw((v) => !v)}
-                        aria-label={showStaffPw ? "Hide passwords" : "Show passwords"}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                      >
-                        {showStaffPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                      </button>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-[11px] font-medium text-muted-foreground">
+                        Confirm Password *
+                      </Label>
+                      <div className="relative">
+                        <Input
+                          type={showStaffPw ? "text" : "password"}
+                          value={staffConfirmPw}
+                          onChange={(e) => setStaffConfirmPw(e.target.value)}
+                          placeholder="Re-enter password"
+                          minLength={6}
+                          required
+                          className="h-9.5 pr-9 text-xs rounded-xl bg-muted/20 focus:bg-card"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowStaffPw((v) => !v)}
+                          aria-label={showStaffPw ? "Hide passwords" : "Show passwords"}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                        >
+                          {showStaffPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
                     disabled={isSaving}
                     onClick={handleStaffResetToDefault}
-                    className="h-9 px-4 rounded-xl text-xs font-semibold gap-1.5 border-amber-500/35 text-amber-700 dark:text-amber-300 bg-amber-500/8 hover:bg-amber-500/15 cursor-pointer"
+                    className="h-9 px-3 rounded-xl text-xs font-medium gap-1.5 text-muted-foreground hover:text-foreground cursor-pointer"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    Reset to Default (&apos;teacher123&apos;)
+                    Reset Default
                   </Button>
                   <Button
                     type="submit"
                     size="sm"
                     disabled={isSaving}
-                    className="h-9 px-5 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer"
+                    className="h-9 px-4.5 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer shadow-2xs"
                   >
                     <KeyRound className="h-3.5 w-3.5" />
                     {isSaving ? "Updating..." : "Update Password"}
@@ -1329,18 +1257,20 @@ export default function ProfileModule() {
               </form>
             </CardContent>
           </Card>
-        </div>
-      )}
 
-      {/* User Personal Documents & Certificates (Available to All Roles) */}
-      {(profile?.id || user?.id) && (
-        <DocumentUploaderCard
-          mode="persisted"
-          userId={profile?.id || user?.id}
-          title="My Documents & Certificates"
-          description="Upload single or multiple files (Birth Certificate, NID, Academic Transcripts, CV, or Letters — PDF, Images, Word, Excel)."
-          optionalBadge={false}
-        />
+          {/* Documents Vault Side-by-Side Bento Card */}
+          {(profile?.id || user?.id) && (
+            <div className="lg:col-span-7">
+              <DocumentUploaderCard
+                mode="persisted"
+                userId={profile?.id || user?.id}
+                title="Documents & Certificates"
+                description="Upload Birth Certificate, NID, transcripts, CV, or letters."
+                optionalBadge={false}
+              />
+            </div>
+          )}
+        </div>
       )}
 
       {/* Edit Personal Info Modal (Opens on Edit button click) */}

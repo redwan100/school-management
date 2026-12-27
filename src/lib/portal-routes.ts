@@ -23,6 +23,7 @@ export const PORTAL_TAB_ROUTES = {
   blogs: "/dashboard/blogs",
   messages: "/dashboard/messages",
   profile: "/dashboard/profile",
+  settings: "/dashboard/settings",
   security: "/dashboard/security",
 } as const;
 
@@ -103,6 +104,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     "blogs",
     "messages",
     "lessons",
+    "settings",
     "security",
   ],
   ACCOUNTANT: [
@@ -149,6 +151,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     "blogs",
     "messages",
     "lessons",
+    "settings",
     "security",
   ],
 };

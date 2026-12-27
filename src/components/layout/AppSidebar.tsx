@@ -30,8 +30,11 @@ import {
   ChevronDown,
   PanelLeftClose,
   PanelLeftOpen,
+  Settings,
   X,
 } from "lucide-react";
+import { BrandLogo } from "@/components/common/BrandLogo";
+import { useInstitutionBranding } from "@/components/providers/BrandingProvider";
 import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 import { Button } from "@/components/ui/button";
 import { CreateClassModal } from "@/components/modules/CreateClassModal";
@@ -330,6 +333,7 @@ export default function AppSidebar({
   onMobileClose,
 }: AppSidebarProps) {
   const { activeRole, activeTenantName } = useAppSelector((state) => state.auth);
+  const { branding } = useInstitutionBranding();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     core: true,
@@ -446,6 +450,7 @@ export default function AppSidebar({
             { id: "blogs", label: "Campus Blogs", icon: Newspaper },
             { id: "messages", label: "Consultation & Chat", icon: MessageSquare },
             { id: "profile", label: "My Profile", icon: UserCircle },
+            { id: "settings", label: "Institute Settings", icon: Settings },
             { id: "security", label: "Access & Security", icon: ShieldCheck },
           ],
         },
@@ -551,7 +556,7 @@ export default function AppSidebar({
   };
 
   const navGroups = getNavGroups();
-  const schoolName = activeTenantName || "Ideal International School";
+  const schoolName = branding.name || activeTenantName || "Ideal International School";
   const canCreateClass = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
 
   const renderSidebarBody = (collapsed: boolean, isMobileDrawer: boolean) => (
@@ -564,11 +569,13 @@ export default function AppSidebar({
           }`}
         >
           <div className={`flex items-center gap-2.5 min-w-0 ${collapsed ? "justify-center" : ""}`}>
-            <div
-              className="h-8 w-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center shadow-xs font-bold text-sm shrink-0"
-              title={collapsed ? schoolName : undefined}
-            >
-              <GraduationCap className="h-4 w-4" />
+            <div title={collapsed ? schoolName : undefined}>
+              <BrandLogo
+                logoUrl={branding.logoUrl}
+                schoolName={schoolName}
+                className="h-8 w-8 rounded-lg"
+                iconClassName="h-4 w-4"
+              />
             </div>
             {!collapsed && (
               <div className="flex flex-col min-w-0">

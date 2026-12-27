@@ -526,20 +526,7 @@ export default function ExpenseTrackerModule() {
     "INCOME_EXPENDITURE"
   );
   const [auditSearch, setAuditSearch] = useState("");
-  const [hoveredCatIdx, setHoveredCatIdx] = useState<number | null>(null);
-  const [hoveredSessionIdx, setHoveredSessionIdx] = useState<number | null>(null);
-
-  if (isStudentOrParent) {
-    return (
-      <Card className="rounded-2xl border border-destructive/25 bg-destructive/5 p-8 text-center space-y-2">
-        <Lock className="h-8 w-8 text-destructive mx-auto" />
-        <h3 className="text-base font-bold text-foreground">403 — Access Restricted</h3>
-        <p className="text-xs text-muted-foreground">
-          Institutional Expense Tracker and Financial Ledgers are unavailable for Student and Parent accounts.
-        </p>
-      </Card>
-    );
-  }
+  const [mountNowTs] = useState(() => Date.now());
 
   const refreshAll = () => {
     refetch();
@@ -988,41 +975,17 @@ export default function ExpenseTrackerModule() {
     );
   }, [auditLogs, auditSearch]);
 
-  const maxCatAmount = useMemo(
-    () =>
-      Math.max(
-        1,
-        ...(summary.categoryBreakdown || []).map((c: any) => Number(c.amount || 0))
-      ),
-    [summary.categoryBreakdown]
-  );
-
-  const maxSessionAmount = useMemo(
-    () =>
-      Math.max(
-        1,
-        ...(summary.sessionComparison || []).map((s: any) => Number(s.amount || 0))
-      ),
-    [summary.sessionComparison]
-  );
-
-  const totalCatAmount = useMemo(
-    () =>
-      (summary.categoryBreakdown || []).reduce(
-        (acc: number, c: any) => acc + Number(c.amount || 0),
-        0
-      ),
-    [summary.categoryBreakdown]
-  );
-
-  const totalSessionAmount = useMemo(
-    () =>
-      (summary.sessionComparison || []).reduce(
-        (acc: number, s: any) => acc + Number(s.amount || 0),
-        0
-      ),
-    [summary.sessionComparison]
-  );
+  if (isStudentOrParent) {
+    return (
+      <Card className="rounded-2xl border border-destructive/25 bg-destructive/5 p-8 text-center space-y-2">
+        <Lock className="h-8 w-8 text-destructive mx-auto" />
+        <h3 className="text-base font-bold text-foreground">403 — Access Restricted</h3>
+        <p className="text-xs text-muted-foreground">
+          Institutional Expense Tracker and Financial Ledgers are unavailable for Student and Parent accounts.
+        </p>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
@@ -1706,284 +1669,6 @@ export default function ExpenseTrackerModule() {
               </CardContent>
             </Card>
           </div>
-
-          {/* Interactive Analytics Charts: Category Breakdown Donut & Academic Session Comparison */}
-          {!isTeacher && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* LEFT CHART: Category-Wise Interactive Donut + Breakdown */}
-              <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden flex flex-col">
-                <CardHeader className="p-5 pb-3.5 border-b border-border/70 bg-gradient-to-r from-primary/[0.04] via-card to-transparent flex flex-row items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="h-8 w-8 rounded-xl bg-primary/12 text-primary border border-primary/20 flex items-center justify-center shrink-0">
-                      <Layers className="h-4 w-4" />
-                    </span>
-                    <div>
-                      <CardTitle className="text-sm font-bold">Category-Wise Expense Breakdown</CardTitle>
-                      <CardDescription className="text-xs">
-                        Interactive share from approved &amp; paid PostgreSQL vouchers
-                      </CardDescription>
-                    </div>
-                  </div>
-                  <Badge variant="outline" className="text-[10px] font-semibold bg-card text-primary border-primary/25">
-                    {(summary.categoryBreakdown || []).length} Categories
-                  </Badge>
-                </CardHeader>
-                <CardContent className="p-5 flex-1 flex flex-col justify-center">
-                  {(summary.categoryBreakdown || []).length === 0 ? (
-                    <p className="text-xs text-muted-foreground text-center py-8">
-                      No approved/paid expenses recorded yet.
-                    </p>
-                  ) : (() => {
-                    const cats: any[] = summary.categoryBreakdown || [];
-                    const palette = [
-                      { stroke: "var(--primary)", dot: "bg-primary", text: "text-primary" },
-                      { stroke: "var(--chart-2)", dot: "bg-chart-2", text: "text-chart-2" },
-                      { stroke: "var(--chart-3)", dot: "bg-chart-3", text: "text-chart-3" },
-                      { stroke: "var(--chart-4)", dot: "bg-chart-4", text: "text-chart-4" },
-                      { stroke: "var(--chart-5)", dot: "bg-chart-5", text: "text-chart-5" },
-                    ];
-                    const r = 64;
-                    const c = 2 * Math.PI * r;
-                    let cumulative = 0;
-                    const activeItem =
-                      hoveredCatIdx !== null && cats[hoveredCatIdx] ? cats[hoveredCatIdx] : null;
-
-                    return (
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
-                        {/* Interactive SVG Donut */}
-                        <div className="sm:col-span-5 flex items-center justify-center">
-                          <div className="relative h-44 w-44">
-                            <svg viewBox="0 0 180 180" className="h-full w-full -rotate-90">
-                              <circle
-                                cx="90"
-                                cy="90"
-                                r={r}
-                                fill="none"
-                                stroke="var(--muted)"
-                                strokeWidth="22"
-                              />
-                              {cats.map((cat: any, idx: number) => {
-                                const amt = Number(cat.amount || 0);
-                                const frac = totalCatAmount > 0 ? amt / totalCatAmount : 0;
-                                const dash = Math.max(2, frac * c);
-                                const offset = -cumulative * c;
-                                cumulative += frac;
-                                const color = palette[idx % palette.length];
-                                const isActive = hoveredCatIdx === idx;
-                                return (
-                                  <circle
-                                    key={cat.name}
-                                    cx="90"
-                                    cy="90"
-                                    r={r}
-                                    fill="none"
-                                    stroke={color.stroke}
-                                    strokeWidth={isActive ? 26 : 22}
-                                    strokeDasharray={`${dash} ${c - dash}`}
-                                    strokeDashoffset={offset}
-                                    strokeLinecap="butt"
-                                    className="transition-all duration-200 cursor-pointer"
-                                    opacity={hoveredCatIdx === null || isActive ? 1 : 0.35}
-                                    onMouseEnter={() => setHoveredCatIdx(idx)}
-                                    onMouseLeave={() => setHoveredCatIdx(null)}
-                                  />
-                                );
-                              })}
-                            </svg>
-                            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-5 pointer-events-none">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate max-w-full">
-                                {activeItem ? activeItem.name : "Total Spend"}
-                              </span>
-                              <span className="text-sm font-extrabold text-foreground mt-0.5">
-                                {currencyFormatter(activeItem ? activeItem.amount : totalCatAmount)}
-                              </span>
-                              {activeItem && (
-                                <span className="text-[10px] font-bold text-primary mt-0.5">
-                                  {totalCatAmount > 0
-                                    ? Math.round((Number(activeItem.amount) / totalCatAmount) * 100)
-                                    : 0}
-                                  % share
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Interactive Legend & Progress Bars */}
-                        <div className="sm:col-span-7 space-y-2.5">
-                          {cats.map((cat: any, idx: number) => {
-                            const amt = Number(cat.amount || 0);
-                            const sharePct =
-                              totalCatAmount > 0 ? Math.round((amt / totalCatAmount) * 100) : 0;
-                            const barPct = Math.max(4, Math.round((amt / maxCatAmount) * 100));
-                            const color = palette[idx % palette.length];
-                            const isActive = hoveredCatIdx === idx;
-                            return (
-                              <div
-                                key={cat.name}
-                                onMouseEnter={() => setHoveredCatIdx(idx)}
-                                onMouseLeave={() => setHoveredCatIdx(null)}
-                                className={`p-2.5 rounded-xl border transition-colors cursor-pointer space-y-1.5 ${
-                                  isActive
-                                    ? "border-primary/35 bg-primary/[0.04]"
-                                    : "border-border/60 bg-muted/15 hover:border-border"
-                                }`}
-                              >
-                                <div className="flex items-center justify-between gap-2 text-xs">
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${color.dot}`} />
-                                    <span className="font-semibold text-foreground truncate">{cat.name}</span>
-                                  </div>
-                                  <div className="flex items-center gap-2 shrink-0">
-                                    <span className="text-[10px] font-semibold text-muted-foreground">
-                                      {sharePct}%
-                                    </span>
-                                    <span className={`font-bold ${color.text}`}>
-                                      {currencyFormatter(amt)}
-                                    </span>
-                                  </div>
-                                </div>
-                                <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
-                                  <div
-                                    className={`h-full rounded-full transition-all duration-300 ${color.dot}`}
-                                    style={{ width: `${barPct}%` }}
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </CardContent>
-              </Card>
-
-              {/* RIGHT CHART: Academic Session Comparison Interactive Bar Chart */}
-              <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden flex flex-col">
-                <CardHeader className="p-5 pb-3.5 border-b border-border/70 bg-gradient-to-r from-chart-2/[0.05] via-card to-transparent flex flex-row items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="h-8 w-8 rounded-xl bg-chart-2/12 text-chart-2 border border-chart-2/25 flex items-center justify-center shrink-0">
-                      <BarChart3 className="h-4 w-4" />
-                    </span>
-                    <div>
-                      <CardTitle className="text-sm font-bold">Academic Session Comparison</CardTitle>
-                      <CardDescription className="text-xs">
-                        Year-over-year institutional expenditure comparison
-                      </CardDescription>
-                    </div>
-                  </div>
-                  <Badge variant="outline" className="text-[10px] font-semibold bg-card text-chart-2 border-chart-2/30">
-                    {(summary.sessionComparison || []).length} Session(s)
-                  </Badge>
-                </CardHeader>
-                <CardContent className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                  {(summary.sessionComparison || []).length === 0 ? (
-                    <p className="text-xs text-muted-foreground text-center py-8">
-                      No session expenditure records yet.
-                    </p>
-                  ) : (() => {
-                    const sessions: any[] = summary.sessionComparison || [];
-                    const activeIdx =
-                      hoveredSessionIdx !== null && sessions[hoveredSessionIdx]
-                        ? hoveredSessionIdx
-                        : sessions.length - 1;
-                    const activeSession = sessions[activeIdx];
-                    const peakSession = [...sessions].sort(
-                      (a, b) => Number(b.amount || 0) - Number(a.amount || 0)
-                    )[0];
-
-                    return (
-                      <>
-                        {/* Interactive Vertical Column Visualization */}
-                        <div className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-semibold text-muted-foreground">
-                              Session {activeSession?.session}
-                            </span>
-                            <Badge className="bg-primary text-primary-foreground border-0 text-[11px] font-bold">
-                              {currencyFormatter(Number(activeSession?.amount || 0))}
-                            </Badge>
-                          </div>
-
-                          <div className="h-44 flex items-end justify-around gap-3 pt-6 px-2 border-b border-border/80 relative">
-                            {/* Grid lines */}
-                            <div className="absolute inset-x-0 top-6 border-t border-dashed border-border/60 pointer-events-none" />
-                            <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-border/60 pointer-events-none" />
-
-                            {sessions.map((row: any, idx: number) => {
-                              const amt = Number(row.amount || 0);
-                              const hPct = Math.max(12, Math.round((amt / maxSessionAmount) * 100));
-                              const isActive = idx === activeIdx;
-                              return (
-                                <div
-                                  key={row.session}
-                                  onMouseEnter={() => setHoveredSessionIdx(idx)}
-                                  onMouseLeave={() => setHoveredSessionIdx(null)}
-                                  className="flex-1 max-w-[96px] h-full flex flex-col items-center justify-end gap-2 cursor-pointer group"
-                                >
-                                  <span
-                                    className={`text-[10px] font-bold transition-colors ${
-                                      isActive ? "text-primary" : "text-muted-foreground"
-                                    }`}
-                                  >
-                                    {currencyFormatter(amt)}
-                                  </span>
-                                  <div className="w-full flex-1 flex items-end">
-                                    <div
-                                      className={`w-full rounded-t-xl transition-all duration-300 ${
-                                        isActive
-                                          ? "bg-gradient-to-t from-primary to-chart-2 shadow-sm ring-2 ring-primary/20"
-                                          : "bg-gradient-to-t from-primary/60 to-chart-2/60 hover:from-primary/85 hover:to-chart-2/85"
-                                      }`}
-                                      style={{ height: `${hPct}%` }}
-                                    />
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-
-                          <div className="flex items-center justify-around gap-3 px-2">
-                            {sessions.map((row: any, idx: number) => (
-                              <span
-                                key={row.session}
-                                className={`flex-1 max-w-[96px] text-center text-[11px] font-semibold truncate ${
-                                  idx === activeIdx ? "text-foreground" : "text-muted-foreground"
-                                }`}
-                              >
-                                {row.session}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Session Summary Footer */}
-                        <div className="grid grid-cols-2 gap-3 text-xs">
-                          <div className="p-3 rounded-xl bg-muted/25 border border-border/60">
-                            <span className="text-[10px] font-bold uppercase text-muted-foreground block">
-                              Peak Session Spend
-                            </span>
-                            <span className="font-bold text-foreground block mt-0.5 truncate">
-                              {peakSession?.session} &bull; {currencyFormatter(Number(peakSession?.amount || 0))}
-                            </span>
-                          </div>
-                          <div className="p-3 rounded-xl bg-chart-2/[0.06] border border-chart-2/20">
-                            <span className="text-[10px] font-bold uppercase text-chart-2 block">
-                              Cumulative Multi-Session
-                            </span>
-                            <span className="font-extrabold text-chart-2 block mt-0.5">
-                              {currencyFormatter(totalSessionAmount)}
-                            </span>
-                          </div>
-                        </div>
-                      </>
-                    );
-                  })()}
-                </CardContent>
-              </Card>
-            </div>
-          )}
         </div>
       )}
 
@@ -2541,7 +2226,7 @@ export default function ExpenseTrackerModule() {
                   ) : (
                     recurringBills.map((bill: any) => {
                       const isDueSoon =
-                        new Date(bill.nextDueDate).getTime() <= Date.now() + 5 * 86400000;
+                        new Date(bill.nextDueDate).getTime() <= mountNowTs + 5 * 86400000;
                       return (
                         <TableRow key={bill.id}>
                           <TableCell className="pl-5">

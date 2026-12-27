@@ -149,19 +149,29 @@ export function NoticeAnalyticsCharts({ notices }: NoticeAnalyticsChartsProps) {
   );
 
   // CHART 2 DATA: 100% real cumulative & monthly circular count across Jan-Dec of displayYear
-  const trendPoints = useMemo(() => {
-    let runningTotal = 0;
-    return monthlyBars.map((m, idx) => {
-      runningTotal += m.totalCount;
-      return {
-        idx,
-        label: m.label,
-        fullLabel: m.fullLabel,
-        monthlyCount: m.totalCount,
-        cumulativeCount: runningTotal,
-      };
-    });
-  }, [monthlyBars]);
+  const trendPoints = useMemo(
+    () =>
+      monthlyBars.reduce<
+        Array<{
+          idx: number;
+          label: string;
+          fullLabel: string;
+          monthlyCount: number;
+          cumulativeCount: number;
+        }>
+      >((acc, m, idx) => {
+        const prevTotal = acc.length > 0 ? acc[acc.length - 1].cumulativeCount : 0;
+        acc.push({
+          idx,
+          label: m.label,
+          fullLabel: m.fullLabel,
+          monthlyCount: m.totalCount,
+          cumulativeCount: prevTotal + m.totalCount,
+        });
+        return acc;
+      }, []),
+    [monthlyBars]
+  );
 
   const defaultActiveTrendIdx = useMemo(() => {
     for (let i = trendPoints.length - 1; i >= 0; i--) {

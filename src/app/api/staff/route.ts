@@ -202,7 +202,16 @@ export async function POST(request: Request) {
 
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { name: true, email: true, phone: true },
+      select: {
+        name: true,
+        email: true,
+        phone: true,
+        address: true,
+        brandColor: true,
+        logoUrl: true,
+        website: true,
+        tagline: true,
+      },
     });
 
     const emailResult = await sendStaffOnboardingEmail({
@@ -217,6 +226,11 @@ export async function POST(request: Request) {
       email: staff.user.email,
       supportEmail: tenant?.email,
       supportPhone: tenant?.phone,
+      brandColor: tenant?.brandColor,
+      logoUrl: tenant?.logoUrl,
+      schoolAddress: tenant?.address,
+      schoolWebsite: tenant?.website,
+      schoolTagline: tenant?.tagline,
     });
 
     if (!emailResult.success) {

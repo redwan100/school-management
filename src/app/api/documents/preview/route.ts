@@ -3,8 +3,8 @@ import { readFile } from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/prisma";
 import {
+  getCloudinaryCandidateUrls,
   getCloudinaryCloudName,
-  getCloudinarySignedDownloadUrl,
 } from "@/lib/cloudinary";
 
 export const dynamic = "force-dynamic";
@@ -115,25 +115,47 @@ export async function GET(request: Request) {
       );
     }
 
-    const signedDownloadUrl = getCloudinarySignedDownloadUrl({
+    const candidateUrls = getCloudinaryCandidateUrls({
       url: fileUrl,
       publicId,
       fileType,
       fileName: safeName,
     });
 
-    let upstream = await fetch(signedDownloadUrl || fileUrl);
-    if (!upstream.ok && signedDownloadUrl && fileUrl !== signedDownloadUrl) {
-      upstream = await fetch(fileUrl);
+    let upstream: Response | null = null;
+    for (const candidateUrl of candidateUrls) {
+      const attempt = await fetch(candidateUrl).catch(() => null);
+      if (attempt && attempt.ok) {
+        upstream = attempt;
+        break;
+      }
+      if (attempt && !upstream) {
+        upstream = attempt;
+      }
     }
 
-    if (!upstream.ok) {
+    if (!upstream || !upstream.ok) {
+      const status = upstream?.status || 404;
+      const friendlyMessage =
+        status === 404
+          ? "This document file is no longer available in cloud storage (404). Please remove this record and re-upload the file."
+          : `Failed to fetch document preview (${status}).`;
+
+      const acceptHeader = request.headers.get("accept") || "";
+      if (acceptHeader.includes("text/html")) {
+        const html = `<!doctype html><html><head><meta charset="utf-8"><title>Document Unavailable</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;padding:24px}.card{max-width:440px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;text-align:center;box-shadow:0 8px 24px rgba(15,23,42,.06)}.badge{display:inline-block;padding:4px 10px;border-radius:999px;background:#fef2f2;color:#dc2626;font-size:12px;font-weight:700;margin-bottom:12px}h1{margin:0 0 8px;font-size:18px}p{margin:0;font-size:13px;line-height:1.6;color:#475569}</style></head><body><div class="card"><span class="badge">HTTP ${status}</span><h1>Document Unavailable</h1><p>${friendlyMessage}</p></div></body></html>`;
+        return new NextResponse(html, {
+          status,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      }
+
       return NextResponse.json(
         {
           success: false,
-          message: `Failed to fetch document preview (${upstream.status}).`,
+          message: friendlyMessage,
         },
-        { status: upstream.status }
+        { status }
       );
     }
 
@@ -149,11 +171,11 @@ export async function GET(request: Request) {
         "Cache-Control": "private, max-age=300",
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
       {
         success: false,
-        message: error?.message || "Failed to preview document.",
+        message: error instanceof Error ? error.message : "Failed to preview document.",
       },
       { status: 500 }
     );

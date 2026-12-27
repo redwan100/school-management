@@ -1,4 +1,8 @@
 import { Resend } from "resend";
+import {
+  buildEmailBrandPalette,
+  resolvePublicEmailAssetUrl,
+} from "@/lib/branding";
 
 export interface EmailConfigStatus {
   provider: "Resend";
@@ -14,6 +18,11 @@ export interface StudentAbsenceEmailParams {
   schoolName?: string | null;
   supportPhone?: string | null;
   supportEmail?: string | null;
+  brandColor?: string | null;
+  logoUrl?: string | null;
+  schoolAddress?: string | null;
+  schoolWebsite?: string | null;
+  schoolTagline?: string | null;
   statusLabel?: string;
   attendanceSummaryLine?: string | null;
 }
@@ -37,6 +46,11 @@ export interface SendAttendanceAlertParams {
   thresholdPercent?: number;
   supportPhone?: string | null;
   supportEmail?: string | null;
+  brandColor?: string | null;
+  logoUrl?: string | null;
+  schoolAddress?: string | null;
+  schoolWebsite?: string | null;
+  schoolTagline?: string | null;
   replyTo?: string | null;
 }
 
@@ -52,6 +66,11 @@ export interface SendStudentAdmissionEmailParams {
   defaultPassword?: string;
   supportPhone?: string | null;
   supportEmail?: string | null;
+  brandColor?: string | null;
+  logoUrl?: string | null;
+  schoolAddress?: string | null;
+  schoolWebsite?: string | null;
+  schoolTagline?: string | null;
 }
 
 export interface SendStaffOnboardingEmailParams {
@@ -67,6 +86,11 @@ export interface SendStaffOnboardingEmailParams {
   defaultPassword?: string;
   supportPhone?: string | null;
   supportEmail?: string | null;
+  brandColor?: string | null;
+  logoUrl?: string | null;
+  schoolAddress?: string | null;
+  schoolWebsite?: string | null;
+  schoolTagline?: string | null;
 }
 
 export interface SendEmailResult {
@@ -167,7 +191,10 @@ interface EmailDetailRow {
   badgeColor?: "danger" | "primary";
 }
 
-function renderDetailRows(rows: EmailDetailRow[]): string {
+function renderDetailRows(
+  rows: EmailDetailRow[],
+  palette = buildEmailBrandPalette()
+): string {
   return rows
     .map((r, index) => {
       const borderBottom =
@@ -176,7 +203,7 @@ function renderDetailRows(rows: EmailDetailRow[]): string {
         r.badgeColor === "danger"
           ? `<span style="display: inline-block; padding: 3px 10px; border-radius: 9999px; background-color: #FEF2F2; border: 1px solid #FECACA; color: #DC2626; font-size: 12px; font-weight: 700;">${escapeHtml(r.value)}</span>`
           : r.badgeColor === "primary"
-          ? `<span style="display: inline-block; padding: 3px 10px; border-radius: 8px; background-color: #EEF2FF; border: 1px solid #C7D2FE; color: #1D4ED8; font-size: 13px; font-weight: 700; letter-spacing: 0.3px;">${escapeHtml(r.value)}</span>`
+          ? `<span style="display: inline-block; padding: 3px 10px; border-radius: 8px; background-color: ${palette.badgeBg}; border: 1px solid ${palette.badgeBorder}; color: ${palette.linkColor}; font-size: 13px; font-weight: 700; letter-spacing: 0.3px;">${escapeHtml(r.value)}</span>`
           : escapeHtml(r.value);
 
       return `
@@ -196,6 +223,11 @@ function renderModernEmailShell({
   footerNote,
   supportPhone,
   supportEmail,
+  brandColor,
+  logoUrl,
+  schoolAddress,
+  schoolWebsite,
+  schoolTagline,
 }: {
   docTitle: string;
   badgeLabel: string;
@@ -204,13 +236,32 @@ function renderModernEmailShell({
   footerNote: string;
   supportPhone?: string | null;
   supportEmail?: string | null;
+  brandColor?: string | null;
+  logoUrl?: string | null;
+  schoolAddress?: string | null;
+  schoolWebsite?: string | null;
+  schoolTagline?: string | null;
 }): string {
+  const palette = buildEmailBrandPalette(brandColor);
+  const publicLogoUrl = resolvePublicEmailAssetUrl(logoUrl);
   const safeDocTitle = escapeHtml(docTitle);
   const safeBadge = escapeHtml(badgeLabel);
   const safeSchoolName = escapeHtml(schoolName);
   const safeSupportPhone = escapeHtml((supportPhone || "+880 1XXX-XXXXXX").trim());
   const rawSupportEmail = (supportEmail || "info@yourschool.com").trim();
   const safeSupportEmail = escapeHtml(rawSupportEmail);
+  const safeAddress = schoolAddress?.trim() ? escapeHtml(schoolAddress.trim()) : "";
+  const safeTagline = schoolTagline?.trim() ? escapeHtml(schoolTagline.trim()) : "";
+  const safeWebsite =
+    schoolWebsite?.trim() && /^https?:\/\//i.test(schoolWebsite.trim())
+      ? escapeHtml(schoolWebsite.trim())
+      : "";
+
+  const headerLogoHtml = publicLogoUrl
+    ? `<div style="margin: 0 auto 10px auto; text-align: center;">
+        <img src="${escapeHtml(publicLogoUrl)}" alt="${safeSchoolName}" width="46" height="46" style="display: inline-block; width: 46px; height: 46px; border-radius: 12px; object-fit: cover; background-color: #FFFFFF; padding: 3px; border: 1px solid rgba(255, 255, 255, 0.35);" />
+      </div>`
+    : "";
 
   return `
 <!DOCTYPE html>
@@ -268,13 +319,19 @@ function renderModernEmailShell({
       <td align="center" class="email-outer" style="padding: 24px 12px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="email-card" style="max-width: 600px; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; overflow: hidden; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);">
           <tr>
-            <td class="email-header" style="background-color: #174BD7; background-image: linear-gradient(135deg, #174BD7 0%, #2563EB 60%, #3B82F6 100%); padding: 26px 28px; text-align: center;">
-              <span style="display: inline-block; margin: 0 0 10px 0; padding: 4px 12px; border-radius: 9999px; background-color: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.28); font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: #EFF6FF; font-weight: 700;">
+            <td class="email-header" style="background-color: ${palette.primary}; background-image: linear-gradient(135deg, ${palette.headerStart} 0%, ${palette.primary} 60%, ${palette.headerEnd} 100%); padding: 26px 28px; text-align: center;">
+              ${headerLogoHtml}
+              <span style="display: inline-block; margin: 0 0 10px 0; padding: 4px 12px; border-radius: 9999px; background-color: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.28); font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: ${palette.primaryFg}; font-weight: 700;">
                 ${safeBadge}
               </span>
-              <h1 class="email-title" style="margin: 0; font-size: 22px; line-height: 1.3; color: #FFFFFF; font-weight: 700; letter-spacing: -0.2px;">
+              <h1 class="email-title" style="margin: 0; font-size: 22px; line-height: 1.3; color: ${palette.primaryFg}; font-weight: 700; letter-spacing: -0.2px;">
                 ${safeSchoolName}
               </h1>
+              ${
+                safeTagline
+                  ? `<p style="margin: 6px 0 0 0; font-size: 12px; color: ${palette.primaryFg}; opacity: 0.9;">${safeTagline}</p>`
+                  : ""
+              }
             </td>
           </tr>
           <tr>
@@ -283,16 +340,25 @@ function renderModernEmailShell({
               <div style="margin-top: 22px; padding-top: 16px; border-top: 1px solid #E2E8F0;">
                 <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #475569;">
                   Warm regards,<br />
-                  <strong style="color: #1D4ED8;">${safeSchoolName} Administration</strong>
+                  <strong style="color: ${palette.linkColor};">${safeSchoolName} Administration</strong>
                 </p>
               </div>
             </td>
           </tr>
           <tr>
             <td class="email-footer" style="background-color: #F8FAFC; padding: 18px 24px; text-align: center; border-top: 1px solid #E2E8F0;">
+              ${
+                safeAddress
+                  ? `<p style="margin: 0 0 5px 0; font-size: 12px; line-height: 1.5; color: #475569; font-weight: 500;">${safeAddress}</p>`
+                  : ""
+              }
               <p style="margin: 0 0 6px 0; font-size: 12.5px; line-height: 1.5; color: #64748B;">
                 Need assistance? Call <strong style="color: #334155;">${safeSupportPhone}</strong> or email
-                <a href="mailto:${safeSupportEmail}" style="color: #1D4ED8; text-decoration: none; font-weight: 600;">${safeSupportEmail}</a>
+                <a href="mailto:${safeSupportEmail}" style="color: ${palette.linkColor}; text-decoration: none; font-weight: 600;">${safeSupportEmail}</a>${
+                  safeWebsite
+                    ? ` &bull; <a href="${safeWebsite}" style="color: ${palette.linkColor}; text-decoration: none; font-weight: 600;">Website</a>`
+                    : ""
+                }
               </p>
               <p style="margin: 0; font-size: 11.5px; line-height: 1.5; color: #94A3B8;">
                 ${escapeHtml(footerNote)}
@@ -319,9 +385,15 @@ export function getStudentAbsenceEmail({
   schoolName = "Our School",
   supportPhone = "+880 1XXX-XXXXXX",
   supportEmail = "info@yourschool.com",
+  brandColor = null,
+  logoUrl = null,
+  schoolAddress = null,
+  schoolWebsite = null,
+  schoolTagline = null,
   statusLabel = "Absent",
   attendanceSummaryLine = null,
 }: StudentAbsenceEmailParams): string {
+  const palette = buildEmailBrandPalette(brandColor);
   const safeStudentName = escapeHtml((studentName || "Student").trim());
   const resolvedSchoolName = (schoolName || "Our School").trim();
   const rawSupportEmail = (supportEmail || "info@yourschool.com").trim();
@@ -348,14 +420,14 @@ export function getStudentAbsenceEmail({
       This is a gentle note regarding <strong>${safeStudentName}</strong>&apos;s attendance record. We sincerely hope everything is well and that you are safe and healthy.
     </p>
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F8FAFF; border: 1px solid #DBEAFE; border-radius: 12px; margin-bottom: 20px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: ${palette.tintBg}; border: 1px solid ${palette.tintBorder}; border-radius: 12px; margin-bottom: 20px;">
       <tr>
         <td class="email-box" style="padding: 14px 18px;">
-          <p style="margin: 0 0 8px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.9px; color: #1D4ED8; font-weight: 700;">
+          <p style="margin: 0 0 8px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.9px; color: ${palette.linkColor}; font-weight: 700;">
             Attendance Snapshot
           </p>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-            ${renderDetailRows(detailRows)}
+            ${renderDetailRows(detailRows, palette)}
           </table>
         </td>
       </tr>
@@ -371,7 +443,7 @@ export function getStudentAbsenceEmail({
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
       <tr>
         <td align="center">
-          <a href="mailto:${safeSupportEmail}?subject=Absence%20Update%20-%20${encodeURIComponent(studentName)}" class="email-cta" style="display: inline-block; padding: 12px 26px; background-color: #174BD7; background-image: linear-gradient(135deg, #174BD7 0%, #2563EB 100%); border-radius: 10px; font-size: 14px; font-weight: 600; color: #FFFFFF; text-decoration: none; box-shadow: 0 4px 12px rgba(23, 75, 215, 0.22);">
+          <a href="mailto:${safeSupportEmail}?subject=Absence%20Update%20-%20${encodeURIComponent(studentName)}" class="email-cta" style="display: inline-block; padding: 12px 26px; background-color: ${palette.primary}; background-image: linear-gradient(135deg, ${palette.headerStart} 0%, ${palette.primary} 100%); border-radius: 10px; font-size: 14px; font-weight: 600; color: ${palette.primaryFg}; text-decoration: none; box-shadow: 0 4px 12px ${palette.shadowColor};">
             Reply to School Office
           </a>
         </td>
@@ -387,6 +459,11 @@ export function getStudentAbsenceEmail({
     footerNote: "If you have already informed the school about this absence, please disregard this message.",
     supportPhone,
     supportEmail,
+    brandColor,
+    logoUrl,
+    schoolAddress,
+    schoolWebsite,
+    schoolTagline,
   });
 }
 
@@ -424,6 +501,11 @@ function buildEmailContent(params: SendAttendanceAlertParams) {
     schoolName: params.institutionName,
     supportPhone: params.supportPhone || "+880 1XXX-XXXXXX",
     supportEmail: params.supportEmail || params.replyTo || "info@yourschool.com",
+    brandColor: params.brandColor,
+    logoUrl: params.logoUrl,
+    schoolAddress: params.schoolAddress,
+    schoolWebsite: params.schoolWebsite,
+    schoolTagline: params.schoolTagline,
     statusLabel,
     attendanceSummaryLine: summaryLine,
   });
@@ -557,6 +639,11 @@ function buildOnboardingEmailShell({
   closingLine,
   supportPhone,
   supportEmail,
+  brandColor,
+  logoUrl,
+  schoolAddress,
+  schoolWebsite,
+  schoolTagline,
 }: {
   badgeLabel: string;
   schoolName: string;
@@ -568,7 +655,13 @@ function buildOnboardingEmailShell({
   closingLine: string;
   supportPhone?: string | null;
   supportEmail?: string | null;
+  brandColor?: string | null;
+  logoUrl?: string | null;
+  schoolAddress?: string | null;
+  schoolWebsite?: string | null;
+  schoolTagline?: string | null;
 }): string {
+  const palette = buildEmailBrandPalette(brandColor);
   const safeRecipientName = escapeHtml(recipientName);
   const safeIntro = escapeHtml(introLine);
   const safeClosing = escapeHtml(closingLine);
@@ -586,14 +679,14 @@ function buildOnboardingEmailShell({
       ${safeIntro}
     </p>
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F8FAFF; border: 1px solid #DBEAFE; border-radius: 12px; margin-bottom: 16px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: ${palette.tintBg}; border: 1px solid ${palette.tintBorder}; border-radius: 12px; margin-bottom: 16px;">
       <tr>
         <td class="email-box" style="padding: 14px 18px;">
-          <p style="margin: 0 0 8px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.9px; color: #1D4ED8; font-weight: 700;">
+          <p style="margin: 0 0 8px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.9px; color: ${palette.linkColor}; font-weight: 700;">
             Account Overview
           </p>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-            ${renderDetailRows(rows)}
+            ${renderDetailRows(rows, palette)}
           </table>
         </td>
       </tr>
@@ -606,7 +699,7 @@ function buildOnboardingEmailShell({
             Portal Login Credentials
           </p>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-            ${renderDetailRows(credentialRows)}
+            ${renderDetailRows(credentialRows, palette)}
           </table>
           <p style="margin: 10px 0 0 0; font-size: 12px; line-height: 1.5; color: #64748B;">
             For security, please change your password from your Profile page after your first sign-in.
@@ -628,6 +721,11 @@ function buildOnboardingEmailShell({
     footerNote: `This is an automated confirmation from ${schoolName}.`,
     supportPhone,
     supportEmail,
+    brandColor,
+    logoUrl,
+    schoolAddress,
+    schoolWebsite,
+    schoolTagline,
   });
 }
 
@@ -668,6 +766,11 @@ export async function sendStudentAdmissionEmail(
       "We are excited to welcome you to our campus and wish you a bright and successful academic journey ahead!",
     supportPhone: params.supportPhone,
     supportEmail: params.supportEmail,
+    brandColor: params.brandColor,
+    logoUrl: params.logoUrl,
+    schoolAddress: params.schoolAddress,
+    schoolWebsite: params.schoolWebsite,
+    schoolTagline: params.schoolTagline,
   });
 
   const text = [
@@ -733,6 +836,11 @@ export async function sendStaffOnboardingEmail(
       "Thank you for joining our team. Please sign in and update your password from your Profile page.",
     supportPhone: params.supportPhone,
     supportEmail: params.supportEmail,
+    brandColor: params.brandColor,
+    logoUrl: params.logoUrl,
+    schoolAddress: params.schoolAddress,
+    schoolWebsite: params.schoolWebsite,
+    schoolTagline: params.schoolTagline,
   });
 
   const text = [

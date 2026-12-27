@@ -117,6 +117,21 @@ export const authSlice = createSlice({
         state.user.tenantSlug = action.payload.slug;
       }
     },
+    syncTenantName: (state, action: PayloadAction<string>) => {
+      const nextName = action.payload?.trim();
+      if (!nextName) return;
+      state.activeTenantName = nextName;
+      if (state.user) {
+        state.user.tenantName = nextName;
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user: state.user }));
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      }
+    },
     logout: (state) => {
       state.user = null;
       state.isAuthenticated = false;
@@ -132,5 +147,5 @@ export const authSlice = createSlice({
   },
 });
 
-export const { hydrateAuth, setCredentials, updateUserProfile, switchRole, switchTenant, logout } = authSlice.actions;
+export const { hydrateAuth, setCredentials, updateUserProfile, switchRole, switchTenant, syncTenantName, logout } = authSlice.actions;
 export default authSlice.reducer;
