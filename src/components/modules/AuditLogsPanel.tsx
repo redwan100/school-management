@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
+import { useTableRowAnimation } from "@/hooks/useMotion";
 import {
   Activity,
   AlertTriangle,
@@ -346,6 +347,12 @@ export function AuditLogsPanel() {
   );
 
   const visibleLogIds = useMemo(() => logs.map((l) => l.id), [logs]);
+  const tableWrapRef = useRef<HTMLDivElement | null>(null);
+  const { preparePageTransition } = useTableRowAnimation(tableWrapRef, {
+    page,
+    dataSignature: visibleLogIds.join("|"),
+    isLoading: isLoading || isFetching,
+  });
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const visibleSelectedCount = useMemo(
     () => visibleLogIds.filter((id) => selectedIdSet.has(id)).length,
@@ -871,7 +878,7 @@ export function AuditLogsPanel() {
             </div>
           )}
 
-          <div className="overflow-x-auto">
+          <div ref={tableWrapRef} className="overflow-x-auto">
             <Table>
               <TableHeader className="bg-muted/40">
                 <TableRow className="hover:bg-transparent border-border/70">
@@ -1227,7 +1234,11 @@ export function AuditLogsPanel() {
                 variant="outline"
                 size="sm"
                 disabled={!pagination.hasPrevPage || isFetching}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => {
+                  const next = Math.max(1, page - 1);
+                  preparePageTransition(next);
+                  setPage(next);
+                }}
                 className="h-8 px-2.5 rounded-lg text-xs cursor-pointer gap-1"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -1238,7 +1249,11 @@ export function AuditLogsPanel() {
                 variant="outline"
                 size="sm"
                 disabled={!pagination.hasNextPage || isFetching}
-                onClick={() => setPage((p) => p + 1)}
+                onClick={() => {
+                  const next = page + 1;
+                  preparePageTransition(next);
+                  setPage(next);
+                }}
                 className="h-8 px-2.5 rounded-lg text-xs cursor-pointer gap-1"
               >
                 Next

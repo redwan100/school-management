@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
+import { TableBlockSkeleton } from "@/components/common/PageSkeletons";
 import {
   useGetResultsQuery,
   useGetStudentsQuery,
@@ -842,9 +843,7 @@ export default function ResultSheetsModule() {
 
         <CardContent className="p-0">
           {isLoading ? (
-            <div className="p-12 text-center text-xs text-muted-foreground">
-              Loading result sheets...
-            </div>
+            <TableBlockSkeleton rows={5} columns={6} hasAvatar />
           ) : filteredResults.length === 0 ? (
             <div className="p-12 text-center space-y-3">
               <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center mx-auto">

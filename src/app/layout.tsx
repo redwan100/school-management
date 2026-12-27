@@ -4,6 +4,7 @@ import "./globals.css";
 import ReduxProvider from "@/redux/provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AppToaster } from "@/components/AppToaster";
+import { PageTransitionProvider } from "@/components/providers/PageTransitionProvider";
 import { getResolvedTenantBranding } from "@/lib/tenant-branding";
 import { buildBrandStyleSheetText } from "@/lib/branding";
 
@@ -53,8 +54,10 @@ export default async function RootLayout({
           disableTransitionOnChange
         >
           <ReduxProvider>
-            {children}
-            <AppToaster />
+            <PageTransitionProvider>
+              {children}
+              <AppToaster />
+            </PageTransitionProvider>
           </ReduxProvider>
         </ThemeProvider>
       </body>

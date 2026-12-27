@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { useTableRowAnimation } from "@/hooks/useMotion";
+import { TableBlockSkeleton } from "@/components/common/PageSkeletons";
 import {
   useGetClassFeesQuery,
   useGetPendingClassFeeStudentsQuery,
@@ -373,6 +375,24 @@ export default function FeesModule() {
     filteredUnpaid: 0,
     clearedCount: 0,
   };
+  const feesTableWrapRef = useRef<HTMLDivElement | null>(null);
+  const { preparePageTransition: prepareFeesTransition } = useTableRowAnimation(
+    feesTableWrapRef,
+    {
+      page: directoryPage,
+      dataSignature: fees.map((f) => f.id).join("|"),
+      isLoading: isLoading || isFetchingFees,
+    }
+  );
+  const pendingTableWrapRef = useRef<HTMLDivElement | null>(null);
+  const { preparePageTransition: preparePendingTransition } = useTableRowAnimation(
+    pendingTableWrapRef,
+    {
+      page: pendingPage,
+      dataSignature: pendingEntries.map((e) => e.key).join("|"),
+      isLoading: isLoadingPending || isFetchingPending,
+    }
+  );
   const pendingPagination = pendingStudentsResponse?.pagination || {
     page: 1,
     limit: pendingPageSize,
@@ -950,9 +970,7 @@ export default function FeesModule() {
 
         <CardContent className="p-0">
           {isLoading ? (
-            <div className="py-12 text-center text-xs text-muted-foreground">
-              Loading class fee schedules...
-            </div>
+            <TableBlockSkeleton rows={5} columns={5} />
           ) : fees.length === 0 ? (
             isStudentOrParent && allFeesPaid ? (
               <div className="p-6 sm:p-8">
@@ -1008,7 +1026,7 @@ export default function FeesModule() {
             )
           ) : (
             <>
-              <div className="overflow-x-auto">
+              <div ref={feesTableWrapRef} className="overflow-x-auto">
                 <Table>
                   <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                     <TableRow className="border-b border-border hover:bg-transparent">
@@ -1195,7 +1213,10 @@ export default function FeesModule() {
               isFetching={isFetchingFees}
               itemLabel="fee schedule(s)"
               pageSizeOptions={[8, 15, 30]}
-              onPageChange={setDirectoryPage}
+              onPageChange={(nextPage) => {
+                prepareFeesTransition(nextPage);
+                setDirectoryPage(nextPage);
+              }}
               onPageSizeChange={setDirectoryPageSize}
             />
             </>
@@ -1356,7 +1377,7 @@ export default function FeesModule() {
               )
             ) : (
               <>
-                <div className="overflow-x-auto">
+                <div ref={pendingTableWrapRef} className="overflow-x-auto">
                   <Table>
                     <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-5/[0.08]">
                       <TableRow className="border-b border-border hover:bg-transparent">
@@ -1499,7 +1520,10 @@ export default function FeesModule() {
                 isFetching={isFetchingPending}
                 itemLabel="unpaid record(s)"
                 pageSizeOptions={[10, 20, 50]}
-                onPageChange={setPendingPage}
+                onPageChange={(nextPage) => {
+                  preparePendingTransition(nextPage);
+                  setPendingPage(nextPage);
+                }}
                 onPageSizeChange={setPendingPageSize}
               />
               </>

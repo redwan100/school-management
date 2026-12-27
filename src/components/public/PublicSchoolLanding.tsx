@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useRef, useState } from "react";
+import { TransitionLink as Link } from "@/components/providers/PageTransitionProvider";
+import { usePageEntrance, useScrollReveal } from "@/hooks/useMotion";
 import { useAppSelector } from "@/redux/hooks";
 import { useGetPublicOverviewQuery } from "@/redux/api/baseApi";
 import { BrandLogo } from "@/components/common/BrandLogo";
@@ -103,6 +104,13 @@ export default function PublicSchoolLanding() {
   const faculty = overview?.faculty || [];
   const publicNotices = overview?.notices || [];
   const publicBlogs = overview?.blogs || [];
+  const pageScopeRef = useRef<HTMLDivElement>(null);
+
+  usePageEntrance(pageScopeRef, { triggerKey: "public-landing" });
+  useScrollReveal(pageScopeRef, {
+    selector: "[data-motion='async-reveal']",
+    enabled: !isLoading && (faculty.length > 0 || publicBlogs.length > 0),
+  });
 
   const schoolName = institution?.name || branding.name || activeTenantName || "Ideal International School";
   const schoolLogoUrl = institution?.logoUrl ?? branding.logoUrl;
@@ -116,7 +124,7 @@ export default function PublicSchoolLanding() {
   const schoolOfficeHours = institution?.officeHours || branding.officeHours;
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground font-sans selection:bg-primary/20 selection:text-primary">
+    <div ref={pageScopeRef} className="min-h-screen flex flex-col bg-background text-foreground font-sans selection:bg-primary/20 selection:text-primary">
       {/* 1. Sticky Glassmorphic Public Header */}
       <header className="sticky top-0 z-40 border-b border-border/80 bg-background/80 backdrop-blur-lg">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
@@ -190,7 +198,7 @@ export default function PublicSchoolLanding() {
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-20">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
               {/* Left Copy & Metrics */}
-              <div className="lg:col-span-6 space-y-6">
+              <div data-motion="header" className="lg:col-span-6 space-y-6">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-semibold">
                   <Sparkles className="h-3.5 w-3.5" />
                   Admissions Open &mdash; Academic Session 2026
@@ -261,7 +269,7 @@ export default function PublicSchoolLanding() {
               </div>
 
               {/* Right Visual Campus Frame */}
-              <div className="lg:col-span-6">
+              <div data-motion="content" className="lg:col-span-6">
                 <div className="relative rounded-2xl border border-border bg-card p-2 shadow-xl">
                   <div className="relative overflow-hidden rounded-xl aspect-[16/10] bg-muted">
                     <img
@@ -291,7 +299,7 @@ export default function PublicSchoolLanding() {
         </section>
 
         {/* 3. About & Leadership Vision */}
-        <section id="about" className="py-14 sm:py-16 px-4 sm:px-6 max-w-6xl mx-auto">
+        <section id="about" data-motion="reveal" className="py-14 sm:py-16 px-4 sm:px-6 max-w-6xl mx-auto">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             <Card className="lg:col-span-7 rounded-2xl border border-border bg-card shadow-xs flex flex-col justify-between">
               <CardHeader className="pb-3">
@@ -358,7 +366,7 @@ export default function PublicSchoolLanding() {
         </section>
 
         {/* 4. Academic Programs & Live Classes */}
-        <section id="programs" className="py-12 px-4 sm:px-6 border-y border-border bg-muted/20">
+        <section id="programs" data-motion="reveal" className="py-12 px-4 sm:px-6 border-y border-border bg-muted/20">
           <div className="max-w-6xl mx-auto space-y-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div className="space-y-1.5">
@@ -429,7 +437,7 @@ export default function PublicSchoolLanding() {
 
         {/* 5. Distinguished Faculty Spotlight */}
         {faculty.length > 0 && (
-          <section id="faculty" className="py-14 px-4 sm:px-6 max-w-6xl mx-auto space-y-8">
+          <section id="faculty" data-motion="async-reveal" className="py-14 px-4 sm:px-6 max-w-6xl mx-auto space-y-8">
             <div className="text-center space-y-2 max-w-xl mx-auto">
               <Badge variant="outline" className="text-[10px] text-primary border-primary/25">
                 Academic Mentors
@@ -480,7 +488,7 @@ export default function PublicSchoolLanding() {
         )}
 
         {/* 6. Campus Facilities Bento Grid */}
-        <section id="facilities" className="py-12 px-4 sm:px-6 border-t border-border bg-muted/20">
+        <section id="facilities" data-motion="reveal" className="py-12 px-4 sm:px-6 border-t border-border bg-muted/20">
           <div className="max-w-6xl mx-auto space-y-8">
             <div className="text-center space-y-2 max-w-xl mx-auto">
               <Badge variant="outline" className="text-[10px] text-primary border-primary/25">
@@ -521,7 +529,7 @@ export default function PublicSchoolLanding() {
         </section>
 
         {/* 7. Live Public Notice Board (with Inline Document Preview) */}
-        <section id="notices" className="py-14 px-4 sm:px-6 max-w-6xl mx-auto space-y-6">
+        <section id="notices" data-motion="reveal" className="py-14 px-4 sm:px-6 max-w-6xl mx-auto space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-xs font-semibold text-primary">
@@ -622,7 +630,7 @@ export default function PublicSchoolLanding() {
 
         {/* 7.5 Public Campus Blogs & Stories (only shown when published blogs exist) */}
         {publicBlogs.length > 0 && (
-          <section id="blogs" className="py-12 px-4 sm:px-6 border-t border-border bg-muted/15">
+          <section id="blogs" data-motion="async-reveal" className="py-12 px-4 sm:px-6 border-t border-border bg-muted/15">
             <div className="max-w-6xl mx-auto space-y-6">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-xs font-semibold text-primary">
@@ -704,7 +712,7 @@ export default function PublicSchoolLanding() {
         )}
 
         {/* 8. Role Portals Showcase */}
-        <section id="portals" className="py-12 px-4 sm:px-6 border-t border-border bg-muted/20">
+        <section id="portals" data-motion="reveal" className="py-12 px-4 sm:px-6 border-t border-border bg-muted/20">
           <div className="max-w-6xl mx-auto space-y-8">
             <div className="text-center space-y-2 max-w-xl mx-auto">
               <Badge variant="outline" className="text-[10px] text-primary border-primary/25">
@@ -790,7 +798,7 @@ export default function PublicSchoolLanding() {
       </main>
 
       {/* 9. Rich Institutional Contact Footer */}
-      <footer id="contact" className="border-t border-border bg-card py-12 px-4 sm:px-6">
+      <footer id="contact" data-motion="reveal" className="border-t border-border bg-card py-12 px-4 sm:px-6">
         <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8">
           <div className="space-y-2">
             <div className="flex items-center gap-2.5 font-bold text-sm text-foreground">

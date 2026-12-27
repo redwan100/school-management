@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useTransitionRouter as useRouter } from "@/components/providers/PageTransitionProvider";
 import { useAppSelector } from "@/redux/hooks";
 import SuperAdminView from "./SuperAdminView";
 import SchoolAdminView from "./SchoolAdminView";

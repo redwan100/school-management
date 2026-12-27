@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useTransitionRouter as useRouter } from "@/components/providers/PageTransitionProvider";
 import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { logout } from "@/redux/features/authSlice";
@@ -50,7 +50,10 @@ export default function AppHeader({ onNavigate, onOpenMobileMenu }: AppHeaderPro
   };
 
   return (
-    <header className="h-16 border-b border-border bg-card/80 backdrop-blur-md px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
+    <header
+      data-vt-region="header"
+      className="h-16 border-b border-border bg-card/80 backdrop-blur-md px-6 flex items-center justify-between gap-4 sticky top-0 z-30"
+    >
       {/* Left: Mobile Menu Trigger */}
       <div className="flex items-center">
         {onOpenMobileMenu && (

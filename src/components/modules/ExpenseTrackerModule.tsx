@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { TableBlockSkeleton } from "@/components/common/PageSkeletons";
 import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   useGetExpenseTrackerQuery,
@@ -1748,9 +1749,7 @@ export default function ExpenseTrackerModule() {
 
           <CardContent className="p-0">
             {isLoading ? (
-              <div className="p-10 text-center text-xs text-muted-foreground">
-                Loading expense ledger...
-              </div>
+              <TableBlockSkeleton rows={5} columns={6} />
             ) : expenses.length === 0 ? (
               <div className="p-10 text-center text-xs text-muted-foreground">
                 No expenses or claims match the active filters.

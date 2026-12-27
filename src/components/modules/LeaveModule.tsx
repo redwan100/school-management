@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { TableRowsSkeleton } from "@/components/common/PageSkeletons";
 import {
   useGetLeavesQuery,
   useApplyLeaveMutation,
@@ -568,14 +569,7 @@ export default function LeaveModule() {
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="text-center py-10 text-xs text-muted-foreground"
-                    >
-                      Loading leave requests...
-                    </TableCell>
-                  </TableRow>
+                  <TableRowsSkeleton rows={5} columns={6} hasAvatar />
                 ) : filteredLeaves.length === 0 ? (
                   <TableRow>
                     <TableCell

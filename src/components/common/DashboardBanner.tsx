@@ -23,7 +23,10 @@ export function DashboardBanner({
   onButtonClick,
 }: DashboardBannerProps) {
   return (
-    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-xl border border-border bg-gradient-to-r from-card via-muted/40 to-card text-foreground shadow-xs">
+    <div
+      data-motion="header"
+      className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-xl border border-border bg-gradient-to-r from-card via-muted/40 to-card text-foreground shadow-xs"
+    >
       <div className="space-y-1.5 max-w-2xl">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="info" className="text-[11px] font-medium">

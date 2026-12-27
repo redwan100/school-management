@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAppSelector, useAppDispatch } from "@/redux/hooks";
+import { TableRowsSkeleton } from "@/components/common/PageSkeletons";
 import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   useGetTenantsQuery,
@@ -182,11 +183,7 @@ export default function TenantsModule() {
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-xs text-muted-foreground">
-                      Loading provisioned institutions...
-                    </TableCell>
-                  </TableRow>
+                  <TableRowsSkeleton rows={4} columns={6} />
                 ) : tenants.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-8 text-xs text-muted-foreground">

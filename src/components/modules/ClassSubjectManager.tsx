@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { ListRowsSkeleton } from "@/components/common/PageSkeletons";
 import {
   useGetClassesQuery,
   useCreateAcademicEntityMutation,
@@ -659,9 +660,7 @@ export default function ClassSubjectManager({ showBanner = false }: ClassSubject
 
           <CardContent className="p-3 space-y-2 max-h-[580px] overflow-y-auto bg-muted/[0.15]">
             {isLoading ? (
-              <div className="p-10 text-center text-xs text-muted-foreground">
-                Loading classes...
-              </div>
+              <ListRowsSkeleton count={6} />
             ) : filteredClasses.length === 0 ? (
               <div className="p-8 text-center space-y-2.5 rounded-xl border border-dashed border-border bg-card">
                 <p className="text-xs font-semibold text-muted-foreground">No matching classes found.</p>

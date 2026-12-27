@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import toast from "react-hot-toast";
 import { useAppSelector, useAppDispatch } from "@/redux/hooks";
+import { ProfilePageSkeleton } from "@/components/common/PageSkeletons";
 import { updateUserProfile } from "@/redux/features/authSlice";
 import { useGetProfileQuery, useUpdateProfileMutation } from "@/redux/api/baseApi";
 import { currencyFormatter } from "@/utils/currencyFormatter";
@@ -389,11 +390,7 @@ export default function ProfileModule() {
   };
 
   if (isLoading) {
-    return (
-      <div className="p-12 text-center text-xs text-muted-foreground">
-        Loading your institutional profile...
-      </div>
-    );
+    return <ProfilePageSkeleton />;
   }
 
   const displayName = profile?.name || user?.name || "User Profile";

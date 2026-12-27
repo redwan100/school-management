@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { CardGridSkeleton } from "@/components/common/PageSkeletons";
 import {
   useGetExamsQuery,
   useGetClassesQuery,
@@ -802,9 +803,7 @@ export default function ExamRoutineModule() {
 
       {/* Class-Wise Exam Routine Content */}
       {isLoading ? (
-        <Card className="rounded-xl border border-border bg-card p-12 text-center text-xs text-muted-foreground">
-          Loading class-wise examination routines...
-        </Card>
+        <CardGridSkeleton count={4} columns={2} />
       ) : examGroups.length === 0 ? (
         <Card className="rounded-xl border border-border bg-card p-12 text-center space-y-3">
           <p className="text-sm font-semibold text-foreground">

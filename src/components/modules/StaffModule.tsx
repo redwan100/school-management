@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, type ReactNode } from "react";
 import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
+import { TableRowsSkeleton } from "@/components/common/PageSkeletons";
 import { currencyFormatter } from "@/utils/currencyFormatter";
 import {
   useGetStaffQuery,
@@ -1267,11 +1268,7 @@ export default function StaffModule() {
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={7} className="text-center py-10 text-xs text-muted-foreground">
-                      Loading faculty &amp; staff directory...
-                    </TableCell>
-                  </TableRow>
+                  <TableRowsSkeleton rows={6} columns={7} hasAvatar />
                 ) : filteredStaff.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center py-10 text-xs text-muted-foreground">

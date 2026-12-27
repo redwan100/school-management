@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/providers/PageTransitionProvider";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { useAppSelector } from "@/redux/hooks";
@@ -737,6 +737,7 @@ export default function AppSidebar({
       {/* Desktop Expandable / Collapsible Sidebar */}
       <aside
         ref={desktopAsideRef}
+        data-vt-region="sidebar"
         className="hidden md:flex w-64 border-r border-border bg-sidebar text-sidebar-foreground flex-col justify-between shrink-0 select-none overflow-hidden"
       >
         {renderSidebarBody(isCollapsed, false)}

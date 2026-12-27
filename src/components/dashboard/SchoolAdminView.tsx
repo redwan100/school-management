@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { useTableRowAnimation } from "@/hooks/useMotion";
 import {
   useGetDashboardStatsQuery,
   useGetStudentsQuery,
@@ -109,6 +110,12 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
   };
 
   const students = studentsResponse?.data || [];
+  const studentTableWrapRef = useRef<HTMLDivElement | null>(null);
+  const { preparePageTransition } = useTableRowAnimation(studentTableWrapRef, {
+    page,
+    dataSignature: students.map((s: any) => s.id).join("|"),
+    isLoading: isFetchingStudents,
+  });
   const pagination = studentsResponse?.pagination || {
     page,
     limit: pageSize,
@@ -514,7 +521,7 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
             </div>
           </CardHeader>
           <CardContent className="p-5 pt-0">
-            <div className="rounded-lg border border-border overflow-hidden">
+            <div ref={studentTableWrapRef} className="rounded-lg border border-border overflow-hidden">
               <Table>
                 <TableHeader className="bg-muted/50">
                   <TableRow className="border-b border-border">
@@ -630,7 +637,11 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
                       size="sm"
                       variant="outline"
                       disabled={!pagination.hasPrevPage || isFetchingStudents}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      onClick={() => {
+                        const next = Math.max(1, page - 1);
+                        preparePageTransition(next);
+                        setPage(next);
+                      }}
                       className="h-8 px-2.5 text-xs gap-1 cursor-pointer"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
@@ -650,7 +661,10 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
                           key={item}
                           type="button"
                           disabled={isFetchingStudents}
-                          onClick={() => setPage(item)}
+                          onClick={() => {
+                            preparePageTransition(item);
+                            setPage(item);
+                          }}
                           className={`h-8 min-w-8 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
                             item === pagination.page
                               ? "bg-primary text-primary-foreground border-primary shadow-xs"
@@ -667,7 +681,11 @@ export default function SchoolAdminView({ onNavigate }: SchoolAdminViewProps) {
                       size="sm"
                       variant="outline"
                       disabled={!pagination.hasNextPage || isFetchingStudents}
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      onClick={() => {
+                        const next = Math.min(totalPages, page + 1);
+                        preparePageTransition(next);
+                        setPage(next);
+                      }}
                       className="h-8 px-2.5 text-xs gap-1 cursor-pointer"
                     >
                       Next

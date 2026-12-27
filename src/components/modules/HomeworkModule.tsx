@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { CardGridSkeleton } from "@/components/common/PageSkeletons";
 import {
   useGetHomeworkQuery,
   useAssignHomeworkMutation,
@@ -146,9 +147,7 @@ export default function HomeworkModule() {
       {/* Homework Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {isLoading ? (
-          <Card className="col-span-full rounded-xl border border-border bg-card p-12 text-center text-sm text-muted-foreground">
-            Loading active homework assignments...
-          </Card>
+          <CardGridSkeleton count={4} columns={2} colSpanFull />
         ) : homeworkList.length === 0 ? (
           <Card className="col-span-full rounded-xl border border-border bg-card p-12 text-center space-y-3">
             <p className="text-sm font-medium text-foreground">No homework assignments found.</p>

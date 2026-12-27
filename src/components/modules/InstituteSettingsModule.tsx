@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
+import { SettingsPageSkeleton } from "@/components/common/PageSkeletons";
 import {
   useGetInstitutionSettingsQuery,
   useUpdateInstitutionSettingsMutation,
@@ -226,12 +227,7 @@ export default function InstituteSettingsModule() {
   };
 
   if (isLoading && !settingsRes) {
-    return (
-      <div className="py-20 flex flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        <p className="text-xs font-medium">Loading institute branding &amp; configuration...</p>
-      </div>
-    );
+    return <SettingsPageSkeleton />;
   }
 
   return (

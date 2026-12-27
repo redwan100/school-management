@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/providers/PageTransitionProvider";
 import { useAppSelector } from "@/redux/hooks";
 import { useGetBlogByIdQuery, useUpdateBlogMutation } from "@/redux/api/baseApi";
 import {

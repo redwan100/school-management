@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import toast from "react-hot-toast";
+import { useTableRowAnimation } from "@/hooks/useMotion";
+import { TableRowsSkeleton } from "@/components/common/PageSkeletons";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetStudentsQuery,
@@ -145,6 +147,12 @@ export default function StudentsModule() {
   }, [pagination.totalPages, page]);
 
   const filteredStudents = students;
+  const tableWrapRef = useRef<HTMLDivElement | null>(null);
+  const { preparePageTransition } = useTableRowAnimation(tableWrapRef, {
+    page,
+    dataSignature: filteredStudents.map((s) => s.id).join("|"),
+    isLoading: isLoading || isFetching,
+  });
 
   const hasActiveFilters =
     classFilter !== "ALL" || Boolean(nameFilter.trim()) || Boolean(search.trim());
@@ -506,7 +514,7 @@ export default function StudentsModule() {
         </CardHeader>
 
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          <div ref={tableWrapRef} className="overflow-x-auto">
             <Table>
               <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                 <TableRow className="border-b border-border hover:bg-transparent">
@@ -539,14 +547,7 @@ export default function StudentsModule() {
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={canModify ? 6 : 5}
-                      className="text-center py-10 text-xs text-muted-foreground"
-                    >
-                      Loading student roster...
-                    </TableCell>
-                  </TableRow>
+                  <TableRowsSkeleton rows={6} columns={canModify ? 6 : 5} hasAvatar />
                 ) : filteredStudents.length === 0 ? (
                   <TableRow>
                     <TableCell
@@ -842,7 +843,11 @@ export default function StudentsModule() {
                     size="sm"
                     variant="outline"
                     disabled={!pagination.hasPrevPage || isFetching}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    onClick={() => {
+                      const next = Math.max(1, page - 1);
+                      preparePageTransition(next);
+                      setPage(next);
+                    }}
                     className="h-8 px-2.5 text-xs gap-1 cursor-pointer"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
@@ -862,7 +867,10 @@ export default function StudentsModule() {
                         key={item}
                         type="button"
                         disabled={isFetching}
-                        onClick={() => setPage(item)}
+                        onClick={() => {
+                          preparePageTransition(item);
+                          setPage(item);
+                        }}
                         className={`h-8 min-w-8 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
                           item === pagination.page
                             ? "bg-primary text-primary-foreground border-primary shadow-xs"
@@ -879,7 +887,11 @@ export default function StudentsModule() {
                     size="sm"
                     variant="outline"
                     disabled={!pagination.hasNextPage || isFetching}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    onClick={() => {
+                      const next = Math.min(totalPages, page + 1);
+                      preparePageTransition(next);
+                      setPage(next);
+                    }}
                     className="h-8 px-2.5 text-xs gap-1 cursor-pointer"
                   >
                     Next

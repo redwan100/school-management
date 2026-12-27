@@ -31,7 +31,10 @@ export function MetricCard({
   const displaySubtitle = subtitle || description;
 
   return (
-    <Card className={`rounded-xl border border-border bg-card text-card-foreground shadow-xs hover:border-ring/30 transition-all duration-150 ${accentClass}`}>
+    <Card
+      data-motion="kpi"
+      className={`rounded-xl border border-border bg-card text-card-foreground shadow-xs hover:border-ring/30 transition-all duration-150 ${accentClass}`}
+    >
       <CardContent className="p-5 flex flex-col justify-between h-full">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-muted-foreground truncate">{title}</span>

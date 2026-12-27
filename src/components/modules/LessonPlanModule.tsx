@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { CardGridSkeleton } from "@/components/common/PageSkeletons";
 import {
   useGetLessonPlansQuery,
   useCreateLessonPlanMutation,
@@ -453,9 +454,7 @@ export default function LessonPlanModule() {
       {/* Lesson Plans Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {isLoading ? (
-          <Card className="col-span-full rounded-2xl border border-border/80 bg-card p-12 text-center text-xs text-muted-foreground">
-            Loading lesson plans...
-          </Card>
+          <CardGridSkeleton count={4} columns={2} colSpanFull />
         ) : filteredLessons.length === 0 ? (
           <Card className="col-span-full rounded-2xl border border-dashed border-border bg-card/70 p-12 text-center space-y-3">
             <div className="h-11 w-11 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center mx-auto">

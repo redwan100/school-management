@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { TransitionLink as Link, useTransitionRouter as useRouter } from "@/components/providers/PageTransitionProvider";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import {
@@ -162,21 +161,24 @@ export default function LoginPage() {
         ease: "sine.inOut",
       });
 
+      const viaRouteCurtain = document.documentElement.dataset.vtCurtain === "active";
+      const startOpacity = viaRouteCurtain ? 1 : 0;
+
       const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
 
       tl.from(".gsap-nav", {
-        y: -18,
-        opacity: 0,
-        duration: 0.45,
+        y: -14,
+        opacity: startOpacity,
+        duration: 0.42,
         clearProps: "transform",
       })
         .from(
           ".gsap-hero-frame",
           {
-            y: 28,
-            scale: 0.97,
-            opacity: 0,
-            duration: 0.65,
+            y: 22,
+            scale: 0.98,
+            opacity: startOpacity,
+            duration: 0.58,
             clearProps: "transform",
           },
           "-=0.25"
@@ -184,8 +186,8 @@ export default function LoginPage() {
         .from(
           ".gsap-hero-img",
           {
-            scale: 1.08,
-            duration: 0.9,
+            scale: 1.06,
+            duration: 0.8,
             ease: "power2.out",
           },
           "<"
@@ -193,30 +195,30 @@ export default function LoginPage() {
         .from(
           ".gsap-hero-caption",
           {
-            y: 14,
-            opacity: 0,
-            duration: 0.45,
+            y: 12,
+            opacity: startOpacity,
+            duration: 0.42,
             clearProps: "transform",
           },
-          "-=0.5"
+          "-=0.45"
         )
         .from(
           ".gsap-feature-card",
           {
-            y: 20,
-            opacity: 0,
-            duration: 0.48,
-            stagger: 0.08,
+            y: 16,
+            opacity: startOpacity,
+            duration: 0.45,
+            stagger: 0.07,
             clearProps: "transform",
           },
-          "-=0.35"
+          "-=0.32"
         )
         .from(
           ".gsap-role-banner",
           {
-            y: 16,
-            opacity: 0,
-            duration: 0.45,
+            y: 14,
+            opacity: startOpacity,
+            duration: 0.42,
             clearProps: "transform",
           },
           "-=0.25"
@@ -224,32 +226,32 @@ export default function LoginPage() {
         .from(
           ".gsap-login-card",
           {
-            x: 24,
-            y: 16,
-            scale: 0.985,
-            opacity: 0,
-            duration: 0.6,
+            x: 18,
+            y: 14,
+            scale: 0.988,
+            opacity: startOpacity,
+            duration: 0.55,
             clearProps: "transform",
           },
-          0.14
+          0.12
         )
         .from(
           ".gsap-form-stagger",
           {
-            y: 14,
-            opacity: 0,
-            duration: 0.42,
-            stagger: 0.055,
+            y: 12,
+            opacity: startOpacity,
+            duration: 0.4,
+            stagger: 0.05,
             clearProps: "transform",
           },
-          0.32
+          0.26
         )
         .from(
           ".gsap-footer",
           {
-            opacity: 0,
+            opacity: startOpacity,
             y: 8,
-            duration: 0.4,
+            duration: 0.38,
             clearProps: "transform",
           },
           "-=0.2"
@@ -409,7 +411,7 @@ export default function LoginPage() {
         }
         setTimeout(() => {
           router.push("/dashboard");
-        }, 420);
+        }, 120);
       }
     } catch (err: unknown) {
       const apiErr = err as { data?: { message?: string } } | null;

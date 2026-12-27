@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import toast from "react-hot-toast";
+import { useTableRowAnimation } from "@/hooks/useMotion";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useGetAttendanceQuery,
@@ -236,6 +237,19 @@ export default function AttendanceModule() {
       search: historySearch.trim() || undefined,
     },
     { skip: isStudentOrParent }
+  );
+
+  const historyTableWrapRef = useRef<HTMLDivElement | null>(null);
+  const historyRowSignature = (historyAttendanceResponse?.data || [])
+    .map((r: any) => r.id)
+    .join("|");
+  const { preparePageTransition: prepareHistoryTransition } = useTableRowAnimation(
+    historyTableWrapRef,
+    {
+      page: historyPage,
+      dataSignature: historyRowSignature,
+      isLoading: isFetchingHistory,
+    }
   );
 
   const [submitAttendance, { isLoading: isSubmitting }] = useSubmitAttendanceMutation();
@@ -1383,7 +1397,7 @@ export default function AttendanceModule() {
               </div>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
+              <div ref={historyTableWrapRef} className="overflow-x-auto">
                 <Table>
                   <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                     <TableRow className="border-b border-border hover:bg-transparent">
@@ -2126,7 +2140,7 @@ export default function AttendanceModule() {
               </div>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
+              <div ref={historyTableWrapRef} className="overflow-x-auto">
                 <Table>
                   <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                     <TableRow className="border-b border-border hover:bg-transparent">
@@ -2626,7 +2640,7 @@ export default function AttendanceModule() {
               </Badge>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
+              <div ref={historyTableWrapRef} className="overflow-x-auto">
                 <Table>
                   <TableHeader className="bg-gradient-to-r from-primary/[0.08] via-muted/60 to-chart-2/[0.08]">
                     <TableRow className="border-b border-border hover:bg-transparent">
@@ -2910,7 +2924,11 @@ export default function AttendanceModule() {
                     size="sm"
                     variant="outline"
                     disabled={!historyPagination.hasPrevPage || isFetchingHistory}
-                    onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                    onClick={() => {
+                      const next = Math.max(1, historyPage - 1);
+                      prepareHistoryTransition(next);
+                      setHistoryPage(next);
+                    }}
                     className="h-8 px-2.5 text-xs gap-1 rounded-lg bg-card border-border/80 cursor-pointer disabled:opacity-45"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
@@ -2933,7 +2951,10 @@ export default function AttendanceModule() {
                           size="sm"
                           variant={item === historyPagination.page ? "default" : "outline"}
                           disabled={isFetchingHistory}
-                          onClick={() => setHistoryPage(item)}
+                          onClick={() => {
+                            prepareHistoryTransition(item);
+                            setHistoryPage(item);
+                          }}
                           className={`h-8 min-w-8 px-2 text-xs font-semibold rounded-lg cursor-pointer ${
                             item === historyPagination.page
                               ? "bg-primary text-primary-foreground border-primary shadow-2xs"
@@ -2951,7 +2972,11 @@ export default function AttendanceModule() {
                     size="sm"
                     variant="outline"
                     disabled={!historyPagination.hasNextPage || isFetchingHistory}
-                    onClick={() => setHistoryPage((p) => Math.min(safeTotalPages, p + 1))}
+                    onClick={() => {
+                      const next = Math.min(safeTotalPages, historyPage + 1);
+                      prepareHistoryTransition(next);
+                      setHistoryPage(next);
+                    }}
                     className="h-8 px-2.5 text-xs gap-1 rounded-lg bg-card border-border/80 cursor-pointer disabled:opacity-45"
                   >
                     Next
@@ -3455,7 +3480,7 @@ export default function AttendanceModule() {
               </div>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
+              <div ref={historyTableWrapRef} className="overflow-x-auto">
                 <Table>
                   <TableHeader className="bg-muted/40">
                     <TableRow className="border-b border-border hover:bg-transparent">

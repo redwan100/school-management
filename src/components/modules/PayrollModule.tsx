@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
+import { TableRowsSkeleton } from "@/components/common/PageSkeletons";
 import {
   useGetPayrollQuery,
   useGeneratePayrollMutation,
@@ -479,14 +480,7 @@ export default function PayrollModule() {
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={8}
-                      className="text-center py-10 text-xs text-muted-foreground"
-                    >
-                      Loading staff payroll records...
-                    </TableCell>
-                  </TableRow>
+                  <TableRowsSkeleton rows={5} columns={8} hasAvatar />
                 ) : filteredPayrolls.length === 0 ? (
                   <TableRow>
                     <TableCell

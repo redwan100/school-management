@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/providers/PageTransitionProvider";
 import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
+import { CardGridSkeleton } from "@/components/common/PageSkeletons";
 import {
   useGetExamsQuery,
   useGetStudentsQuery,
@@ -1428,9 +1429,7 @@ export default function ExamsModule() {
           )}
 
           {isLoading ? (
-            <Card className="rounded-xl border border-border bg-card p-12 text-center text-sm text-muted-foreground">
-              Loading examination schedules...
-            </Card>
+            <CardGridSkeleton count={4} columns={2} />
           ) : examGroups.length === 0 ? (
             <Card className="rounded-xl border border-border bg-card p-12 text-center space-y-3">
               <p className="text-sm font-medium text-foreground">

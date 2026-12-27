@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAppSelector } from "@/redux/hooks";
+import { ListRowsSkeleton } from "@/components/common/PageSkeletons";
 import {
   useGetConversationsQuery,
   useSendMessageMutation,
@@ -171,7 +172,7 @@ export default function CommunicationModule() {
           </div>
           <div className="flex-1 overflow-y-auto divide-y divide-border/50">
             {isLoading ? (
-              <div className="p-6 text-center text-xs text-muted-foreground">Loading threads...</div>
+              <ListRowsSkeleton count={5} />
             ) : conversations.length === 0 ? (
               <div className="p-6 text-center text-xs text-muted-foreground space-y-2">
                 <p>No conversation threads yet.</p>

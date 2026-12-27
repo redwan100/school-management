@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import DashboardShell from "@/components/layout/DashboardShell";
+import { DashboardRouteSkeleton } from "@/components/common/PageSkeletons";
 
 export default function DashboardLayout({
   children,
@@ -9,8 +10,8 @@ export default function DashboardLayout({
   return (
     <Suspense
       fallback={
-        <div className="h-screen w-full flex items-center justify-center bg-background text-foreground text-sm font-medium">
-          Loading Institutional Portal...
+        <div className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
+          <DashboardRouteSkeleton />
         </div>
       }
     >
