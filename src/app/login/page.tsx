@@ -1,17 +1,10 @@
 "use client";
 
-import { BrandLogo } from "@/components/common/BrandLogo";
-import { useInstitutionBranding } from "@/components/providers/BrandingProvider";
-import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { FormCheckbox } from "@/components/ui/form-field";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
-import { baseApi, useLoginMutation } from "@/redux/api/baseApi";
-import { setCredentials } from "@/redux/features/authSlice";
-import { useAppDispatch, useAppSelector } from "@/redux/hooks";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
 import {
   AlertCircle,
   ArrowRight,
@@ -19,6 +12,7 @@ import {
   BookOpen,
   Briefcase,
   Building2,
+  CheckCircle2,
   Eye,
   EyeOff,
   GraduationCap,
@@ -30,9 +24,26 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { BrandLogo } from "@/components/common/BrandLogo";
+import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
+import { useInstitutionBranding } from "@/components/providers/BrandingProvider";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import { baseApi, useLoginMutation } from "@/redux/api/baseApi";
+import { setCredentials } from "@/redux/features/authSlice";
+import { useAppDispatch, useAppSelector } from "@/redux/hooks";
+
+gsap.registerPlugin(useGSAP);
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+  );
+}
 
 type RoleOption = "SUPER_ADMIN" | "SCHOOL_ADMIN" | "TEACHER" | "STUDENT";
 
@@ -41,7 +52,7 @@ const ROLE_CARDS: Array<{
   label: string;
   shortLabel: string;
   desc: string;
-  icon: any;
+  icon: React.ComponentType<{ className?: string }>;
   tone: string;
 }> = [
   {
@@ -78,6 +89,27 @@ const ROLE_CARDS: Array<{
   },
 ];
 
+const FEATURE_HIGHLIGHTS = [
+  {
+    title: "Academics",
+    desc: "Routines, subjects & attendance",
+    icon: BookOpen,
+    iconTone: "bg-primary/12 text-primary border-primary/20",
+  },
+  {
+    title: "Evaluations",
+    desc: "Result sheets & GPA ledgers",
+    icon: Award,
+    iconTone: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
+  },
+  {
+    title: "Blog Studio",
+    desc: "Rich editor & campus stories",
+    icon: Newspaper,
+    iconTone: "bg-chart-5/12 text-chart-5 border-chart-5/20",
+  },
+];
+
 export default function LoginPage() {
   const router = useRouter();
   const dispatch = useAppDispatch();
@@ -92,11 +124,242 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const heroCardRef = useRef<HTMLDivElement | null>(null);
+  const heroImgRef = useRef<HTMLImageElement | null>(null);
+  const roleBannerRef = useRef<HTMLDivElement | null>(null);
+  const formCardRef = useRef<HTMLDivElement | null>(null);
+  const isFirstRoleRender = useRef(true);
+
   useEffect(() => {
     if (hydrated && isAuthenticated) {
       router.replace("/dashboard");
     }
   }, [hydrated, isAuthenticated, router]);
+
+  // Choreographed GSAP entrance timeline + continuous ambient background orbs
+  useGSAP(
+    () => {
+      if (prefersReducedMotion()) return;
+
+      // Ambient drifting background glows
+      gsap.to(".gsap-orb-1", {
+        x: 36,
+        y: 28,
+        scale: 1.08,
+        duration: 7.5,
+        repeat: -1,
+        yoyo: true,
+        ease: "sine.inOut",
+      });
+      gsap.to(".gsap-orb-2", {
+        x: -32,
+        y: -26,
+        scale: 1.1,
+        duration: 8.5,
+        repeat: -1,
+        yoyo: true,
+        ease: "sine.inOut",
+      });
+
+      const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+
+      tl.from(".gsap-nav", {
+        y: -18,
+        opacity: 0,
+        duration: 0.45,
+        clearProps: "transform",
+      })
+        .from(
+          ".gsap-hero-frame",
+          {
+            y: 28,
+            scale: 0.97,
+            opacity: 0,
+            duration: 0.65,
+            clearProps: "transform",
+          },
+          "-=0.25"
+        )
+        .from(
+          ".gsap-hero-img",
+          {
+            scale: 1.08,
+            duration: 0.9,
+            ease: "power2.out",
+          },
+          "<"
+        )
+        .from(
+          ".gsap-hero-caption",
+          {
+            y: 14,
+            opacity: 0,
+            duration: 0.45,
+            clearProps: "transform",
+          },
+          "-=0.5"
+        )
+        .from(
+          ".gsap-feature-card",
+          {
+            y: 20,
+            opacity: 0,
+            duration: 0.48,
+            stagger: 0.08,
+            clearProps: "transform",
+          },
+          "-=0.35"
+        )
+        .from(
+          ".gsap-role-banner",
+          {
+            y: 16,
+            opacity: 0,
+            duration: 0.45,
+            clearProps: "transform",
+          },
+          "-=0.25"
+        )
+        .from(
+          ".gsap-login-card",
+          {
+            x: 24,
+            y: 16,
+            scale: 0.985,
+            opacity: 0,
+            duration: 0.6,
+            clearProps: "transform",
+          },
+          0.14
+        )
+        .from(
+          ".gsap-form-stagger",
+          {
+            y: 14,
+            opacity: 0,
+            duration: 0.42,
+            stagger: 0.055,
+            clearProps: "transform",
+          },
+          0.32
+        )
+        .from(
+          ".gsap-footer",
+          {
+            opacity: 0,
+            y: 8,
+            duration: 0.4,
+            clearProps: "transform",
+          },
+          "-=0.2"
+        );
+    },
+    { scope: pageRef }
+  );
+
+  // Tactile feedback animation whenever the user switches Role Preset
+  useGSAP(
+    () => {
+      if (isFirstRoleRender.current) {
+        isFirstRoleRender.current = false;
+        return;
+      }
+      if (prefersReducedMotion()) return;
+
+      if (roleBannerRef.current) {
+        gsap.fromTo(
+          roleBannerRef.current,
+          { y: 6, scale: 0.985, opacity: 0.7 },
+          { y: 0, scale: 1, opacity: 1, duration: 0.32, ease: "back.out(1.7)" }
+        );
+      }
+
+      gsap.fromTo(
+        ".gsap-role-btn-active",
+        { scale: 0.93 },
+        { scale: 1, duration: 0.34, ease: "back.out(2.2)" }
+      );
+    },
+    { dependencies: [selectedRole], scope: pageRef }
+  );
+
+  // Subtle error shake feedback if authentication fails
+  useGSAP(
+    () => {
+      if (!errorMessage || prefersReducedMotion() || !formCardRef.current) return;
+      gsap.fromTo(
+        formCardRef.current,
+        { x: -6 },
+        {
+          x: 0,
+          duration: 0.45,
+          ease: "elastic.out(1.4, 0.35)",
+          clearProps: "transform",
+        }
+      );
+    },
+    { dependencies: [errorMessage] }
+  );
+
+  const handleHeroMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (prefersReducedMotion() || !heroCardRef.current || !heroImgRef.current) return;
+    const rect = heroCardRef.current.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / rect.width - 0.5;
+    const relY = (e.clientY - rect.top) / rect.height - 0.5;
+
+    gsap.to(heroCardRef.current, {
+      rotateY: relX * 4,
+      rotateX: -relY * 4,
+      transformPerspective: 900,
+      duration: 0.4,
+      ease: "power2.out",
+    });
+    gsap.to(heroImgRef.current, {
+      x: relX * -10,
+      y: relY * -10,
+      scale: 1.04,
+      duration: 0.5,
+      ease: "power2.out",
+    });
+  };
+
+  const handleHeroMouseLeave = () => {
+    if (prefersReducedMotion() || !heroCardRef.current || !heroImgRef.current) return;
+    gsap.to(heroCardRef.current, {
+      rotateY: 0,
+      rotateX: 0,
+      duration: 0.55,
+      ease: "power3.out",
+    });
+    gsap.to(heroImgRef.current, {
+      x: 0,
+      y: 0,
+      scale: 1,
+      duration: 0.6,
+      ease: "power3.out",
+    });
+  };
+
+  const handleFeatureCardHover = (target: HTMLDivElement, entering: boolean) => {
+    if (prefersReducedMotion()) return;
+    const iconEl = target.querySelector(".gsap-feature-icon");
+    gsap.to(target, {
+      y: entering ? -4 : 0,
+      duration: 0.25,
+      ease: "power2.out",
+      overwrite: "auto",
+    });
+    if (iconEl) {
+      gsap.to(iconEl, {
+        scale: entering ? 1.12 : 1,
+        rotation: entering ? -6 : 0,
+        duration: 0.28,
+        ease: "back.out(2)",
+        overwrite: "auto",
+      });
+    }
+  };
 
   const handleRoleSelect = (role: RoleOption) => {
     setSelectedRole(role);
@@ -134,16 +397,25 @@ export default function LoginPage() {
         dispatch(
           setCredentials({
             user: res.user,
-          }),
+          })
         );
+        if (!prefersReducedMotion() && formCardRef.current) {
+          gsap.to(formCardRef.current, {
+            scale: 0.98,
+            opacity: 0.85,
+            duration: 0.3,
+            ease: "power2.inOut",
+          });
+        }
         setTimeout(() => {
           router.push("/dashboard");
-        }, 450);
+        }, 420);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const apiErr = err as { data?: { message?: string } } | null;
       setErrorMessage(
-        err?.data?.message ||
-          "Invalid email or password. Please verify your credentials.",
+        apiErr?.data?.message ||
+          "Invalid email or password. Please verify your credentials."
       );
     }
   };
@@ -153,13 +425,20 @@ export default function LoginPage() {
   const ActiveRoleIcon = activeRoleMeta.icon;
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-gradient-to-br from-primary/[0.06] via-background to-chart-5/[0.07] flex flex-col justify-between font-sans">
-      {/* Subtle Decorative Ambient Glows */}
-      <div className="pointer-events-none absolute -top-32 -left-24 h-96 w-96 rounded-full bg-primary/12 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-32 -right-24 h-96 w-96 rounded-full bg-chart-5/12 blur-3xl" />
+    <div
+      ref={pageRef}
+      className="relative min-h-screen w-full overflow-hidden bg-gradient-to-br from-primary/[0.06] via-background to-chart-5/[0.06] flex flex-col justify-between font-sans"
+    >
+      {/* Architectural Background Grid & Ambient GSAP Floating Orbs */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:24px_24px] opacity-55 [mask-image:radial-gradient(ellipse_75%_65%_at_50%_45%,#000_55%,transparent_100%)]"
+      />
+      <div className="gsap-orb-1 pointer-events-none absolute -top-32 -left-24 h-[26rem] w-[26rem] rounded-full bg-primary/14 blur-3xl" />
+      <div className="gsap-orb-2 pointer-events-none absolute -bottom-32 -right-24 h-[26rem] w-[26rem] rounded-full bg-chart-5/14 blur-3xl" />
 
       {/* Top Glassmorphic Navigation Bar */}
-      <header className="relative z-10 border-b border-border/70 bg-background/75 backdrop-blur-lg">
+      <header className="gsap-nav relative z-10 border-b border-border/65 bg-background/75 backdrop-blur-xl">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3 group">
             <BrandLogo
@@ -183,7 +462,7 @@ export default function LoginPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="h-9 rounded-xl px-3.5 text-xs font-medium gap-1.5 cursor-pointer bg-card/80"
+                className="h-9 rounded-xl px-3.5 text-xs font-medium gap-1.5 cursor-pointer bg-card/85 hover:border-primary/40 transition-colors"
               >
                 <Home className="h-3.5 w-3.5 text-primary" />
                 <span className="hidden sm:inline">Public Website</span>
@@ -199,21 +478,27 @@ export default function LoginPage() {
         <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-center">
           {/* Left Editorial Visual Column */}
           <div className="hidden lg:flex lg:col-span-6 flex-col gap-5">
-            <div className="rounded-3xl border border-border/80 bg-card/90 p-2.5 shadow-xl backdrop-blur-sm">
+            <div
+              ref={heroCardRef}
+              onMouseMove={handleHeroMouseMove}
+              onMouseLeave={handleHeroMouseLeave}
+              className="gsap-hero-frame rounded-3xl border border-border/80 bg-card/90 p-2.5 shadow-xl backdrop-blur-md will-change-transform"
+            >
               <div className="relative overflow-hidden rounded-2xl aspect-[16/10] bg-muted">
                 <img
+                  ref={heroImgRef}
                   src={branding.bannerUrl || "/images/campus-hero.jpg"}
                   alt={`${branding.name} Campus`}
-                  className="w-full h-full object-cover"
+                  className="gsap-hero-img w-full h-full object-cover will-change-transform"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
                 <div className="absolute top-3.5 left-3.5">
-                  <Badge className="bg-card/90 text-foreground backdrop-blur-md border border-border/60 text-[10px] font-semibold gap-1.5 px-2.5 py-1">
+                  <Badge className="bg-card/90 text-foreground backdrop-blur-md border border-border/60 text-[10px] font-semibold gap-1.5 px-2.5 py-1 shadow-xs">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Academic Session 2026
+                    Academic Session {new Date().getFullYear()}
                   </Badge>
                 </div>
-                <div className="absolute bottom-4 left-4 right-4 text-white space-y-1">
+                <div className="gsap-hero-caption absolute bottom-4 left-4 right-4 text-white space-y-1">
                   <p className="text-[11px] uppercase tracking-wider font-semibold text-white/80">
                     Unified Campus Ecosystem
                   </p>
@@ -225,73 +510,78 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {/* 3 Highlight Pills */}
+            {/* 3 Highlight Cards with GSAP Hover Lift */}
             <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-2xl border border-border/80 bg-card/85 backdrop-blur-sm p-3.5 space-y-1.5 shadow-2xs">
-                <div className="h-8 w-8 rounded-xl bg-primary/12 text-primary flex items-center justify-center">
-                  <BookOpen className="h-4 w-4" />
-                </div>
-                <p className="text-xs font-bold text-foreground">Academics</p>
-                <p className="text-[11px] text-muted-foreground leading-snug">
-                  Routines, subjects &amp; attendance
-                </p>
-              </div>
-              <div className="rounded-2xl border border-border/80 bg-card/85 backdrop-blur-sm p-3.5 space-y-1.5 shadow-2xs">
-                <div className="h-8 w-8 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                  <Award className="h-4 w-4" />
-                </div>
-                <p className="text-xs font-bold text-foreground">Evaluations</p>
-                <p className="text-[11px] text-muted-foreground leading-snug">
-                  Result sheets &amp; GPA ledgers
-                </p>
-              </div>
-              <div className="rounded-2xl border border-border/80 bg-card/85 backdrop-blur-sm p-3.5 space-y-1.5 shadow-2xs">
-                <div className="h-8 w-8 rounded-xl bg-chart-5/15 text-chart-5 flex items-center justify-center">
-                  <Newspaper className="h-4 w-4" />
-                </div>
-                <p className="text-xs font-bold text-foreground">Blog Studio</p>
-                <p className="text-[11px] text-muted-foreground leading-snug">
-                  Rich editor &amp; campus stories
-                </p>
-              </div>
+              {FEATURE_HIGHLIGHTS.map((item) => {
+                const FIcon = item.icon;
+                return (
+                  <div
+                    key={item.title}
+                    onMouseEnter={(e) => handleFeatureCardHover(e.currentTarget, true)}
+                    onMouseLeave={(e) => handleFeatureCardHover(e.currentTarget, false)}
+                    className="gsap-feature-card rounded-2xl border border-border/80 bg-card/85 backdrop-blur-sm p-3.5 space-y-2 shadow-2xs hover:border-primary/30 hover:shadow-md transition-shadow cursor-default"
+                  >
+                    <div
+                      className={cn(
+                        "gsap-feature-icon h-8 w-8 rounded-xl border flex items-center justify-center",
+                        item.iconTone
+                      )}
+                    >
+                      <FIcon className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-foreground">{item.title}</p>
+                      <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
+                        {item.desc}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Live Selected Role Clearance Card */}
-            <div className="rounded-2xl border border-primary/20 bg-primary/[0.06] px-4 py-3.5 flex items-center gap-3">
-              <div
-                className={cn(
-                  "h-10 w-10 rounded-xl border flex items-center justify-center shrink-0",
-                  activeRoleMeta.tone,
-                )}
-              >
-                <ActiveRoleIcon className="h-5 w-5" />
+            <div
+              ref={roleBannerRef}
+              className="gsap-role-banner rounded-2xl border border-primary/20 bg-card/85 backdrop-blur-sm px-4 py-3.5 flex items-center justify-between gap-3 shadow-2xs"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={cn(
+                    "h-10 w-10 rounded-xl border flex items-center justify-center shrink-0",
+                    activeRoleMeta.tone
+                  )}
+                >
+                  <ActiveRoleIcon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-foreground">
+                    Active Selection: {activeRoleMeta.label}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground truncate">
+                    {activeRoleMeta.desc}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-foreground">
-                  Active Selection: {activeRoleMeta.label}
-                </p>
-                <p className="text-[11px] text-muted-foreground truncate">
-                  {activeRoleMeta.desc}
-                </p>
-              </div>
+              <span className="h-2 w-2 rounded-full bg-primary animate-pulse shrink-0" />
             </div>
           </div>
 
           {/* Right Modern Login Form Card */}
           <div className="lg:col-span-6 w-full max-w-md mx-auto lg:max-w-none">
-            <div className="rounded-3xl border border-border/90 bg-card/95 backdrop-blur-xl shadow-2xl overflow-hidden">
-              {/* Top Gradient Accent Strip */}
-              <div className="h-1.5 w-full bg-gradient-to-r from-primary via-chart-3 to-chart-5" />
-
+            <div
+              ref={formCardRef}
+              className="gsap-login-card rounded-3xl border border-border/85 bg-card/95 backdrop-blur-xl shadow-2xl overflow-hidden"
+            >
               <div className="p-6 sm:p-8 space-y-6">
                 {/* Form Header */}
-                <div className="flex items-start justify-between gap-3">
+                <div className="gsap-form-stagger flex items-start justify-between gap-3">
                   <div className="space-y-1">
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-[10px] font-bold uppercase tracking-wider">
                       <Sparkles className="h-3 w-3" />
                       Secure Portal Access
                     </div>
-                    <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+                    <h1 className="text-2xl font-extrabold tracking-tight text-foreground pt-0.5">
                       Welcome Back
                     </h1>
                     <p className="text-xs text-muted-foreground">
@@ -299,13 +589,16 @@ export default function LoginPage() {
                       to continue.
                     </p>
                   </div>
-                  <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-primary to-chart-5 text-primary-foreground flex items-center justify-center shadow-md shrink-0">
-                    <GraduationCap className="h-5 w-5" />
-                  </div>
+                  <BrandLogo
+                    logoUrl={branding.logoUrl}
+                    schoolName={branding.name}
+                    className="h-11 w-11 rounded-2xl shadow-sm"
+                    iconClassName="h-5 w-5"
+                  />
                 </div>
 
                 {/* 4-Role Modern Quick Switcher */}
-                <div className="space-y-2">
+                <div className="gsap-form-stagger space-y-2">
                   <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Quick Role Preset
                   </Label>
@@ -319,18 +612,18 @@ export default function LoginPage() {
                           type="button"
                           onClick={() => handleRoleSelect(role.id)}
                           className={cn(
-                            "p-2.5 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all duration-150 cursor-pointer",
+                            "p-2.5 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer",
                             active
-                              ? "bg-primary/10 border-primary text-primary shadow-xs ring-1 ring-primary/30"
-                              : "bg-muted/35 border-border/80 text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                              ? "gsap-role-btn-active bg-primary/10 border-primary text-primary shadow-xs ring-1 ring-primary/30"
+                              : "bg-muted/35 border-border/80 text-muted-foreground hover:bg-muted/70 hover:text-foreground hover:-translate-y-0.5"
                           )}
                         >
                           <div
                             className={cn(
                               "h-7 w-7 rounded-xl flex items-center justify-center transition-colors",
                               active
-                                ? "bg-primary text-primary-foreground"
-                                : "bg-card text-muted-foreground border border-border/80",
+                                ? "bg-primary text-primary-foreground shadow-2xs"
+                                : "bg-card text-muted-foreground border border-border/80"
                             )}
                           >
                             <Icon className="h-3.5 w-3.5" />
@@ -353,35 +646,35 @@ export default function LoginPage() {
                     </div>
                   )}
 
-                  {/* {successMessage && (
+                  {successMessage && (
                     <div className="p-3 rounded-xl text-xs font-medium bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
                       <span>{successMessage}</span>
                     </div>
-                  )} */}
+                  )}
 
-                  <div className="space-y-1.5">
+                  <div className="gsap-form-stagger space-y-1.5">
                     <Label
                       htmlFor="login-email"
                       className="text-xs font-semibold text-foreground"
                     >
                       Email Address
                     </Label>
-                    <div className="relative">
-                      <Mail className="h-4 w-4 text-primary/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <div className="relative group">
+                      <Mail className="h-4 w-4 text-primary/70 group-focus-within:text-primary transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <Input
                         id="login-email"
                         type="email"
-                        placeholder="name@ideal.edu"
+                        placeholder="name@school.edu"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        className="h-11 pl-10 rounded-xl text-xs bg-background/80 border-border/90 focus-visible:ring-primary"
+                        className="h-11 pl-10 rounded-xl text-xs bg-background/80 border-border/90 focus-visible:ring-primary transition-shadow"
                         required
                       />
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="gsap-form-stagger space-y-1.5">
                     <div className="flex items-center justify-between">
                       <Label
                         htmlFor="login-password"
@@ -393,15 +686,15 @@ export default function LoginPage() {
                         Protected by bcrypt
                       </span>
                     </div>
-                    <div className="relative">
-                      <Lock className="h-4 w-4 text-primary/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <div className="relative group">
+                      <Lock className="h-4 w-4 text-primary/70 group-focus-within:text-primary transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <Input
                         id="login-password"
                         type={showPassword ? "text" : "password"}
                         placeholder="••••••••"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        className="h-11 pl-10 pr-10 rounded-xl text-xs bg-background/80 border-border/90 focus-visible:ring-primary"
+                        className="h-11 pl-10 pr-10 rounded-xl text-xs bg-background/80 border-border/90 focus-visible:ring-primary transition-shadow"
                         required
                       />
                       <button
@@ -421,36 +714,43 @@ export default function LoginPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-0.5">
-                    <FormCheckbox
-                      label="Remember this device"
-                      defaultChecked={true}
-                    />
-                    <Badge
-                      variant="outline"
-                      className="text-[10px] font-semibold bg-primary/8 text-primary border-primary/20"
+                  <div className="gsap-form-stagger pt-1">
+                    <Button
+                      type="submit"
+                      disabled={isLoading}
+                      onMouseEnter={(e) => {
+                        if (!prefersReducedMotion() && !isLoading) {
+                          gsap.to(e.currentTarget, {
+                            y: -2,
+                            duration: 0.2,
+                            ease: "power2.out",
+                          });
+                        }
+                      }}
+                      onMouseLeave={(e) => {
+                        if (!prefersReducedMotion()) {
+                          gsap.to(e.currentTarget, {
+                            y: 0,
+                            duration: 0.2,
+                            ease: "power2.out",
+                          });
+                        }
+                      }}
+                      className="w-full h-11 rounded-xl text-xs font-bold cursor-pointer bg-gradient-to-r from-primary to-primary/90 text-primary-foreground hover:opacity-95 shadow-lg shadow-primary/20 flex items-center justify-center gap-2 transition-opacity"
                     >
-                      {selectedRole.replace("_", " ")}
-                    </Badge>
+                      {isLoading ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Authenticating Portal...
+                        </>
+                      ) : (
+                        <>
+                          Sign In as {activeRoleMeta.label}
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      )}
+                    </Button>
                   </div>
-
-                  <Button
-                    type="submit"
-                    disabled={isLoading}
-                    className="w-full h-11 rounded-xl text-xs font-bold cursor-pointer bg-gradient-to-r from-primary to-primary/90 text-primary-foreground hover:opacity-95 shadow-lg shadow-primary/20 flex items-center justify-center gap-2 transition-all"
-                  >
-                    {isLoading ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Authenticating Portal...
-                      </>
-                    ) : (
-                      <>
-                        Sign In as {activeRoleMeta.label}
-                        <ArrowRight className="h-4 w-4" />
-                      </>
-                    )}
-                  </Button>
                 </form>
               </div>
             </div>
@@ -459,7 +759,7 @@ export default function LoginPage() {
       </main>
 
       {/* Subtle Footer */}
-      <footer className="relative z-10 py-4 px-4 text-center text-[11px] text-muted-foreground">
+      <footer className="gsap-footer relative z-10 py-4 px-4 text-center text-[11px] text-muted-foreground">
         &copy; {new Date().getFullYear()} {branding.name} &bull; Role-Protected Portal
       </footer>
     </div>
