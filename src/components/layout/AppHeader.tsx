@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { useTransitionRouter as useRouter } from "@/components/providers/PageTransitionProvider";
 import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
@@ -11,6 +12,7 @@ import {
   LogOut,
   User,
   Menu,
+  Search,
   ShieldCheck,
   Settings,
   ChevronRight,
@@ -29,12 +31,25 @@ import { ThemeSwitcher } from "@/components/common/ThemeSwitcher";
 interface AppHeaderProps {
   onNavigate?: (tab: string) => void;
   onOpenMobileMenu?: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
-export default function AppHeader({ onNavigate, onOpenMobileMenu }: AppHeaderProps) {
+export default function AppHeader({
+  onNavigate,
+  onOpenMobileMenu,
+  onOpenCommandPalette,
+}: AppHeaderProps) {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { user, activeRole } = useAppSelector((state) => state.auth);
+  const shortcutLabel = useSyncExternalStore(
+    () => () => {},
+    () =>
+      /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)
+        ? "⌘K"
+        : "Ctrl K",
+    () => "Ctrl K"
+  );
   const canManageSettings = activeRole === "SUPER_ADMIN" || activeRole === "SCHOOL_ADMIN";
   const formattedRole = activeRole
     .toLowerCase()
@@ -52,10 +67,10 @@ export default function AppHeader({ onNavigate, onOpenMobileMenu }: AppHeaderPro
   return (
     <header
       data-vt-region="header"
-      className="h-16 border-b border-border bg-card/80 backdrop-blur-md px-6 flex items-center justify-between gap-4 sticky top-0 z-30"
+      className="h-16 border-b border-border bg-card/80 backdrop-blur-md px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30"
     >
-      {/* Left: Mobile Menu Trigger */}
-      <div className="flex items-center">
+      {/* Left: Mobile Menu Trigger & Responsive Global Command Search Trigger */}
+      <div className="flex items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
         {onOpenMobileMenu && (
           <Button
             type="button"
@@ -68,19 +83,45 @@ export default function AppHeader({ onNavigate, onOpenMobileMenu }: AppHeaderPro
             <Menu className="h-4 w-4" />
           </Button>
         )}
+
+        {onOpenCommandPalette && (
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            aria-label="Open quick search command palette"
+            className="group flex items-center justify-between gap-2 sm:gap-3 h-9 flex-1 min-w-0 max-w-full sm:max-w-[260px] lg:max-w-[340px] px-2.5 sm:px-3 rounded-xl border border-border/80 bg-muted/40 hover:bg-muted/75 hover:border-primary/35 text-xs text-muted-foreground transition-all cursor-pointer"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
+              <span className="truncate sm:hidden">Search...</span>
+              <span className="hidden sm:inline lg:hidden truncate">Quick search...</span>
+              <span className="hidden lg:inline truncate">
+                Quick search students, staff, pages...
+              </span>
+            </span>
+            <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-border bg-card px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground shadow-2xs shrink-0">
+              {shortcutLabel}
+            </kbd>
+          </button>
+        )}
       </div>
 
       {/* Right: Theme Toggle, Notifications & Profile */}
-      <div className="flex items-center gap-2.5">
-        {/* Dedicated 1-Click Theme Switcher */}
-        <ThemeSwitcher />
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        {/* Compact 1-click theme cycle on mobile; segmented toggle on sm+ */}
+        <div className="sm:hidden shrink-0">
+          <ThemeSwitcher compact />
+        </div>
+        <div className="hidden sm:block shrink-0">
+          <ThemeSwitcher />
+        </div>
 
         {/* Notifications */}
         <Button
           variant="ghost"
           size="icon"
           onClick={() => onNavigate?.("notices")}
-          className="h-9 w-9 text-muted-foreground hover:text-foreground relative cursor-pointer"
+          className="h-9 w-9 text-muted-foreground hover:text-foreground relative cursor-pointer shrink-0"
           title="View Notice Board"
         >
           <Bell className="h-4 w-4" />
@@ -89,8 +130,8 @@ export default function AppHeader({ onNavigate, onOpenMobileMenu }: AppHeaderPro
 
         {/* User Profile & Logout Dropdown */}
         <DropdownMenu>
-          <DropdownMenuTrigger className="flex items-center gap-2.5 pl-2.5 pr-2 py-1.5 ml-0.5 rounded-xl border border-transparent hover:border-border/80 hover:bg-muted/40 transition-all cursor-pointer outline-none">
-            <div className="relative">
+          <DropdownMenuTrigger className="flex items-center gap-2 sm:gap-2.5 pl-1.5 sm:pl-2.5 pr-1.5 sm:pr-2 py-1.5 rounded-xl border border-transparent hover:border-border/80 hover:bg-muted/40 transition-all cursor-pointer outline-none shrink-0">
+            <div className="relative shrink-0">
               <Avatar className="h-8 w-8 border border-primary/25 ring-2 ring-primary/10">
                 {user?.avatarUrl && (
                   <AvatarImage src={user.avatarUrl} alt={user?.name || "User"} />
@@ -101,13 +142,15 @@ export default function AppHeader({ onNavigate, onOpenMobileMenu }: AppHeaderPro
               </Avatar>
               <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-card" />
             </div>
-            <div className="hidden sm:flex flex-col text-left leading-none gap-0.5">
-              <span className="text-xs font-semibold text-foreground">{user?.name || "Portal User"}</span>
-              <span className="text-[10px] text-muted-foreground">
+            <div className="hidden lg:flex flex-col text-left leading-none gap-0.5 max-w-[145px]">
+              <span className="text-xs font-semibold text-foreground truncate">
+                {user?.name || "Portal User"}
+              </span>
+              <span className="text-[10px] text-muted-foreground truncate">
                 {formattedRole}
               </span>
             </div>
-            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground opacity-70 hidden sm:block" />
+            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground opacity-70 hidden lg:block shrink-0" />
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"

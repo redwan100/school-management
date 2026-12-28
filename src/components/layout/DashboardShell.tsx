@@ -9,6 +9,7 @@ import {
 import { useAppSelector } from "@/redux/hooks";
 import AppSidebar from "@/components/layout/AppSidebar";
 import AppHeader from "@/components/layout/AppHeader";
+import { GlobalCommandPalette } from "@/components/layout/GlobalCommandPalette";
 import { MotionPageShell } from "@/components/common/MotionPageShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     () => false
   );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
 
   const currentTab = getTabFromPathname(pathname);
   const isAuthorized = isRoleAuthorizedForTab(activeRole, currentTab);
@@ -69,6 +71,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         <AppHeader
           onNavigate={handleNavigate}
           onOpenMobileMenu={() => setMobileSidebarOpen(true)}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         />
 
         <div className="relative flex-1 min-h-0 flex flex-col">
@@ -133,6 +136,11 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           <TransitionCurtainSlot scope="dashboard" />
         </div>
       </div>
+
+      <GlobalCommandPalette
+        open={commandPaletteOpen}
+        onOpenChange={setCommandPaletteOpen}
+      />
     </div>
   );
 }
