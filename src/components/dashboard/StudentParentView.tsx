@@ -886,29 +886,37 @@ export default function StudentParentView({ onNavigate }: StudentParentViewProps
               <span>Session Details</span>
               <span className="text-right">Attendance Status</span>
             </div>
-            <div className="flex items-center justify-between p-3 bg-card hover:bg-muted/20">
-              <span className="font-medium text-foreground">Today (Live Session)</span>
-              <span className="text-muted-foreground">
-                {studentMeta?.className || "Enrolled Class"} &bull; {studentMeta?.sectionName || "Section A"} Morning Roll Call
-              </span>
-              <Badge className="bg-chart-2/15 text-chart-2 border-chart-2/30 text-[10px]">
-                PRESENT
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-card hover:bg-muted/20">
-              <span className="font-medium text-foreground">Yesterday</span>
-              <span className="text-muted-foreground">Full Day Academic Curriculum</span>
-              <Badge className="bg-chart-2/15 text-chart-2 border-chart-2/30 text-[10px]">
-                PRESENT
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-card hover:bg-muted/20">
-              <span className="font-medium text-foreground">Previous Session</span>
-              <span className="text-muted-foreground">Science Laboratory & General Lectures</span>
-              <Badge className="bg-chart-2/15 text-chart-2 border-chart-2/30 text-[10px]">
-                PRESENT
-              </Badge>
-            </div>
+            {attendanceLogs.length === 0 ? (
+              <div className="p-6 text-center text-muted-foreground bg-card">
+                No classroom attendance sessions recorded yet for this period.
+              </div>
+            ) : (
+              attendanceLogs.slice(0, 5).map((att: any) => (
+                <div key={att.id} className="flex items-center justify-between gap-3 p-3 bg-card hover:bg-muted/20">
+                  <span className="font-medium text-foreground">
+                    {att.date ? new Date(att.date).toLocaleDateString() : "—"}
+                  </span>
+                  <span className="text-muted-foreground truncate">
+                    {att.section?.gradeLevel?.name || studentMeta?.className || "Enrolled Class"}
+                    {att.section?.name || studentMeta?.sectionName
+                      ? ` • ${att.section?.name || studentMeta?.sectionName}`
+                      : ""}
+                    {att.remarks ? ` — ${att.remarks}` : ""}
+                  </span>
+                  <Badge
+                    className={`text-[10px] shrink-0 ${
+                      att.status === "PRESENT"
+                        ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                        : att.status === "ABSENT"
+                        ? "bg-destructive/12 text-destructive border-destructive/25"
+                        : "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25"
+                    }`}
+                  >
+                    {att.status}
+                  </Badge>
+                </div>
+              ))
+            )}
           </div>
         </CardContent>
       </Card>

@@ -1,12 +1,16 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import toast from "react-hot-toast";
 import { useAppSelector, useAppDispatch } from "@/redux/hooks";
 import { ProfilePageSkeleton } from "@/components/common/PageSkeletons";
 import { updateUserProfile } from "@/redux/features/authSlice";
 import { useGetProfileQuery, useUpdateProfileMutation } from "@/redux/api/baseApi";
 import { currencyFormatter } from "@/utils/currencyFormatter";
+import {
+  calculateGradeFromPercentage,
+  calculateOverallGradeFromSubjects,
+} from "@/lib/grading";
 import {
   User,
   Mail,
@@ -42,6 +46,14 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShadcnSelect } from "@/components/ui/form-field";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { FormDialog } from "@/components/common/FormDialog";
 import { DocumentUploaderCard } from "@/components/common/DocumentUploaderCard";
 import { WithiconsEditDuo } from "@/components/icons/EditDuoIcon";
@@ -120,6 +132,7 @@ export default function ProfileModule() {
   const [showStaffPw, setShowStaffPw] = useState(false);
   const [staffPwError, setStaffPwError] = useState("");
   const [staffPwSuccess, setStaffPwSuccess] = useState("");
+  const [selectedExamGroupKey, setSelectedExamGroupKey] = useState<string | null>(null);
 
   const canStudentChangePassword = Boolean(profile?.isDefaultPassword);
 
@@ -392,12 +405,99 @@ export default function ProfileModule() {
     }
   };
 
+  const groupedExamResults = useMemo(() => {
+    const rawMarks = studentProfile?.examMarks || [];
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        examName: string;
+        startDate: string | null;
+        isPublished: boolean;
+        subjects: Array<{
+          id: string;
+          subjectName: string;
+          subjectCode: string;
+          examDate: string | null;
+          fullMarks: number;
+          passMarks: number;
+          obtained: number;
+          percentage: number;
+          gradeLetter: string;
+          gradePoint: number;
+          remarks: string;
+          passed: boolean;
+        }>;
+      }
+    >();
+
+    for (const mk of rawMarks) {
+      const group = mk?.examSchedule?.examGroup;
+      const key = group?.id || group?.name || "general-exam";
+      const examName = group?.name || "Examination";
+      if (!groups.has(key)) {
+        groups.set(key, {
+          key,
+          examName,
+          startDate: group?.startDate || null,
+          isPublished: Boolean(group?.isPublished),
+          subjects: [],
+        });
+      }
+
+      const fullMarks = Number(mk?.examSchedule?.totalMarks ?? mk?.examSchedule?.maxMarks ?? 100);
+      const passMarks = Number(mk?.examSchedule?.passMarks ?? Math.round(fullMarks * 0.33));
+      const obtained = Number(mk?.marksObtained || 0);
+      const percentage = fullMarks > 0 ? Math.min(100, Math.round((obtained / fullMarks) * 100)) : 0;
+      const computed = calculateGradeFromPercentage(percentage);
+      const gradeLetter = mk?.gradeLetter || mk?.grade || computed.letterGrade;
+      const gradePoint = Number(mk?.gradePoint ?? computed.gradePoint);
+
+      groups.get(key)!.subjects.push({
+        id: mk.id,
+        subjectName: mk?.examSchedule?.subject?.name || "Subject",
+        subjectCode: mk?.examSchedule?.subject?.code || "SUB",
+        examDate: mk?.examSchedule?.examDate || null,
+        fullMarks,
+        passMarks,
+        obtained,
+        percentage,
+        gradeLetter,
+        gradePoint,
+        remarks: mk?.remarks || "",
+        passed: gradeLetter !== "F" && obtained >= passMarks,
+      });
+    }
+
+    return Array.from(groups.values()).map((grp) => {
+      const totalMax = grp.subjects.reduce((sum, s) => sum + s.fullMarks, 0);
+      const overall = calculateOverallGradeFromSubjects(
+        grp.subjects.map((s) => ({ obtained: s.obtained, max: s.fullMarks }))
+      );
+      const percentage =
+        totalMax > 0 ? Math.min(100, Math.round((overall.totalMarks / totalMax) * 100)) : 0;
+      return {
+        ...grp,
+        totalObtained: overall.totalMarks,
+        totalMax,
+        percentage,
+        gpa: overall.gpa,
+        letterGrade: overall.letterGrade,
+      };
+    });
+  }, [studentProfile?.examMarks]);
+
+  const activeExamDetails = useMemo(
+    () => groupedExamResults.find((g) => g.key === selectedExamGroupKey) || null,
+    [groupedExamResults, selectedExamGroupKey]
+  );
+
   if (isLoading) {
     return <ProfilePageSkeleton />;
   }
 
-  const displayName = profile?.name || user?.name || "User Profile";
-  const displayEmail = profile?.email || user?.email || "";
+  const displayName = profile?.name || user?.name || "—";
+  const displayEmail = profile?.email || user?.email || "—";
   const displayPhone = profile?.phone || studentProfile?.parent?.user?.phone || "Not provided";
   const displayBlood = isStudent
     ? formatBloodGroup(studentProfile?.bloodGroup)
@@ -406,7 +506,7 @@ export default function ProfileModule() {
         if (ec.includes("Blood:")) {
           return formatBloodGroup(ec.split("Blood:")[1]?.trim());
         }
-        return "Not Recorded";
+        return "Not provided";
       })();
 
   const cleanStaffEmergency = (() => {
@@ -415,11 +515,27 @@ export default function ProfileModule() {
   })();
 
   const attendances = studentProfile?.attendances || [];
-  const presentCount = attendances.filter((a: any) => a.status === "PRESENT").length;
-  const examMarks = studentProfile?.examMarks || [];
+  const attendanceSummary = profile?.attendanceSummary || {
+    total: attendances.length,
+    present: attendances.filter((a: any) => a.status === "PRESENT" || a.status === "LATE").length,
+    absent: attendances.filter((a: any) => a.status === "ABSENT").length,
+    late: attendances.filter((a: any) => a.status === "LATE").length,
+    excused: attendances.filter((a: any) => a.status === "EXCUSED").length,
+    rate:
+      attendances.length > 0
+        ? Math.round(
+            (attendances.filter((a: any) => a.status === "PRESENT" || a.status === "LATE").length /
+              attendances.length) *
+              100
+          )
+        : 0,
+  };
+  const presentCount = attendanceSummary.present;
+  const totalAttendanceDays = attendanceSummary.total;
   const invoices = studentProfile?.invoices || [];
   const bookIssues = studentProfile?.bookIssues || [];
   const feeSummary = profile?.feeStatusSummary || null;
+  const resolvedInstitutionName = profile?.tenant?.name || activeTenantName || "—";
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in-50 duration-200">
@@ -448,7 +564,7 @@ export default function ProfileModule() {
           <div className="relative z-10 h-full px-5 sm:px-7 pt-4 flex items-start justify-between gap-3">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-card/85 backdrop-blur-md border border-border/75 text-[11px] font-semibold text-foreground shadow-2xs">
               <Sparkles className="h-3 w-3 text-primary" />
-              {activeTenantName || "Institutional Portal"}
+              {resolvedInstitutionName}
             </span>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-card/85 backdrop-blur-md border border-emerald-500/30 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 shadow-2xs">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -533,7 +649,9 @@ export default function ProfileModule() {
                     <>
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-700 dark:text-sky-300 font-medium">
                         <GraduationCap className="h-3.5 w-3.5" />
-                        {studentProfile.gradeLevel?.name} ({studentProfile.section?.name || "Section A"}) &middot; Roll #{studentProfile.rollNumber}
+                        {studentProfile.gradeLevel?.name || "—"}
+                        {studentProfile.section?.name ? ` (${studentProfile.section.name})` : ""}
+                        {studentProfile.rollNumber ? ` • Roll #${studentProfile.rollNumber}` : ""}
                       </span>
                       {feeSummary && (
                         <span
@@ -592,7 +710,7 @@ export default function ProfileModule() {
                       Admission ID
                     </p>
                     <p className="text-xs font-bold text-foreground truncate font-mono">
-                      {studentProfile?.admissionNumber || "N/A"}
+                      {studentProfile?.admissionNumber || "—"}
                     </p>
                   </div>
                 </div>
@@ -605,7 +723,8 @@ export default function ProfileModule() {
                       Placement
                     </p>
                     <p className="text-xs font-bold text-foreground truncate">
-                      {studentProfile?.gradeLevel?.name || "N/A"} &bull; #{studentProfile?.rollNumber || "01"}
+                      {studentProfile?.gradeLevel?.name || "—"}
+                      {studentProfile?.rollNumber ? ` • #${studentProfile.rollNumber}` : ""}
                     </p>
                   </div>
                 </div>
@@ -618,7 +737,8 @@ export default function ProfileModule() {
                       Attendance
                     </p>
                     <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 truncate">
-                      {presentCount} / {attendances.length || 0} Days
+                      {presentCount} / {totalAttendanceDays} Days
+                      {totalAttendanceDays > 0 ? ` (${attendanceSummary.rate}%)` : ""}
                     </p>
                   </div>
                 </div>
@@ -660,7 +780,7 @@ export default function ProfileModule() {
                       Employee ID
                     </p>
                     <p className="text-xs font-bold text-sky-700 dark:text-sky-300 truncate font-mono">
-                      {staffProfile?.employeeId || "SUPER-ADMIN"}
+                      {staffProfile?.employeeId || profile?.role || activeRole}
                     </p>
                   </div>
                 </div>
@@ -673,7 +793,7 @@ export default function ProfileModule() {
                       Base Salary
                     </p>
                     <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 truncate">
-                      {staffProfile ? currencyFormatter(staffProfile.baseSalary || 0) : "System Level"}
+                      {staffProfile ? currencyFormatter(staffProfile.baseSalary || 0) : "—"}
                     </p>
                   </div>
                 </div>
@@ -683,12 +803,14 @@ export default function ProfileModule() {
                   </div>
                   <div className="min-w-0">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Joining Date
+                      {staffProfile?.joiningDate ? "Joining Date" : "Member Since"}
                     </p>
                     <p className="text-xs font-bold text-foreground truncate">
                       {staffProfile?.joiningDate
                         ? new Date(staffProfile.joiningDate).toLocaleDateString()
-                        : "Active Session"}
+                        : profile?.createdAt
+                        ? new Date(profile.createdAt).toLocaleDateString()
+                        : "—"}
                     </p>
                   </div>
                 </div>
@@ -722,20 +844,20 @@ export default function ProfileModule() {
                 <div className="flex justify-between items-center py-2.5">
                   <span className="text-muted-foreground">Admission No</span>
                   <span className="font-semibold text-primary font-mono bg-primary/10 px-2 py-0.5 rounded-md">
-                    {studentProfile?.admissionNumber || "N/A"}
+                    {studentProfile?.admissionNumber || "—"}
                   </span>
                 </div>
                 <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Class &amp; Section</span>
                   <span className="font-semibold text-foreground">
-                    {studentProfile?.gradeLevel?.name || "N/A"} &mdash;{" "}
-                    {studentProfile?.section?.name || "Section A"}
+                    {studentProfile?.gradeLevel?.name || "—"}
+                    {studentProfile?.section?.name ? ` — ${studentProfile.section.name}` : ""}
                   </span>
                 </div>
                 <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Roll Number</span>
                   <span className="font-semibold text-sky-600 dark:text-sky-400">
-                    #{studentProfile?.rollNumber || "01"}
+                    {studentProfile?.rollNumber ? `#${studentProfile.rollNumber}` : "—"}
                   </span>
                 </div>
                 <div className="flex justify-between py-2.5">
@@ -747,7 +869,7 @@ export default function ProfileModule() {
                   <span className="text-foreground">
                     {studentProfile?.admissionDate
                       ? new Date(studentProfile.admissionDate).toLocaleDateString()
-                      : "N/A"}
+                      : "—"}
                   </span>
                 </div>
               </CardContent>
@@ -776,7 +898,7 @@ export default function ProfileModule() {
                 <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Gender</span>
                   <span className="font-medium text-foreground">
-                    {studentProfile?.gender || "N/A"}
+                    {studentProfile?.gender || "—"}
                   </span>
                 </div>
                 <div className="flex justify-between py-2.5 items-center">
@@ -790,21 +912,22 @@ export default function ProfileModule() {
                 <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Religion</span>
                   <span className="font-medium text-foreground">
-                    {studentProfile?.religion || "Not Specified"}
+                    {studentProfile?.religion || "Not provided"}
                   </span>
                 </div>
                 <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Father&apos;s Name</span>
                   <span className="font-medium text-foreground">
                     {studentProfile?.parent?.fatherName ||
+                      studentProfile?.parent?.guardianName ||
                       studentProfile?.parent?.user?.name ||
-                      "Registered Guardian"}
+                      "Not provided"}
                   </span>
                 </div>
                 <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Mother&apos;s Name</span>
                   <span className="font-medium text-foreground">
-                    {studentProfile?.parent?.motherName || "Recorded"}
+                    {studentProfile?.parent?.motherName || "Not provided"}
                   </span>
                 </div>
                 <div className="flex justify-between py-2.5">
@@ -812,7 +935,7 @@ export default function ProfileModule() {
                     <MapPin className="h-3.5 w-3.5 text-amber-500" /> Address
                   </span>
                   <span className="text-foreground text-right max-w-[190px] truncate">
-                    {studentProfile?.address || "Dhaka, Bangladesh"}
+                    {studentProfile?.address || studentProfile?.parent?.residentialAddress || "Not provided"}
                   </span>
                 </div>
               </CardContent>
@@ -832,13 +955,20 @@ export default function ProfileModule() {
                 <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Attendance</span>
                   <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                    {presentCount} / {attendances.length || 0} Days
+                    {presentCount} / {totalAttendanceDays} Days
+                    {totalAttendanceDays > 0 ? ` (${attendanceSummary.rate}%)` : ""}
                   </span>
                 </div>
                 <div className="flex justify-between py-2.5">
                   <span className="text-muted-foreground">Transport Route</span>
                   <span className="font-medium text-foreground">
-                    {studentProfile?.transportAllocation?.route?.routeName || "Self Commute"}
+                    {studentProfile?.transportAllocation?.route?.routeName
+                      ? `${studentProfile.transportAllocation.route.routeName}${
+                          studentProfile.transportAllocation.pickupStop
+                            ? ` (${studentProfile.transportAllocation.pickupStop})`
+                            : ""
+                        }`
+                      : "Not Enrolled"}
                   </span>
                 </div>
                 <div className="flex justify-between py-2.5">
@@ -873,59 +1003,123 @@ export default function ProfileModule() {
             </Card>
           </div>
 
-          {/* Academic Results & Fee Ledger Summary */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <Card className="p-0 gap-0 rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+          {/* Academic Results & Fee Ledger Tables */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+            {/* Exam Marks & Transcripts (Exam-Wise Table + View Details) */}
+            <Card className="p-0 gap-0 rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden flex flex-col">
               <CardHeader className="px-5 pt-5 pb-3 border-b border-border/50 bg-gradient-to-r from-indigo-500/[0.06] to-transparent">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
-                  <span className="h-7 w-7 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                    <Award className="h-4 w-4" />
-                  </span>
-                  Exam Marks &amp; Transcripts
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Latest published subject scores
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="p-5">
-                {examMarks.length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-4 text-center">
-                    No exam marks published yet for this student.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-border/50">
-                    {examMarks.slice(0, 6).map((mk: any) => (
-                      <div
-                        key={mk.id}
-                        className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0 text-xs"
-                      >
-                        <div>
-                          <p className="font-medium text-foreground">
-                            {mk.examSchedule?.subject?.name || "Subject"}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {mk.examSchedule?.examGroup?.name || "Examination"}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-semibold text-foreground">
-                            {mk.marksObtained} / {mk.examSchedule?.maxMarks || 100}
-                          </span>
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] font-semibold bg-primary/8 text-primary border-primary/20"
-                          >
-                            {mk.gradeLetter || mk.grade || "A"}
-                          </Badge>
-                        </div>
-                      </div>
-                    ))}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                      <span className="h-7 w-7 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                        <Award className="h-4 w-4" />
+                      </span>
+                      Exam Marks &amp; Transcripts
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-0.5">
+                      Exam-wise summary — click View Details for full subject breakdown
+                    </CardDescription>
                   </div>
+                  <Badge
+                    variant="outline"
+                    className="text-[11px] font-semibold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25 shrink-0"
+                  >
+                    {groupedExamResults.length} Exam{groupedExamResults.length === 1 ? "" : "s"}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="p-0 flex-1 flex flex-col justify-between">
+                {groupedExamResults.length === 0 ? (
+                  <div className="p-8 text-center space-y-1.5">
+                    <Award className="h-6 w-6 text-muted-foreground/60 mx-auto" />
+                    <p className="text-xs font-medium text-foreground">No exam marks published yet</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Exam-wise results will appear here once graded.
+                    </p>
+                  </div>
+                ) : (
+                  <Table>
+                    <TableHeader className="bg-muted/35">
+                      <TableRow className="border-border/60 hover:bg-transparent">
+                        <TableHead className="text-[11px] font-semibold text-muted-foreground pl-5">
+                          Examination
+                        </TableHead>
+                        <TableHead className="text-[11px] font-semibold text-muted-foreground text-right">
+                          Marks
+                        </TableHead>
+                        <TableHead className="text-[11px] font-semibold text-muted-foreground text-center">
+                          GPA / Grade
+                        </TableHead>
+                        <TableHead className="text-[11px] font-semibold text-muted-foreground text-right pr-5">
+                          Details
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {groupedExamResults.map((grp) => (
+                        <TableRow
+                          key={grp.key}
+                          onClick={() => setSelectedExamGroupKey(grp.key)}
+                          className="border-border/50 hover:bg-muted/30 cursor-pointer transition-colors"
+                        >
+                          <TableCell className="pl-5 py-3">
+                            <p className="text-xs font-semibold text-foreground">{grp.examName}</p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {grp.subjects.length} Subject{grp.subjects.length === 1 ? "" : "s"}
+                              {grp.startDate
+                                ? ` • ${new Date(grp.startDate).toLocaleDateString()}`
+                                : ""}
+                            </p>
+                          </TableCell>
+                          <TableCell className="py-3 text-right text-xs">
+                            <span className="font-bold text-foreground tabular-nums">
+                              {grp.totalObtained}
+                            </span>
+                            <span className="text-muted-foreground"> / {grp.totalMax}</span>
+                            <p className="text-[10px] text-muted-foreground">{grp.percentage}%</p>
+                          </TableCell>
+                          <TableCell className="py-3 text-center">
+                            <div className="inline-flex items-center gap-1.5">
+                              <Badge
+                                variant="outline"
+                                className={`text-[10px] font-bold ${
+                                  grp.letterGrade === "F"
+                                    ? "bg-destructive/10 text-destructive border-destructive/25"
+                                    : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                                }`}
+                              >
+                                {grp.letterGrade}
+                              </Badge>
+                              <span className="text-[11px] font-semibold text-foreground tabular-nums">
+                                {grp.gpa.toFixed(2)}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="pr-5 py-3 text-right">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedExamGroupKey(grp.key);
+                              }}
+                              className="h-7 px-2.5 text-[11px] font-semibold gap-1 rounded-lg cursor-pointer hover:border-primary/40 hover:text-primary"
+                            >
+                              <Eye className="h-3 w-3" />
+                              View
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </CardContent>
             </Card>
 
-            <Card className="p-0 gap-0 rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+            {/* Fee Statements & Dues Table */}
+            <Card className="p-0 gap-0 rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden flex flex-col">
               <CardHeader className="px-5 pt-5 pb-3 border-b border-border/50 bg-gradient-to-r from-emerald-500/[0.06] to-transparent">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -936,17 +1130,17 @@ export default function ProfileModule() {
                       Fee Statements &amp; Dues
                     </CardTitle>
                     <CardDescription className="text-xs mt-0.5">
-                      Synced institutional payments &amp; billing
+                      Synced institutional payments &amp; billing ledger
                     </CardDescription>
                   </div>
                   {feeSummary && (
                     <span
-                      className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
                         feeSummary.feeAccountStatus === "PAID" || feeSummary.allActiveFeesPaid
-                          ? "text-emerald-600 dark:text-emerald-400"
+                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
                           : feeSummary.feeAccountStatus === "PARTIAL"
-                          ? "text-amber-600 dark:text-amber-400"
-                          : "text-destructive"
+                          ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25"
+                          : "bg-destructive/10 text-destructive border-destructive/25"
                       }`}
                     >
                       <span className="h-1.5 w-1.5 rounded-full bg-current" />
@@ -959,46 +1153,108 @@ export default function ProfileModule() {
                   )}
                 </div>
               </CardHeader>
-              <CardContent className="p-5">
-                {invoices.length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-4 text-center">
-                    No fee invoices generated yet.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-border/50">
-                    {invoices.slice(0, 6).map((inv: any) => (
-                      <div
-                        key={inv.id}
-                        className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0 text-xs"
-                      >
-                        <div>
-                          <p className="font-medium text-foreground">
-                            {inv.items?.[0]?.description || inv.title || "Tuition Fee"}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {inv.invoiceNumber} &bull; Due{" "}
-                            {new Date(inv.dueDate).toLocaleDateString()}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-semibold text-foreground">
-                            {currencyFormatter(inv.totalAmount)}
-                          </span>
-                          <Badge
-                            variant={inv.status === "PAID" ? "outline" : "destructive"}
-                            className={`text-[10px] ${
-                              inv.status === "PAID"
-                                ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
-                                : ""
-                            }`}
-                          >
-                            {inv.status}
-                          </Badge>
-                        </div>
+              <CardContent className="p-0 flex-1 flex flex-col justify-between">
+                <div>
+                  {feeSummary && (
+                    <div className="grid grid-cols-3 gap-2.5 px-5 pt-4 pb-3 border-b border-border/50 bg-muted/15">
+                      <div className="rounded-xl border border-border/60 bg-card px-3 py-2">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Total Billed
+                        </p>
+                        <p className="text-xs font-bold text-foreground mt-0.5">
+                          {currencyFormatter(
+                            Number(feeSummary.totalPaid || 0) + Number(feeSummary.totalDue || 0)
+                          )}
+                        </p>
                       </div>
-                    ))}
-                  </div>
-                )}
+                      <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-3 py-2">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                          Total Paid
+                        </p>
+                        <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
+                          {currencyFormatter(feeSummary.totalPaid || 0)}
+                        </p>
+                      </div>
+                      <div
+                        className={`rounded-xl border px-3 py-2 ${
+                          Number(feeSummary.totalDue || 0) > 0
+                            ? "border-amber-500/25 bg-amber-500/[0.06]"
+                            : "border-emerald-500/20 bg-emerald-500/[0.06]"
+                        }`}
+                      >
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Balance Due
+                        </p>
+                        <p
+                          className={`text-xs font-bold mt-0.5 ${
+                            Number(feeSummary.totalDue || 0) > 0
+                              ? "text-amber-700 dark:text-amber-300"
+                              : "text-emerald-700 dark:text-emerald-300"
+                          }`}
+                        >
+                          {currencyFormatter(feeSummary.totalDue || 0)}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {invoices.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-muted-foreground">
+                      No fee invoices generated yet.
+                    </div>
+                  ) : (
+                    <Table>
+                      <TableHeader className="bg-muted/35">
+                        <TableRow className="border-border/60 hover:bg-transparent">
+                          <TableHead className="text-[11px] font-semibold text-muted-foreground pl-5">
+                            Invoice / Fee
+                          </TableHead>
+                          <TableHead className="text-[11px] font-semibold text-muted-foreground">
+                            Due Date
+                          </TableHead>
+                          <TableHead className="text-[11px] font-semibold text-muted-foreground text-right">
+                            Amount
+                          </TableHead>
+                          <TableHead className="text-[11px] font-semibold text-muted-foreground text-right pr-5">
+                            Status
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {invoices.slice(0, 6).map((inv: any) => (
+                          <TableRow key={inv.id} className="border-border/50 hover:bg-muted/30">
+                            <TableCell className="pl-5 py-3">
+                              <p className="text-xs font-semibold text-foreground capitalize">
+                                {inv.items?.[0]?.description || inv.title || "Tuition Fee"}
+                              </p>
+                              <p className="text-[11px] text-muted-foreground font-mono">
+                                {inv.invoiceNumber}
+                              </p>
+                            </TableCell>
+                            <TableCell className="py-3 text-xs text-muted-foreground">
+                              {new Date(inv.dueDate).toLocaleDateString()}
+                            </TableCell>
+                            <TableCell className="py-3 text-right text-xs font-bold text-foreground tabular-nums">
+                              {currencyFormatter(inv.totalAmount)}
+                            </TableCell>
+                            <TableCell className="pr-5 py-3 text-right">
+                              <Badge
+                                variant={inv.status === "PAID" ? "outline" : "destructive"}
+                                className={`text-[10px] font-semibold ${
+                                  inv.status === "PAID"
+                                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                                    : ""
+                                }`}
+                              >
+                                {inv.status}
+                              </Badge>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -1663,6 +1919,168 @@ export default function ProfileModule() {
             </div>
           )}
         </form>
+      </FormDialog>
+
+      {/* Exam-Wise Full Details Modal */}
+      <FormDialog
+        open={Boolean(activeExamDetails)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedExamGroupKey(null);
+        }}
+        title={activeExamDetails?.examName || "Examination Details"}
+        description={`${displayName}${
+          studentProfile?.gradeLevel?.name ? ` • ${studentProfile.gradeLevel.name}` : ""
+        }${studentProfile?.section?.name ? ` (${studentProfile.section.name})` : ""}${
+          studentProfile?.rollNumber ? ` • Roll #${studentProfile.rollNumber}` : ""
+        }`}
+        icon={Award}
+        badgeText={activeExamDetails?.isPublished ? "Published Transcript" : "Exam Breakdown"}
+        maxWidth="4xl"
+        footer={
+          <div className="flex items-center justify-end w-full">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setSelectedExamGroupKey(null)}
+              className="h-9 rounded-lg px-4 text-xs font-medium cursor-pointer"
+            >
+              Close
+            </Button>
+          </div>
+        }
+      >
+        {activeExamDetails && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/[0.06] px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                  Total Marks
+                </p>
+                <p className="text-sm font-bold text-foreground mt-0.5 tabular-nums">
+                  {activeExamDetails.totalObtained} / {activeExamDetails.totalMax}
+                </p>
+              </div>
+              <div className="rounded-xl border border-sky-500/20 bg-sky-500/[0.06] px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                  Percentage
+                </p>
+                <p className="text-sm font-bold text-foreground mt-0.5">
+                  {activeExamDetails.percentage}%
+                </p>
+              </div>
+              <div className="rounded-xl border border-primary/20 bg-primary/[0.06] px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-primary">
+                  GPA Score
+                </p>
+                <p className="text-sm font-bold text-foreground mt-0.5 tabular-nums">
+                  {activeExamDetails.gpa.toFixed(2)} / 5.00
+                </p>
+              </div>
+              <div
+                className={`rounded-xl border px-3.5 py-2.5 ${
+                  activeExamDetails.letterGrade === "F"
+                    ? "border-destructive/25 bg-destructive/10"
+                    : "border-emerald-500/25 bg-emerald-500/[0.06]"
+                }`}
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Final Grade
+                </p>
+                <p
+                  className={`text-sm font-bold mt-0.5 ${
+                    activeExamDetails.letterGrade === "F"
+                      ? "text-destructive"
+                      : "text-emerald-700 dark:text-emerald-300"
+                  }`}
+                >
+                  {activeExamDetails.letterGrade}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border overflow-hidden">
+              <Table>
+                <TableHeader className="bg-muted/50">
+                  <TableRow className="border-border/70 hover:bg-transparent">
+                    <TableHead className="text-[11px] font-semibold w-10 pl-4">#</TableHead>
+                    <TableHead className="text-[11px] font-semibold">Subject</TableHead>
+                    <TableHead className="text-[11px] font-semibold">Date</TableHead>
+                    <TableHead className="text-[11px] font-semibold text-center">
+                      Full / Pass
+                    </TableHead>
+                    <TableHead className="text-[11px] font-semibold text-right">
+                      Obtained
+                    </TableHead>
+                    <TableHead className="text-[11px] font-semibold text-center">
+                      Grade (GP)
+                    </TableHead>
+                    <TableHead className="text-[11px] font-semibold pr-4">Remarks</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {activeExamDetails.subjects.map((sub, idx) => (
+                    <TableRow key={sub.id} className="border-border/50">
+                      <TableCell className="pl-4 py-2.5 text-xs text-muted-foreground">
+                        {idx + 1}
+                      </TableCell>
+                      <TableCell className="py-2.5 text-xs">
+                        <p className="font-semibold text-foreground">{sub.subjectName}</p>
+                        <p className="text-[10px] text-muted-foreground font-mono">
+                          {sub.subjectCode}
+                        </p>
+                      </TableCell>
+                      <TableCell className="py-2.5 text-xs text-muted-foreground">
+                        {sub.examDate ? new Date(sub.examDate).toLocaleDateString() : "—"}
+                      </TableCell>
+                      <TableCell className="py-2.5 text-center text-xs text-muted-foreground tabular-nums">
+                        {sub.fullMarks} / {sub.passMarks}
+                      </TableCell>
+                      <TableCell className="py-2.5 text-right text-xs font-bold text-foreground tabular-nums">
+                        {sub.obtained}
+                        <span className="text-[10px] font-normal text-muted-foreground ml-1">
+                          ({sub.percentage}%)
+                        </span>
+                      </TableCell>
+                      <TableCell className="py-2.5 text-center">
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] font-semibold ${
+                            sub.passed
+                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                              : "bg-destructive/10 text-destructive border-destructive/25"
+                          }`}
+                        >
+                          {sub.gradeLetter} ({sub.gradePoint.toFixed(1)})
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="pr-4 py-2.5 text-xs text-muted-foreground">
+                        {sub.remarks || (sub.passed ? "Passed" : "Needs Review")}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  <TableRow className="bg-muted/35 font-semibold border-t border-border">
+                    <TableCell colSpan={3} className="pl-4 py-2.5 text-xs text-foreground">
+                      Total ({activeExamDetails.subjects.length} Subjects)
+                    </TableCell>
+                    <TableCell className="py-2.5 text-center text-xs text-foreground tabular-nums">
+                      {activeExamDetails.totalMax}
+                    </TableCell>
+                    <TableCell className="py-2.5 text-right text-xs font-bold text-primary tabular-nums">
+                      {activeExamDetails.totalObtained} ({activeExamDetails.percentage}%)
+                    </TableCell>
+                    <TableCell className="py-2.5 text-center text-xs font-bold text-foreground">
+                      {activeExamDetails.letterGrade} ({activeExamDetails.gpa.toFixed(2)})
+                    </TableCell>
+                    <TableCell className="pr-4 py-2.5 text-xs text-muted-foreground">
+                      {activeExamDetails.letterGrade === "F" ? "Failed" : "Passed"}
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        )}
       </FormDialog>
     </div>
   );

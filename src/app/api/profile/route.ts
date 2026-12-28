@@ -46,7 +46,7 @@ export async function GET(request: Request) {
                 },
               },
               orderBy: { createdAt: "desc" },
-              take: 15,
+              take: 100,
             },
             invoices: { include: { items: true }, orderBy: { createdAt: "desc" } },
             bookIssues: {
@@ -67,7 +67,46 @@ export async function GET(request: Request) {
     const { passwordHash, ...safeUser } = user;
 
     let feeStatusSummary: any = null;
+    let attendanceSummary: {
+      total: number;
+      present: number;
+      absent: number;
+      late: number;
+      excused: number;
+      rate: number;
+    } | null = null;
+
     if (user.studentProfile) {
+      const groupedAttendance = await prisma.studentAttendance.groupBy({
+        by: ["status"],
+        where: { studentId: user.studentProfile.id },
+        _count: { _all: true },
+      });
+
+      let present = 0;
+      let absent = 0;
+      let late = 0;
+      let excused = 0;
+      let total = 0;
+
+      for (const row of groupedAttendance) {
+        const count = row._count._all;
+        total += count;
+        if (row.status === "PRESENT") present += count;
+        else if (row.status === "ABSENT") absent += count;
+        else if (row.status === "LATE") late += count;
+        else if (row.status === "EXCUSED") excused += count;
+      }
+
+      const attended = present + late;
+      attendanceSummary = {
+        total,
+        present: attended,
+        absent,
+        late,
+        excused,
+        rate: total > 0 ? Math.min(100, Math.round((attended / total) * 100)) : 0,
+      };
       const classFees = await prisma.classFee.findMany({
         where: {
           tenantId: user.studentProfile.tenantId,
@@ -133,6 +172,7 @@ export async function GET(request: Request) {
       data: {
         ...safeUser,
         feeStatusSummary,
+        attendanceSummary,
       },
     });
   } catch (error) {

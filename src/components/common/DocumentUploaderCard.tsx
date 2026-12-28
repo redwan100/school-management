@@ -4,7 +4,6 @@ import { useEffect, useState, useRef } from "react";
 import toast from "react-hot-toast";
 import {
   FileText,
-  Trash2,
   ExternalLink,
   Loader2,
   FolderOpen,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react";
 import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
 import { CooliconsDownloadDuocolorRound } from "@/components/icons/CooliconsDownloadDuocolorRoundIcon";
+import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
 import {
   useGetDocumentsQuery,
   useAddDocumentsMutation,
@@ -509,7 +509,7 @@ export function DocumentUploaderCard({
                           {mode === "staged" ? (
                             <X className="h-3.5 w-3.5" />
                           ) : (
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <IcTwotoneDelete className="h-4 w-4" />
                           )}
                         </Button>
                       )}
@@ -600,7 +600,7 @@ export function DocumentUploaderCard({
                       }}
                       className="h-8 px-3.5 rounded-lg text-xs font-semibold border-destructive/30 text-destructive hover:bg-destructive/10 cursor-pointer gap-1.5"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <IcTwotoneDelete className="h-3.5 w-3.5" />
                       Remove Broken Entry
                     </Button>
                   )}
