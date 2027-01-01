@@ -47,6 +47,7 @@ export const baseApi = createApi({
     "Expense",
     "ExpenseTracker",
     "AuditLog",
+    "BackupJob",
     "Message",
     "QuestionPaper",
     "AiUsage",
@@ -1231,6 +1232,82 @@ export const baseApi = createApi({
       invalidatesTags: ["AuditLog"],
     }),
 
+    // Automated Weekly Backups & 1-Click School Data Exports
+    getBackups: builder.query<
+      {
+        success: boolean;
+        data: {
+          schemaReady?: boolean;
+          jobs: Array<{
+            id: string;
+            type: "AUTOMATED_WEEKLY" | "MANUAL_EXPORT";
+            academicYear: string;
+            status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+            fileName: string | null;
+            storageProvider: string;
+            fileSizeBytes: number | null;
+            recordCounts: Record<string, number> | null;
+            errorMessage: string | null;
+            expiresAt: string;
+            createdAt: string;
+            completedAt: string | null;
+            isExpired: boolean;
+            canDownload: boolean;
+            requestedBy: { id: string; name: string; email: string; role: string } | null;
+          }>;
+          academicYearOptions: Array<{ value: string; label: string; isCurrent?: boolean }>;
+          schedule: {
+            cronExpression: string;
+            cronDescription: string;
+            nextRunAt: string;
+            retentionDays: number;
+            storageProvider: string;
+            lastSuccessfulBackup: {
+              id: string;
+              fileName: string | null;
+              fileSizeBytes: number | null;
+              completedAt: string | null;
+              createdAt: string;
+              expiresAt: string;
+            } | null;
+          };
+          stats: {
+            totalBackups: number;
+            completedCount: number;
+            activeStorageBytes: number;
+          };
+        };
+      },
+      { tenantId?: string | null; limit?: number }
+    >({
+      query: ({ tenantId, limit = 25 }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        params.append("limit", String(limit));
+        return `/backups?${params.toString()}`;
+      },
+      providesTags: ["BackupJob"],
+    }),
+    triggerManualBackupExport: builder.mutation<
+      {
+        success: boolean;
+        message: string;
+        data?: {
+          id: string;
+          fileName: string | null;
+          downloadUrl: string;
+        };
+      },
+      { tenantId?: string | null; academicYear?: string | null }
+    >({
+      query: (body) => ({
+        url: "/backups/export",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BackupJob", "AuditLog"],
+    }),
+
     // AI Teaching Assistant & Question Papers
     getAiUsage: builder.query<any, { tenantId?: string | null }>({
       query: ({ tenantId }) => {
@@ -1415,6 +1492,8 @@ export const {
   useDeleteConversationMutation,
   useGetAuditLogsQuery,
   useDeleteAuditLogsMutation,
+  useGetBackupsQuery,
+  useTriggerManualBackupExportMutation,
   useGetInstitutionSettingsQuery,
   useUpdateInstitutionSettingsMutation,
   useGetAiUsageQuery,

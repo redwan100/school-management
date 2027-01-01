@@ -10,7 +10,7 @@ const connectionString =
 const pool = new Pool({ connectionString });
 const adapter = new PrismaPg(pool);
 
-const SCHEMA_VERSION = "2026-12-27-tenant-branding-v5";
+const SCHEMA_VERSION = "2026-12-28-backup-jobs-v6";
 
 const globalForPrisma = globalThis as unknown as {
   prisma: InstanceType<typeof PrismaClient> | undefined;
@@ -18,7 +18,9 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 const hasCurrentClient =
-  globalForPrisma.prisma && globalForPrisma.prismaSchemaVersion === SCHEMA_VERSION;
+  globalForPrisma.prisma &&
+  globalForPrisma.prismaSchemaVersion === SCHEMA_VERSION &&
+  Boolean((globalForPrisma.prisma as unknown as Record<string, unknown>).backupJob);
 
 export const prisma: InstanceType<typeof PrismaClient> = hasCurrentClient
   ? globalForPrisma.prisma!

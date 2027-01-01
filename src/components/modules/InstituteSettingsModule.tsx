@@ -22,6 +22,8 @@ import { useInstitutionBranding } from "@/components/providers/BrandingProvider"
 import { BrandLogo } from "@/components/common/BrandLogo";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BackupExportPanel } from "@/components/modules/BackupExportPanel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -29,6 +31,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import {
+  Archive,
   Building2,
   Check,
   Globe,
@@ -126,6 +129,7 @@ export default function InstituteSettingsModule() {
     [baselineForm, draftOverrides]
   );
   const [previewTab, setPreviewTab] = useState<"website" | "email">("website");
+  const [activeSettingsTab, setActiveSettingsTab] = useState<"branding" | "backups">("branding");
   const [uploadingTarget, setUploadingTarget] = useState<"logo" | "banner" | null>(null);
 
   const logoInputRef = useRef<HTMLInputElement | null>(null);
@@ -239,7 +243,7 @@ export default function InstituteSettingsModule() {
         description="Configure your institution's name, logo, title, brand color, address, and contact details. Saved updates apply live across the dashboard, public website, login portal, print sheets, and all Resend email templates."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {isDirty && (
+            {activeSettingsTab === "branding" && isDirty && (
               <Button
                 type="button"
                 variant="outline"
@@ -251,29 +255,54 @@ export default function InstituteSettingsModule() {
                 Reset
               </Button>
             )}
-            <Button
-              type="submit"
-              form="institute-settings-form"
-              size="sm"
-              disabled={isSaving || isFetching}
-              className="h-9 rounded-lg px-4 text-xs font-semibold gap-1.5 cursor-pointer shadow-xs"
-            >
-              {isSaving ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Save className="h-3.5 w-3.5" />
-              )}
-              {isSaving ? "Publishing..." : "Save & Apply Sitewide"}
-            </Button>
+            {activeSettingsTab === "branding" && (
+              <Button
+                type="submit"
+                form="institute-settings-form"
+                size="sm"
+                disabled={isSaving || isFetching}
+                className="h-9 rounded-lg px-4 text-xs font-semibold gap-1.5 cursor-pointer shadow-xs"
+              >
+                {isSaving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                {isSaving ? "Publishing..." : "Save & Apply Sitewide"}
+              </Button>
+            )}
           </div>
         }
       />
 
-      <form
-        id="institute-settings-form"
-        onSubmit={handleSave}
-        className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
+      <Tabs
+        value={activeSettingsTab}
+        onValueChange={(val) => setActiveSettingsTab(val as "branding" | "backups")}
+        className="space-y-5"
       >
+        <TabsList className="h-11 rounded-xl bg-muted/60 p-1 border border-border/70 shadow-xs">
+          <TabsTrigger
+            value="branding"
+            className="rounded-lg px-4 text-xs font-semibold gap-2 cursor-pointer"
+          >
+            <Palette className="h-3.5 w-3.5 text-primary" />
+            Branding &amp; Theme Studio
+          </TabsTrigger>
+          <TabsTrigger
+            value="backups"
+            className="rounded-lg px-4 text-xs font-semibold gap-2 cursor-pointer"
+          >
+            <Archive className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+            Backup &amp; Data Export
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="branding" className="mt-0">
+          <form
+            id="institute-settings-form"
+            onSubmit={handleSave}
+            className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
+          >
         {/* LEFT COLUMN: Configuration Cards */}
         <div className="xl:col-span-7 space-y-5">
           {/* Card 1: Identity & Portal Title */}
@@ -1029,7 +1058,13 @@ export default function InstituteSettingsModule() {
             </CardContent>
           </Card>
         </div>
-      </form>
+          </form>
+        </TabsContent>
+
+        <TabsContent value="backups" className="mt-0">
+          <BackupExportPanel />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

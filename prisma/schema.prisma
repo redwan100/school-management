@@ -184,6 +184,18 @@ enum AiFeatureType {
   QUESTION_PAPER
 }
 
+enum BackupType {
+  AUTOMATED_WEEKLY
+  MANUAL_EXPORT
+}
+
+enum BackupJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
 // ==========================================
 // 2. MULTI-TENANCY & SUBSCRIPTION CORE
 // ==========================================
@@ -278,6 +290,7 @@ model Tenant {
   auditLogs            AuditLog[]
   questionPapers       QuestionPaper[]
   aiUsageLogs          AiUsageLog[]
+  backupJobs           BackupJob[]
 
   @@index([slug])
   @@index([subscriptionStatus])
@@ -320,6 +333,7 @@ model User {
   documents             UserDocument[]
   createdQuestionPapers QuestionPaper[]            @relation("CreatedQuestionPapers")
   aiUsageLogs           AiUsageLog[]
+  requestedBackups      BackupJob[]                @relation("RequestedBackups")
 
   @@unique([email, tenantId])
   @@index([tenantId])
@@ -1697,4 +1711,33 @@ model AiUsageLog {
 
   @@index([tenantId, createdAt])
   @@index([tenantId, userId, createdAt])
+}
+
+// ==========================================
+// 16. BACKUP JOBS & DATA ARCHIVE EXPORTS
+// ==========================================
+
+model BackupJob {
+  id              String          @id @default(cuid())
+  tenantId        String
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  requestedById   String?
+  requestedBy     User?           @relation("RequestedBackups", fields: [requestedById], references: [id], onDelete: SetNull)
+  type            BackupType      @default(MANUAL_EXPORT)
+  academicYear    String?
+  status          BackupJobStatus @default(PENDING)
+  fileName        String?
+  fileUrl         String?
+  storageProvider String?
+  storageKey      String?
+  fileSizeBytes   Int?
+  recordCounts    Json?
+  errorMessage    String?
+  expiresAt       DateTime
+  createdAt       DateTime        @default(now())
+  completedAt     DateTime?
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@index([tenantId, type, createdAt(sort: Desc)])
+  @@index([status, expiresAt])
 }

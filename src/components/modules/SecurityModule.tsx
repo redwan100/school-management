@@ -6,9 +6,16 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DashboardBanner } from "@/components/common/DashboardBanner";
 import { AuditLogsPanel } from "@/components/modules/AuditLogsPanel";
-import { ShieldCheck, Database, Key, Lock, Activity, CheckCircle2 } from "lucide-react";
+import { BackupExportPanel } from "@/components/modules/BackupExportPanel";
+import { ShieldCheck, Database, Key, Lock, Activity, CheckCircle2, Archive } from "lucide-react";
 
-export default function SecurityModule() {
+type SecurityTabKey = "audit-logs" | "backups" | "security-policy";
+
+export default function SecurityModule({
+  initialTab = "audit-logs",
+}: {
+  initialTab?: SecurityTabKey;
+}) {
   const { activeRole, activeTenantName } = useAppSelector((state) => state.auth);
 
   return (
@@ -16,8 +23,8 @@ export default function SecurityModule() {
       <DashboardBanner
         badgeText="Access & Security Governance"
         badgeSubtext={activeTenantName || "Institution Security"}
-        title="Access Governance & Audit Logs"
-        description={`Enterprise tamper-proof activity trail, RBAC boundaries, and secret-redacted compliance logs for ${
+        title="Access Governance, Backups & Audit Logs"
+        description={`Enterprise tamper-proof activity trail, automated weekly backups, 1-click school exports, and RBAC boundaries for ${
           activeTenantName || "your institution"
         }.`}
         actions={
@@ -33,7 +40,7 @@ export default function SecurityModule() {
         }
       />
 
-      <Tabs defaultValue="audit-logs" className="space-y-5">
+      <Tabs defaultValue={initialTab} className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList className="h-11 rounded-xl bg-muted/60 p-1 border border-border/70 shadow-xs">
             <TabsTrigger
@@ -42,6 +49,13 @@ export default function SecurityModule() {
             >
               <Activity className="h-3.5 w-3.5 text-primary" />
               Audit Logs
+            </TabsTrigger>
+            <TabsTrigger
+              value="backups"
+              className="rounded-lg px-4 text-xs font-semibold gap-2 cursor-pointer"
+            >
+              <Archive className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+              Backup &amp; Data Export
             </TabsTrigger>
             <TabsTrigger
               value="security-policy"
@@ -60,6 +74,10 @@ export default function SecurityModule() {
 
         <TabsContent value="audit-logs" className="mt-0">
           <AuditLogsPanel />
+        </TabsContent>
+
+        <TabsContent value="backups" className="mt-0">
+          <BackupExportPanel />
         </TabsContent>
 
         <TabsContent value="security-policy" className="mt-0">

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Archive,
   Award,
   Bell,
   BookOpen,
@@ -52,6 +53,7 @@ interface QuickActionDef {
   label: string;
   subtitle: string;
   tab: PortalTab;
+  href?: string;
   roles: string[];
   icon: LucideIcon;
   shortcut?: string;
@@ -153,6 +155,15 @@ const QUICK_ACTIONS: QuickActionDef[] = [
     tab: "security",
     roles: ["SUPER_ADMIN", "SCHOOL_ADMIN"],
     icon: ShieldCheck,
+  },
+  {
+    id: "qa-backup-export",
+    label: "Backup & Data Export",
+    subtitle: "Download full-year Excel/ZIP school archive",
+    tab: "security",
+    href: "/dashboard/security?tab=backups",
+    roles: ["SUPER_ADMIN", "SCHOOL_ADMIN"],
+    icon: Archive,
   },
   {
     id: "qa-settings",
@@ -342,7 +353,7 @@ function getNavigationItemsForRole(role: string): NavDef[] {
     {
       tab: "security",
       label: "Access & Security",
-      keywords: ["audit logs", "activity trail", "rbac"],
+      keywords: ["audit logs", "activity trail", "rbac", "backup", "export", "zip"],
       icon: ShieldCheck,
     },
   ];
@@ -696,7 +707,7 @@ export function GlobalCommandPalette({
             <CommandGroup heading="Quick Actions">
               {roleQuickActions.map((action) => {
                 const Icon = action.icon;
-                const href = getRouteForTab(action.tab);
+                const href = action.href || getRouteForTab(action.tab);
                 return (
                   <CommandItem
                     key={action.id}

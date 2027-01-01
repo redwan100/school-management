@@ -215,6 +215,16 @@ export function getCloudinaryCandidateUrls({
     });
 
     if (resolvedPublicId) {
+      if (resourceType === "raw" && format && resolvedPublicId.toLowerCase().endsWith(`.${format}`)) {
+        pushUnique(
+          cloudinary.utils.private_download_url(resolvedPublicId, "", {
+            resource_type: "raw",
+            type: "upload",
+            expires_at: Math.floor(Date.now() / 1000) + 600,
+          })
+        );
+      }
+
       pushUnique(
         cloudinary.utils.private_download_url(resolvedPublicId, format, {
           resource_type: resourceType,
