@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "katex/dist/katex.min.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -351,4 +352,65 @@
   height: 0;
   pointer-events: none;
   opacity: 0.7;
+}
+
+.qpb-rich-html > p:first-child {
+  display: inline;
+  margin: 0;
+}
+
+.qpb-rich-html p {
+  margin: 0.15em 0;
+}
+
+.qpb-rich-html ul {
+  list-style-type: disc;
+  padding-left: 1.4em;
+  margin: 0.25em 0;
+}
+
+.qpb-rich-html ol {
+  list-style-type: decimal;
+  padding-left: 1.4em;
+  margin: 0.25em 0;
+}
+
+@media print {
+  @page {
+    margin: 0;
+  }
+  html:has(body.qpb-printing),
+  body.qpb-printing {
+    overflow: visible !important;
+    height: auto !important;
+    background: #ffffff !important;
+  }
+  body.qpb-printing * {
+    visibility: hidden;
+  }
+  body.qpb-printing .print\:hidden {
+    display: none !important;
+  }
+  body.qpb-printing .qpb-print-root,
+  body.qpb-printing .qpb-print-root * {
+    visibility: visible;
+  }
+  body.qpb-printing .qpb-print-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body.qpb-printing .qpb-print-sheet {
+    box-shadow: none !important;
+    margin: 0 auto !important;
+    break-after: page;
+    page-break-after: always;
+  }
+  body.qpb-printing .qpb-print-sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
 }

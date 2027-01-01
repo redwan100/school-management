@@ -1,4 +1,8 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import type {
+  BuilderPaperRecord,
+  QuestionPaperDocument,
+} from "@/features/question-paper-builder/types/paper.types";
 
 export const baseApi = createApi({
   reducerPath: "api",
@@ -1385,6 +1389,79 @@ export const baseApi = createApi({
       },
       invalidatesTags: ["QuestionPaper", "AuditLog"],
     }),
+    getBuilderPapers: builder.query<
+      { success: boolean; data: BuilderPaperRecord[] },
+      {
+        tenantId?: string | null;
+        classId?: string;
+        subjectId?: string;
+        status?: string;
+        search?: string;
+      }
+    >({
+      query: ({ tenantId, classId, subjectId, status, search }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        if (classId && classId !== "ALL") params.append("classId", classId);
+        if (subjectId && subjectId !== "ALL") params.append("subjectId", subjectId);
+        if (status && status !== "ALL") params.append("status", status);
+        if (search) params.append("search", search);
+        return `/question-builder/papers?${params.toString()}`;
+      },
+      providesTags: ["QuestionPaper"],
+    }),
+    getBuilderPaperById: builder.query<
+      { success: boolean; data: BuilderPaperRecord },
+      { id: string; tenantId?: string | null }
+    >({
+      query: ({ id, tenantId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        return `/question-builder/papers/${encodeURIComponent(id)}?${params.toString()}`;
+      },
+      providesTags: ["QuestionPaper"],
+    }),
+    createBuilderPaper: builder.mutation<
+      { success: boolean; message: string; data: BuilderPaperRecord },
+      { tenantId?: string | null; document: QuestionPaperDocument }
+    >({
+      query: (body) => ({
+        url: "/question-builder/papers",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["QuestionPaper", "AuditLog"],
+    }),
+    saveBuilderPaper: builder.mutation<
+      { success: boolean; message: string; savedAt: string; data: BuilderPaperRecord },
+      {
+        id: string;
+        tenantId?: string | null;
+        document: QuestionPaperDocument;
+        status?: "DRAFT" | "FINALIZED";
+      }
+    >({
+      query: ({ id, tenantId, document, status }) => ({
+        url: `/question-builder/papers/${encodeURIComponent(id)}`,
+        method: "PATCH",
+        body: { tenantId, document, status },
+      }),
+      invalidatesTags: ["QuestionPaper"],
+    }),
+    deleteBuilderPaper: builder.mutation<
+      { success: boolean; message: string },
+      { id: string; tenantId?: string | null }
+    >({
+      query: ({ id, tenantId }) => {
+        const params = new URLSearchParams();
+        if (tenantId) params.append("tenantId", tenantId);
+        return {
+          url: `/question-builder/papers/${encodeURIComponent(id)}?${params.toString()}`,
+          method: "DELETE",
+        };
+      },
+      invalidatesTags: ["QuestionPaper", "AuditLog"],
+    }),
   }),
 });
 
@@ -1503,4 +1580,9 @@ export const {
   useSaveQuestionPaperMutation,
   useUpdateQuestionPaperMutation,
   useDeleteQuestionPaperMutation,
+  useGetBuilderPapersQuery,
+  useGetBuilderPaperByIdQuery,
+  useCreateBuilderPaperMutation,
+  useSaveBuilderPaperMutation,
+  useDeleteBuilderPaperMutation,
 } = baseApi;

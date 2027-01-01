@@ -1,0 +1,839 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import toast from "react-hot-toast";
+import { useAppSelector } from "@/redux/hooks";
+import {
+  useDeleteBuilderPaperMutation,
+  useGetBuilderPapersQuery,
+  useGetClassesQuery,
+} from "@/redux/api/baseApi";
+import { useInstitutionBranding } from "@/components/providers/BrandingProvider";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
+import { KubaiDuotoneDownload } from "@/components/icons/KubaiDuotoneDownloadIcon";
+import { KubaiDuotoneUpload } from "@/components/icons/KubaiDuotoneUploadIcon";
+import { IcTwotoneDelete } from "@/components/icons/TrashDuoIcon";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ShadcnSelect } from "@/components/ui/form-field";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Columns2,
+  Eye,
+  FileEdit,
+  FilePlus2,
+  FileText,
+  KeyRound,
+  Layers,
+  LayoutGrid,
+  LayoutTemplate,
+  Loader2,
+  PanelLeft,
+  Redo2,
+  Save,
+  Settings2,
+  Undo2,
+  Wand2,
+} from "lucide-react";
+import { createDefaultQuestionPaperDocument } from "../schemas/paper.schema";
+import { usePaperBuilder } from "../state/usePaperBuilder";
+import { formatMarksValue } from "../utils/marks-calculator";
+import { HandwritingImportPanel } from "./left-panel/HandwritingImportPanel";
+import { HeaderBuilderPanel } from "./left-panel/HeaderBuilderPanel";
+import { PageSetupPanel } from "./left-panel/PageSetupPanel";
+import { SectionEditor } from "./left-panel/SectionEditor";
+import { type CanvasPaperMode, LivePaperCanvas } from "./preview/LivePaperCanvas";
+import { PaperTemplatesDialog } from "./PaperTemplatesDialog";
+import { QuickExamStudioDialog } from "./QuickExamStudioDialog";
+import { SavedDraftsDialog } from "./SavedDraftsDialog";
+import { cn } from "@/lib/utils";
+
+type ViewMode = "split" | "builder" | "preview";
+
+interface ClassOption {
+  id: string;
+  name: string;
+  sections?: Array<{ id: string; name: string }>;
+  subjects?: Array<{ id: string; name: string; code?: string | null }>;
+}
+
+export default function QuestionPaperBuilderWorkspace() {
+  const { activeTenantId } = useAppSelector((state) => state.auth);
+  const { branding } = useInstitutionBranding();
+
+  const { data: classesResponse } = useGetClassesQuery({ tenantId: activeTenantId });
+  const {
+    data: papersResponse,
+    isLoading: isLoadingPapers,
+    refetch: refetchPapers,
+  } = useGetBuilderPapersQuery({ tenantId: activeTenantId });
+  const [deletePaper, { isLoading: isDeleting }] = useDeleteBuilderPaperMutation();
+
+  const classes: ClassOption[] = useMemo(
+    () => classesResponse?.data || [],
+    [classesResponse?.data]
+  );
+  const savedPapers = useMemo(
+    () => papersResponse?.data || [],
+    [papersResponse?.data]
+  );
+
+  const initialDoc = useMemo(() => {
+    const firstClass = classes[0];
+    const firstSubject = firstClass?.subjects?.[0];
+    return createDefaultQuestionPaperDocument({
+      schoolName: branding.name,
+      schoolAddress: branding.address || "",
+      schoolLogoUrl: branding.logoUrl || null,
+      classId: firstClass?.id || "",
+      className: firstClass?.name || "Class 10",
+      subjectId: firstSubject?.id || "",
+      subjectName: firstSubject?.name || "Subject",
+      subjectCode: firstSubject?.code || "",
+    });
+  }, [branding.address, branding.logoUrl, branding.name, classes]);
+
+  const [selectedPaperId, setSelectedPaperId] = useState<string>("NEW");
+  const [viewMode, setViewMode] = useState<ViewMode>("split");
+  const [inspectorTab, setInspectorTab] = useState<
+    "sections" | "header" | "page" | "import"
+  >("sections");
+  const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(null);
+  const [highlightedBlockId, setHighlightedBlockId] = useState<string | null>(null);
+  const [paperMode, setPaperMode] = useState<CanvasPaperMode>("paper");
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [draftsDialogOpen, setDraftsDialogOpen] = useState(false);
+  const [quickStudioOpen, setQuickStudioOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(
+    null
+  );
+  const syncedInitialClassRef = useRef(false);
+
+  const {
+    document: doc,
+    isDirty,
+    canUndo,
+    canRedo,
+    autoSaveStatus,
+    isSaving,
+    marksSummary,
+    dispatch,
+    persistNow,
+  } = usePaperBuilder({
+    initialDocument: initialDoc,
+    tenantId: activeTenantId,
+    onSavedPaper: (savedId) => {
+      setSelectedPaperId(savedId);
+      refetchPapers();
+    },
+  });
+
+  // Sync first class/subject & school branding once API resolves on unsaved blank paper
+  useEffect(() => {
+    if (
+      syncedInitialClassRef.current ||
+      selectedPaperId !== "NEW" ||
+      doc.metadata.paperId ||
+      classes.length === 0
+    ) {
+      return;
+    }
+    const firstClass = classes[0];
+    const firstSub = firstClass?.subjects?.[0];
+    if (!firstClass) return;
+
+    syncedInitialClassRef.current = true;
+    dispatch({
+      type: "UPDATE_METADATA",
+      patch: {
+        schoolName: branding.name || doc.metadata.schoolName,
+        schoolAddress: branding.address || doc.metadata.schoolAddress,
+        schoolLogoUrl: branding.logoUrl || doc.metadata.schoolLogoUrl,
+        classId: doc.metadata.classId || firstClass.id,
+        className: doc.metadata.classId ? doc.metadata.className : firstClass.name,
+        subjectId: doc.metadata.subjectId || firstSub?.id || "",
+        subjectName: doc.metadata.subjectId
+          ? doc.metadata.subjectName
+          : firstSub?.name || "",
+        subjectCode: doc.metadata.subjectId
+          ? doc.metadata.subjectCode
+          : firstSub?.code || "",
+      },
+    });
+  }, [
+    branding.address,
+    branding.logoUrl,
+    branding.name,
+    classes,
+    dispatch,
+    doc.metadata.classId,
+    doc.metadata.className,
+    doc.metadata.paperId,
+    doc.metadata.schoolAddress,
+    doc.metadata.schoolLogoUrl,
+    doc.metadata.schoolName,
+    doc.metadata.subjectCode,
+    doc.metadata.subjectId,
+    doc.metadata.subjectName,
+    selectedPaperId,
+  ]);
+
+  const handleSelectPaper = (value: string) => {
+    if (value === "NEW") {
+      setSelectedPaperId("NEW");
+      const firstClass = classes[0];
+      const firstSub = firstClass?.subjects?.[0];
+      dispatch({
+        type: "LOAD_DOCUMENT",
+        document: createDefaultQuestionPaperDocument({
+          schoolName: branding.name,
+          schoolAddress: branding.address || "",
+          schoolLogoUrl: branding.logoUrl || null,
+          classId: firstClass?.id || "",
+          className: firstClass?.name || "Class 10",
+          subjectId: firstSub?.id || "",
+          subjectName: firstSub?.name || "General Science",
+          subjectCode: firstSub?.code || "",
+        }),
+        markClean: true,
+      });
+      return;
+    }
+
+    const found = savedPapers.find((p) => p.id === value);
+    if (found?.document) {
+      setSelectedPaperId(found.id);
+      dispatch({
+        type: "LOAD_DOCUMENT",
+        document: found.document,
+        markClean: true,
+      });
+    }
+  };
+
+  const handleDeleteTarget = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deletePaper({
+        id: deleteTarget.id,
+        tenantId: activeTenantId,
+      }).unwrap();
+      const deletedActive = doc.metadata.paperId === deleteTarget.id;
+      setDeleteTarget(null);
+      if (deletedActive) {
+        handleSelectPaper("NEW");
+      }
+      refetchPapers();
+      toast.success(`Deleted "${deleteTarget.title}"`);
+    } catch {
+      // handled by RTK Query middleware
+    }
+  };
+
+  const handlePrintMode = (targetMode: CanvasPaperMode) => {
+    if (typeof window === "undefined") return;
+    setExportMenuOpen(false);
+    setPaperMode(targetMode);
+    if (viewMode === "builder") {
+      setViewMode("split");
+    }
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        window.document.body.classList.add("qpb-printing");
+        const cleanup = () => {
+          window.document.body.classList.remove("qpb-printing");
+          window.removeEventListener("afterprint", cleanup);
+        };
+        window.addEventListener("afterprint", cleanup);
+        window.print();
+        setTimeout(cleanup, 60000);
+      }, 120);
+    });
+  };
+
+  const draftCount = useMemo(
+    () => savedPapers.filter((p) => p.status === "DRAFT").length,
+    [savedPapers]
+  );
+
+  const paperOptions = useMemo(
+    () => [
+      { value: "NEW", label: "+ Create New Question Paper" },
+      ...savedPapers.map((p) => ({
+        value: p.id,
+        label: `[${p.status === "DRAFT" ? "Draft" : "Final"}] ${p.title} (${
+          p.gradeLevel?.name || "Class"
+        } • ${p.totalMarks}m)`,
+      })),
+    ],
+    [savedPapers]
+  );
+
+  return (
+    <div className="space-y-4">
+      {/* Studio Top Toolbar */}
+      <Card className="rounded-2xl border border-border/80 bg-card p-3 sm:p-4 shadow-xs print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Left: Title & Saved Paper Switcher */}
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <div className="h-9 w-9 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0">
+              <FileText className="h-4.5 w-4.5" />
+            </div>
+
+            <div className="min-w-[220px] sm:min-w-[270px]">
+              <ShadcnSelect
+                value={selectedPaperId}
+                onValueChange={handleSelectPaper}
+                options={paperOptions}
+                placeholder={
+                  isLoadingPapers ? "Loading papers..." : "Select or create paper"
+                }
+              />
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handleSelectPaper("NEW")}
+              className="h-9 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer"
+            >
+              <FilePlus2 className="h-3.5 w-3.5" />
+              New
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDraftsDialogOpen(true)}
+              className="h-9 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer"
+            >
+              <FileEdit className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              Drafts
+              <Badge
+                variant="outline"
+                className="text-[10px] font-bold px-1.5 py-0 h-5 bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/35"
+              >
+                {draftCount}
+              </Badge>
+            </Button>
+
+            {doc.metadata.paperId && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() =>
+                  setDeleteTarget({
+                    id: doc.metadata.paperId!,
+                    title: doc.metadata.title,
+                  })
+                }
+                className="h-9 w-9 text-destructive cursor-pointer"
+                title="Delete current paper"
+              >
+                <IcTwotoneDelete className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+
+          {/* Right: Validation, Undo/Redo, View Mode, Save & Print */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Live Marks Counter & Target Match */}
+            <Badge
+              variant="outline"
+              className={cn(
+                "h-8 px-3 rounded-lg text-xs font-semibold gap-1.5",
+                marksSummary.isExactMatch
+                  ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                  : "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/35"
+              )}
+              title={
+                marksSummary.isExactMatch
+                  ? "Computed question marks match Target Full Marks"
+                  : `Marks mismatch: ${marksSummary.delta > 0 ? "+" : ""}${formatMarksValue(
+                      marksSummary.delta
+                    )} relative to target full marks`
+              }
+            >
+              {marksSummary.isExactMatch ? (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              ) : (
+                <AlertTriangle className="h-3.5 w-3.5" />
+              )}
+              {formatMarksValue(marksSummary.computedTotalMarks)} /{" "}
+              {formatMarksValue(marksSummary.targetFullMarks)} Marks
+            </Badge>
+
+            {/* Undo / Redo */}
+            <div className="inline-flex items-center rounded-lg border border-border bg-background p-0.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={!canUndo}
+                onClick={() => dispatch({ type: "UNDO" })}
+                className="h-7 w-7 cursor-pointer"
+                title="Undo (Ctrl+Z)"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={!canRedo}
+                onClick={() => dispatch({ type: "REDO" })}
+                className="h-7 w-7 cursor-pointer"
+                title="Redo (Ctrl+Y)"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+
+            {/* Split / Builder / Preview Switcher */}
+            <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5">
+              {(
+                [
+                  { mode: "builder", label: "Editor", Icon: PanelLeft },
+                  { mode: "split", label: "Split", Icon: Columns2 },
+                  { mode: "preview", label: "Preview", Icon: Eye },
+                ] as const
+              ).map(({ mode, label, Icon }) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setViewMode(mode)}
+                  className={cn(
+                    "h-7 px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer",
+                    viewMode === mode
+                      ? "bg-card text-foreground shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Icon className="h-3 w-3" />
+                  <span className="hidden md:inline">{label}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Paper Mode Switcher: Question Paper / Answer Key */}
+            <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5">
+              {(
+                [
+                  { mode: "paper", label: "Paper", Icon: FileText },
+                  { mode: "key", label: "Answer Key", Icon: KeyRound },
+                ] as const
+              ).map(({ mode, label, Icon }) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setPaperMode(mode)}
+                  className={cn(
+                    "h-7 px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer",
+                    paperMode === mode
+                      ? "bg-primary text-primary-foreground shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Icon className="h-3 w-3" />
+                  <span className="hidden sm:inline">{label}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Express Class 1-12 Exam Maker */}
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={() => setQuickStudioOpen(true)}
+              className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer bg-gradient-to-r from-primary to-sky-600 text-white border-0 shadow-xs hover:opacity-95"
+            >
+              <Wand2 className="h-3.5 w-3.5" />
+              Express Maker (Class 1–12)
+            </Button>
+
+            {/* Researched Templates Gallery */}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setTemplatesOpen(true)}
+              className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer"
+            >
+              <LayoutGrid className="h-3.5 w-3.5 text-primary" />
+              Templates
+            </Button>
+
+            {/* Import Handwritten Questions Button */}
+            <Button
+              type="button"
+              variant={inspectorTab === "import" ? "default" : "outline"}
+              size="sm"
+              onClick={() => {
+                if (viewMode === "preview") setViewMode("split");
+                setInspectorTab("import");
+              }}
+              className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer"
+            >
+              <KubaiDuotoneUpload className="h-3.5 w-3.5" />
+              Import Handwriting
+            </Button>
+
+            {/* Save Status + Save Draft & Finalize Buttons */}
+            <div className="inline-flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant={doc.status === "FINALIZED" ? "outline" : "default"}
+                size="sm"
+                disabled={isSaving}
+                onClick={() => {
+                  if (!doc.metadata.classId || !doc.metadata.subjectId) {
+                    setInspectorTab("header");
+                    toast.error("Please select Class & Subject in Header & Meta first.");
+                    return;
+                  }
+                  void persistNow("DRAFT");
+                }}
+                className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer"
+              >
+                {isSaving || autoSaveStatus === "saving" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                {isSaving || autoSaveStatus === "saving"
+                  ? "Saving..."
+                  : isDirty || !doc.metadata.paperId || doc.status !== "DRAFT"
+                  ? "Save Draft"
+                  : "Draft Saved"}
+              </Button>
+
+              <Button
+                type="button"
+                variant={doc.status === "FINALIZED" ? "default" : "outline"}
+                size="sm"
+                disabled={isSaving}
+                onClick={() => {
+                  if (!doc.metadata.classId || !doc.metadata.subjectId) {
+                    setInspectorTab("header");
+                    toast.error("Please select Class & Subject in Header & Meta first.");
+                    return;
+                  }
+                  void persistNow("FINALIZED");
+                }}
+                className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1 cursor-pointer"
+                title="Mark paper as Finalized"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {doc.status === "FINALIZED" ? "Finalized" : "Finalize"}
+                </span>
+              </Button>
+            </div>
+
+            {/* Direct 1-Click Print Button */}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handlePrintMode(paperMode)}
+              className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer"
+              title={
+                paperMode === "key"
+                  ? "Print Answer Key"
+                  : "Print Question Paper"
+              }
+            >
+              <KubaiDuotonePrinter className="h-3.5 w-3.5 text-primary" />
+              Print
+            </Button>
+
+            {/* Export / Print Menu (Question Paper & Answer Key) */}
+            <Popover open={exportMenuOpen} onOpenChange={setExportMenuOpen}>
+              <PopoverTrigger className="inline-flex items-center justify-center h-8 px-3 rounded-lg border border-input bg-background hover:bg-muted/60 text-xs font-semibold gap-1.5 cursor-pointer transition-colors">
+                <KubaiDuotoneDownload className="h-3.5 w-3.5" />
+                Export
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 p-1.5 rounded-xl space-y-1">
+                <button
+                  type="button"
+                  onClick={() => handlePrintMode("paper")}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-medium hover:bg-muted transition-colors cursor-pointer"
+                >
+                  <KubaiDuotonePrinter className="h-4 w-4 text-primary shrink-0" />
+                  <div>
+                    <p className="font-semibold text-foreground">Question Paper (PDF / Print)</p>
+                    <p className="text-[10px] text-muted-foreground">Student exam sheet with exact borders</p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePrintMode("key")}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-medium hover:bg-muted transition-colors cursor-pointer"
+                >
+                  <KeyRound className="h-4 w-4 text-emerald-600 shrink-0" />
+                  <div>
+                    <p className="font-semibold text-foreground">Answer Key (PDF / Print)</p>
+                    <p className="text-[10px] text-muted-foreground">Teacher marking copy with solutions</p>
+                  </div>
+                </button>
+              </PopoverContent>
+            </Popover>
+          </div>
+        </div>
+      </Card>
+
+      {/* Main Split Workspace */}
+      <div
+        className={cn(
+          "grid gap-4 items-start",
+          viewMode === "split"
+            ? "grid-cols-1 xl:grid-cols-12"
+            : "grid-cols-1"
+        )}
+      >
+        {/* LEFT: Builder / Inspector Panel */}
+        {viewMode !== "preview" && (
+          <Card
+            className={cn(
+              "rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden print:hidden",
+              viewMode === "split" ? "xl:col-span-5" : "max-w-4xl mx-auto w-full"
+            )}
+          >
+            <Tabs
+              value={inspectorTab}
+              onValueChange={(val) =>
+                setInspectorTab(
+                  val as "sections" | "header" | "page" | "import"
+                )
+              }
+              className="flex flex-col"
+            >
+              <div className="p-2.5 border-b border-border/70 bg-muted/30">
+                <TabsList className="w-full h-10 rounded-xl bg-background/80 p-1 grid grid-cols-4 border border-border/60">
+                  <TabsTrigger
+                    value="sections"
+                    className="rounded-lg text-[11px] font-semibold gap-1 cursor-pointer"
+                  >
+                    <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
+                    <span className="truncate">Questions</span>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="header"
+                    className="rounded-lg text-[11px] font-semibold gap-1 cursor-pointer"
+                  >
+                    <LayoutTemplate className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                    <span className="truncate">Header</span>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="page"
+                    className="rounded-lg text-[11px] font-semibold gap-1 cursor-pointer"
+                  >
+                    <Settings2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span className="truncate">Borders</span>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="import"
+                    className="rounded-lg text-[11px] font-semibold gap-1 cursor-pointer"
+                  >
+                    <KubaiDuotoneUpload className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span className="truncate">Import</span>
+                  </TabsTrigger>
+                </TabsList>
+              </div>
+
+              <div className="p-3 sm:p-4 max-h-[calc(100vh-14rem)] overflow-y-auto">
+                <TabsContent value="sections" className="mt-0">
+                  <SectionEditor
+                    sections={doc.sections}
+                    globalDefaults={doc.layoutConfig.defaults}
+                    language={doc.metadata.language}
+                    totalPages={Math.max(1, doc.layoutConfig.pageCount ?? 1)}
+                    selectedQuestionId={selectedQuestionId}
+                    onSelectQuestion={setSelectedQuestionId}
+                    dispatch={dispatch}
+                  />
+                </TabsContent>
+
+                <TabsContent value="header" className="mt-0">
+                  <HeaderBuilderPanel
+                    metadata={doc.metadata}
+                    layoutConfig={doc.layoutConfig}
+                    headerBlocks={doc.headerBlocks}
+                    classes={classes}
+                    highlightedBlockId={highlightedBlockId}
+                    dispatch={dispatch}
+                  />
+                </TabsContent>
+
+                <TabsContent value="page" className="mt-0">
+                  <PageSetupPanel
+                    layoutConfig={doc.layoutConfig}
+                    schoolLogoUrl={doc.metadata.schoolLogoUrl}
+                    dispatch={dispatch}
+                  />
+                </TabsContent>
+
+                <TabsContent value="import" className="mt-0">
+                  <HandwritingImportPanel
+                    sections={doc.sections}
+                    dispatch={dispatch}
+                    onImportedSuccess={() => setInspectorTab("sections")}
+                  />
+                </TabsContent>
+              </div>
+            </Tabs>
+          </Card>
+        )}
+
+        {/* RIGHT: Live A4/Legal/Letter WYSIWYG Preview */}
+        {viewMode !== "builder" && (
+          <Card
+            className={cn(
+              "rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden min-h-[720px] xl:h-[calc(100vh-10.5rem)] print:border-0 print:shadow-none print:h-auto print:overflow-visible",
+              viewMode === "split" ? "xl:col-span-7" : "w-full"
+            )}
+          >
+            <LivePaperCanvas
+              document={doc}
+              paperMode={paperMode}
+              selectedQuestionId={selectedQuestionId}
+              onSelectQuestion={(qId) => {
+                setSelectedQuestionId(qId);
+                setInspectorTab("sections");
+              }}
+              onSelectHeaderBlock={(blockId) => {
+                setHighlightedBlockId(blockId);
+                setInspectorTab("header");
+              }}
+              onMoveQuestion={(sectionId, questionId, direction) =>
+                dispatch({
+                  type: "MOVE_QUESTION_STEP",
+                  sectionId,
+                  questionId,
+                  direction,
+                })
+              }
+              onDuplicateQuestion={(sectionId, questionId) =>
+                dispatch({
+                  type: "DUPLICATE_QUESTION",
+                  sectionId,
+                  questionId,
+                })
+              }
+              onDeleteQuestion={(sectionId, questionId) =>
+                dispatch({
+                  type: "DELETE_QUESTION",
+                  sectionId,
+                  questionId,
+                })
+              }
+              onSetPageCount={(nextCount) =>
+                dispatch({
+                  type: "SET_PAGE_COUNT",
+                  pageCount: nextCount,
+                })
+              }
+              onAutoDistributePages={(count) =>
+                dispatch({
+                  type: "AUTO_DISTRIBUTE_PAGES",
+                  pageCount: count,
+                })
+              }
+              onMoveQuestionToPage={(sectionId, questionId, pageNumber) =>
+                dispatch({
+                  type: "UPDATE_QUESTION",
+                  sectionId,
+                  questionId,
+                  patch: { pageNumber, startOnNewPage: false },
+                })
+              }
+              onPrintCurrent={() => handlePrintMode(paperMode)}
+              onZoomChange={(nextZoom) =>
+                dispatch({
+                  type: "UPDATE_LAYOUT",
+                  patch: { zoom: nextZoom },
+                })
+              }
+            />
+          </Card>
+        )}
+      </div>
+
+      <PaperTemplatesDialog
+        open={templatesOpen}
+        onOpenChange={setTemplatesOpen}
+        classes={classes}
+        currentMetadata={doc.metadata}
+        onLoadTemplate={(templateDoc) => {
+          setSelectedPaperId("NEW");
+          dispatch({
+            type: "LOAD_DOCUMENT",
+            document: templateDoc,
+            markClean: false,
+          });
+          toast.success(`Loaded "${templateDoc.metadata.title}" template!`);
+          setInspectorTab("sections");
+          if (viewMode === "builder") setViewMode("split");
+        }}
+      />
+
+      <QuickExamStudioDialog
+        open={quickStudioOpen}
+        onOpenChange={setQuickStudioOpen}
+        classes={classes}
+        currentMetadata={doc.metadata}
+        dispatch={dispatch}
+        onApplied={() => {
+          setInspectorTab("sections");
+          if (viewMode === "builder") setViewMode("split");
+        }}
+      />
+
+      <SavedDraftsDialog
+        open={draftsDialogOpen}
+        onOpenChange={setDraftsDialogOpen}
+        papers={savedPapers}
+        activePaperId={doc.metadata.paperId}
+        isLoading={isLoadingPapers}
+        onEditPaper={(paper) => {
+          setSelectedPaperId(paper.id);
+          dispatch({
+            type: "LOAD_DOCUMENT",
+            document: paper.document,
+            markClean: true,
+          });
+          setInspectorTab("sections");
+          if (viewMode === "preview") setViewMode("split");
+        }}
+        onDeletePaper={(paper) =>
+          setDeleteTarget({ id: paper.id, title: paper.title })
+        }
+        onCreateNew={() => handleSelectPaper("NEW")}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Delete Question Paper"
+        description={`Are you sure you want to delete "${
+          deleteTarget?.title || ""
+        }"? This action cannot be undone.`}
+        confirmLabel="Delete Paper"
+        isLoading={isDeleting}
+        onConfirm={handleDeleteTarget}
+      />
+    </div>
+  );
+}

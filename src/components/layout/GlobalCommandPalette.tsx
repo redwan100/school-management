@@ -133,6 +133,14 @@ const QUICK_ACTIONS: QuickActionDef[] = [
     icon: Sparkles,
   },
   {
+    id: "qa-question-studio",
+    label: "Question Paper Studio (WYSIWYG)",
+    subtitle: "Design multi-column printable exam papers & answer keys",
+    tab: "question-builder",
+    roles: ["SUPER_ADMIN", "SCHOOL_ADMIN", "TEACHER"],
+    icon: FileSpreadsheet,
+  },
+  {
     id: "qa-expense",
     label: "Record Expense or Claim",
     subtitle: "Submit operational expenses or departmental claims",
@@ -273,6 +281,12 @@ function getNavigationItemsForRole(role: string): NavDef[] {
       label: "Lesson Planning",
       keywords: ["ai", "question paper", "curriculum"],
       icon: BookOpen,
+    },
+    {
+      tab: "question-builder",
+      label: "Question Paper Builder",
+      keywords: ["exam", "wysiwyg", "mcq", "cq", "print", "studio"],
+      icon: FileSpreadsheet,
     },
     {
       tab: "exams",

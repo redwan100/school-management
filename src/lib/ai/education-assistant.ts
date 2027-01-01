@@ -683,7 +683,7 @@ function isTransientCapacityError(err: unknown): boolean {
   );
 }
 
-async function generateStructuredObject<TSchema extends z.ZodTypeAny>(params: {
+export async function generateStructuredObject<TSchema extends z.ZodTypeAny>(params: {
   schema: TSchema;
   schemaName: string;
   systemPrompt: string;
