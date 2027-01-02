@@ -19,6 +19,7 @@ import type {
   PageSizePreset,
   PaperLayoutConfig,
   QuestionBorderStyle,
+  TextDirectionMode,
 } from "../../types/paper.types";
 import type { PaperBuilderAction } from "../../state/paperReducer";
 
@@ -42,8 +43,10 @@ const ORIENTATION_OPTIONS = [
 
 const FONT_OPTIONS = [
   { value: "geist", label: "Geist Sans (Clean Modern)" },
-  { value: "noto-bengali", label: "Noto Sans Bengali (Bangla + EN)" },
-  { value: "hind-siliguri", label: "Hind Siliguri (Bangla Print)" },
+  { value: "noto-bengali", label: "Noto Sans Bengali (বাংলা + EN)" },
+  { value: "hind-siliguri", label: "Hind Siliguri (বাংলা Print)" },
+  { value: "amiri", label: "Amiri (العربية Classic Print)" },
+  { value: "noto-arabic", label: "Noto Naskh Arabic (العربية Modern)" },
   { value: "times", label: "Times New Roman (Classic Exam)" },
   { value: "serif", label: "Georgia Serif" },
 ];
@@ -68,6 +71,7 @@ const OPTION_LABEL_OPTIONS = [
   { value: "NUMERIC", label: "1, 2, 3, 4" },
   { value: "ROMAN", label: "i, ii, iii, iv" },
   { value: "BANGLA_KA", label: "ক, খ, গ, ঘ (Bangla)" },
+  { value: "ARABIC_ABJAD", label: "أ, ب, ج, د (Arabic Abjad)" },
 ];
 
 const BORDER_COLOR_PRESETS = ["#0f172a", "#334155", "#1d4ed8", "#047857", "#991b1b"];
@@ -656,18 +660,37 @@ export function PageSetupPanel({
             </div>
           )}
 
-          <div className="space-y-1">
-            <Label className="text-[11px] font-semibold">Paper Font Family</Label>
-            <ShadcnSelect
-              value={layoutConfig.defaults.fontFamily}
-              onValueChange={(v) =>
-                dispatch({
-                  type: "UPDATE_GLOBAL_TYPOGRAPHY",
-                  patch: { fontFamily: v as FontFamilyPreset },
-                })
-              }
-              options={FONT_OPTIONS}
-            />
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <Label className="text-[11px] font-semibold">Paper Font Family</Label>
+              <ShadcnSelect
+                value={layoutConfig.defaults.fontFamily}
+                onValueChange={(v) =>
+                  dispatch({
+                    type: "UPDATE_GLOBAL_TYPOGRAPHY",
+                    patch: { fontFamily: v as FontFamilyPreset },
+                  })
+                }
+                options={FONT_OPTIONS}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-[11px] font-semibold">Text Direction</Label>
+              <ShadcnSelect
+                value={layoutConfig.defaults.textDirection || "ltr"}
+                onValueChange={(v) =>
+                  dispatch({
+                    type: "UPDATE_GLOBAL_TYPOGRAPHY",
+                    patch: { textDirection: v as TextDirectionMode },
+                  })
+                }
+                options={[
+                  { value: "ltr", label: "LTR (English / বাংলা)" },
+                  { value: "rtl", label: "RTL (Arabic العربية)" },
+                  { value: "auto", label: "Auto-Detect Script" },
+                ]}
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-4 gap-2">

@@ -61,7 +61,7 @@ const quickGenerateInputSchema = z.object({
   subjectName: z.string().trim().min(1, "Subject name is required").max(120),
   examTitle: z.string().trim().max(200).optional(),
   topic: z.string().trim().min(2, "Syllabus or topic is required").max(400),
-  language: z.enum(["EN", "BN"]).default("EN"),
+  language: z.enum(["EN", "BN", "AR"]).default("EN"),
   difficulty: z.enum(["EASY", "MEDIUM", "HARD", "MIXED"]).default("MEDIUM"),
   durationMinutes: z.number().int().min(10).max(360).default(60),
   includeAnswerLines: z.boolean().default(false),
@@ -186,7 +186,10 @@ export async function POST(request: Request) {
       input.counts.matching * marksPerType.matching;
 
     const isBn = input.language === "BN";
-    const langDirective = isBn
+    const isAr = input.language === "AR";
+    const langDirective = isAr
+      ? "Write ALL headings, instructions, stems, questions, options, matching pairs, and answers in accurate, clear academic Arabic (العربية) with helpful harakat/tashkeel where appropriate."
+      : isBn
       ? "Write ALL headings, instructions, stems, questions, options, matching pairs, and answers in natural, accurate academic Bangla (বাংলা)."
       : "Write ALL headings, instructions, stems, questions, options, matching pairs, and answers in clear, formal academic English.";
 
@@ -219,7 +222,7 @@ export async function POST(request: Request) {
     if (input.counts.creative > 0) {
       sectionSpecs.push(
         `- questionType "CREATIVE": Exactly ${input.counts.creative} items, ${marksPerType.creative} marks each. Put rich stem/scenario in stem, and subQuestions[] labeled ${
-          isBn ? "ক, খ, গ, ঘ" : "a, b, c, d"
+          isAr ? "أ, ب, ج, د" : isBn ? "ক, খ, গ, ঘ" : "a, b, c, d"
         } whose sub-marks sum to ${marksPerType.creative}.`
       );
     }
@@ -300,10 +303,10 @@ export async function POST(request: Request) {
             raw.options.length >= 2
               ? raw.options
               : [
-                  { text: isBn ? "ক" : "Option A", isCorrect: true },
-                  { text: isBn ? "খ" : "Option B", isCorrect: false },
-                  { text: isBn ? "গ" : "Option C", isCorrect: false },
-                  { text: isBn ? "ঘ" : "Option D", isCorrect: false },
+                  { text: isAr ? "أ" : isBn ? "ক" : "Option A", isCorrect: true },
+                  { text: isAr ? "ب" : isBn ? "খ" : "Option B", isCorrect: false },
+                  { text: isAr ? "ج" : isBn ? "গ" : "Option C", isCorrect: false },
+                  { text: isAr ? "د" : isBn ? "ঘ" : "Option D", isCorrect: false },
                 ];
           base.mcq = {
             allowMultipleCorrect: opts.filter((o) => o.isCorrect).length > 1,
@@ -316,7 +319,11 @@ export async function POST(request: Request) {
           };
         } else if (qType === "CREATIVE") {
           base.creative = {
-            subLabelStyle: isBn ? "BANGLA_KA" : "LOWER_ALPHA",
+            subLabelStyle: isAr
+              ? "ARABIC_ABJAD"
+              : isBn
+              ? "BANGLA_KA"
+              : "LOWER_ALPHA",
             subQuestions: raw.subQuestions.map((sub) => ({
               id: createBuilderId("sub"),
               label: sub.label,

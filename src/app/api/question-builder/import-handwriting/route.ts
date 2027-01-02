@@ -91,7 +91,7 @@ const extractedSectionSchema = z.object({
 });
 
 const handwritingExtractionSchema = z.object({
-  detectedLanguage: z.enum(["EN", "BN"]).default("EN"),
+  detectedLanguage: z.enum(["EN", "BN", "AR"]).default("EN"),
   title: z.string().optional().default(""),
   examTitle: z.string().optional().default(""),
   paperSubtitle: z.string().optional().default(""),
@@ -104,7 +104,14 @@ const handwritingExtractionSchema = z.object({
   detectedNumberPrefix: z.string().max(24).optional().default(""),
   detectedNumberSuffix: z.string().max(12).optional().default("."),
   detectedOptionLabelStyle: z
-    .enum(["UPPER_ALPHA", "LOWER_ALPHA", "NUMERIC", "ROMAN", "BANGLA_KA"])
+    .enum([
+      "UPPER_ALPHA",
+      "LOWER_ALPHA",
+      "NUMERIC",
+      "ROMAN",
+      "BANGLA_KA",
+      "ARABIC_ABJAD",
+    ])
     .optional(),
   detectedOptionPunctuation: z
     .enum(["PAREN", "DOT", "RIGHT_PAREN"])
@@ -158,6 +165,7 @@ function mapExtractedToBuilderSections(
 ): PaperSection[] {
   const lang: PaperLanguage = extracted.detectedLanguage || "EN";
   const isBn = lang === "BN";
+  const isAr = lang === "AR";
 
   return extracted.sections.map((sec, sIdx) => {
     const items: QuestionItem[] = sec.items.map((raw, qIdx) => {
@@ -180,7 +188,9 @@ function mapExtractedToBuilderSections(
         questionHtml:
           qType === "CREATIVE"
             ? resolvedQuestionText
-            : resolvedQuestionText || resolvedStem || (isBn ? "প্রশ্ন" : "Question"),
+            : resolvedQuestionText ||
+              resolvedStem ||
+              (isAr ? "سؤال" : isBn ? "প্রশ্ন" : "Question"),
         marks: computedCqMarks,
         allowBreakInside: false,
         media: [],
@@ -193,10 +203,22 @@ function mapExtractedToBuilderSections(
           raw.options.length >= 2
             ? raw.options
             : [
-                { text: isBn ? "বিকল্প ক" : "Option A", isCorrect: true },
-                { text: isBn ? "বিকল্প খ" : "Option B", isCorrect: false },
-                { text: isBn ? "বিকল্প গ" : "Option C", isCorrect: false },
-                { text: isBn ? "বিকল্প ঘ" : "Option D", isCorrect: false },
+                {
+                  text: isAr ? "الخيار أ" : isBn ? "বিকল্প ক" : "Option A",
+                  isCorrect: true,
+                },
+                {
+                  text: isAr ? "الخيار ب" : isBn ? "বিকল্প খ" : "Option B",
+                  isCorrect: false,
+                },
+                {
+                  text: isAr ? "الخيار ج" : isBn ? "বিকল্প গ" : "Option C",
+                  isCorrect: false,
+                },
+                {
+                  text: isAr ? "الخيار د" : isBn ? "বিকল্প ঘ" : "Option D",
+                  isCorrect: false,
+                },
               ];
         base.mcq = {
           allowMultipleCorrect: opts.filter((o) => o.isCorrect).length > 1,
@@ -212,11 +234,18 @@ function mapExtractedToBuilderSections(
         const hasBanglaLabels = subQs.some((sub) =>
           /[\u0980-\u09FF]/.test(sub.label)
         );
+        const hasArabicLabels = subQs.some((sub) =>
+          /[\u0600-\u06FF]/.test(sub.label)
+        );
         base.stemHtml = resolvedStem || undefined;
         base.questionHtml = resolvedQuestionText;
         base.creative = {
-          subLabelStyle: hasBanglaLabels
+          subLabelStyle: hasArabicLabels
+            ? "ARABIC_ABJAD"
+            : hasBanglaLabels
             ? "BANGLA_KA"
+            : isAr
+            ? "ARABIC_ABJAD"
             : isBn
             ? "BANGLA_KA"
             : "LOWER_ALPHA",
@@ -232,7 +261,7 @@ function mapExtractedToBuilderSections(
               : [
                   {
                     id: createBuilderId("sub"),
-                    label: isBn ? "ক" : "a",
+                    label: isAr ? "أ" : isBn ? "ক" : "a",
                     promptHtml: resolvedQuestionText || resolvedStem,
                     marks: computedCqMarks,
                     answerHtml: "",
@@ -409,9 +438,11 @@ export async function POST(request: Request) {
     const languageDirective =
       languageHint === "BN"
         ? "Primary script is Bangla (বাংলা). Preserve exact Bengali Unicode spelling and conjuncts (যুক্তবর্ণ). If English translations follow Bangla questions (bilingual exam), preserve both lines separated by \\n."
+        : languageHint === "AR"
+        ? "Primary script is Arabic (العربية). Preserve exact Arabic Unicode script including harakat/tashkeel (التشكيل) where present. Set detectedLanguage='AR' and detectedOptionLabelStyle='ARABIC_ABJAD' for أ/ب/ج/د options."
         : languageHint === "EN"
         ? "Primary script is English."
-        : "Auto-detect whether the paper is Bangla (বাংলা), English, or bilingual Bangla+English. Transcribe accurately in the original scripts; if a question has a Bangla line followed by an English translation in brackets, join both lines with \\n.";
+        : "Auto-detect whether the paper is Bangla (বাংলা), Arabic (العربية), English, or bilingual. Transcribe accurately in the original scripts; preserve harakat for Arabic and conjuncts for Bangla.";
 
     const systemPrompt = [
       "You are an expert OCR and Academic Question Paper Structuring AI.",

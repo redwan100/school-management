@@ -36,6 +36,7 @@ import type {
   QuestionBorderStyle,
   QuestionItem,
   QuestionItemType,
+  TextDirectionMode,
   TypographyStyleConfig,
 } from "../../types/paper.types";
 import type { PaperBuilderAction } from "../../state/paperReducer";
@@ -852,6 +853,29 @@ function SortableSectionCard({
                     { value: "2-col", label: "2-col" },
                     { value: "4-col", label: "4-col" },
                     { value: "auto", label: "Auto" },
+                  ]}
+                />
+              </div>
+
+              <div className="space-y-0.5">
+                <span className="text-[10px] text-muted-foreground">Section Direction</span>
+                <ShadcnSelect
+                  value={section.styleOverrides?.textDirection || "INHERIT"}
+                  onValueChange={(val) =>
+                    dispatch({
+                      type: "UPDATE_SECTION_STYLE_OVERRIDES",
+                      sectionId: section.id,
+                      patch: {
+                        textDirection:
+                          val === "INHERIT" ? undefined : (val as TextDirectionMode),
+                      },
+                    })
+                  }
+                  options={[
+                    { value: "INHERIT", label: "Global" },
+                    { value: "rtl", label: "RTL (Arabic)" },
+                    { value: "ltr", label: "LTR (EN/BN)" },
+                    { value: "auto", label: "Auto Script" },
                   ]}
                 />
               </div>

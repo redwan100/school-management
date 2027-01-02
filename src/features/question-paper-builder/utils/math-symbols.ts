@@ -4,6 +4,7 @@ export type SymbolCategoryKey =
   | "CALCULUS"
   | "SETS_MATRIX"
   | "SCIENCE"
+  | "ARABIC"
   | "PHRASES";
 
 export interface AcademicSymbolItem {
@@ -22,6 +23,7 @@ export const SYMBOL_CATEGORY_TABS: Array<{
   { key: "CALCULUS", label: "Calculus (11-12)" },
   { key: "SETS_MATRIX", label: "Sets & Matrix" },
   { key: "SCIENCE", label: "Phy & Chem" },
+  { key: "ARABIC", label: "العربية & Harakat" },
   { key: "PHRASES", label: "Exam Phrases" },
 ];
 
@@ -150,10 +152,39 @@ export const ACADEMIC_SYMBOLS_BY_CATEGORY: Record<
     { label: "H₂SO₄", title: "Sulfuric Acid Formula", snippet: "$\\text{H}_2\\text{SO}_4$", keywords: "chemical formula acid" },
     { label: "Isotope", title: "Nuclear Symbol", snippet: "$^{14}_{6}\\text{C}$", keywords: "isotope atomic mass number" },
   ],
+  ARABIC: [
+    { label: "بِسْمِ", title: "Bismillah", snippet: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", keywords: "arabic bismillah" },
+    { label: "ﷺ", title: "Sallallahu Alayhi Wasallam", snippet: "ﷺ", keywords: "arabic prophet saw" },
+    { label: "ﷻ", title: "Jalla Jalaluhu", snippet: "ﷻ", keywords: "arabic allah jj" },
+    { label: "ؑ", title: "Alayhis Salam", snippet: "ؑ", keywords: "arabic alayhis salam" },
+    { label: "ؓ", title: "Radiyallahu Anhu", snippet: "ؓ", keywords: "arabic sahaba ra" },
+    { label: "۝", title: "Ayah End Marker", snippet: "۝", keywords: "arabic ayah quran" },
+    { label: "﴿ ﴾", title: "Quranic Brackets", snippet: "﴿  ﴾", keywords: "arabic quran brackets" },
+    { label: "« »", title: "Arabic Quotes", snippet: "«  »", keywords: "arabic quotes hadith" },
+    { label: "َ", title: "Fatha (Zabar)", snippet: "\u064E", keywords: "harakat fatha zabar" },
+    { label: "ِ", title: "Kasra (Zer)", snippet: "\u0650", keywords: "harakat kasra zer" },
+    { label: "ُ", title: "Damma (Pesh)", snippet: "\u064F", keywords: "harakat damma pesh" },
+    { label: "ْ", title: "Sukun (Jazm)", snippet: "\u0652", keywords: "harakat sukun jazm" },
+    { label: "ّ", title: "Shadda (Tashdid)", snippet: "\u0651", keywords: "harakat shadda tashdid" },
+    { label: "ً", title: "Tanween Fath", snippet: "\u064B", keywords: "harakat tanween" },
+    { label: "ٍ", title: "Tanween Kasr", snippet: "\u064D", keywords: "harakat tanween" },
+    { label: "ٌ", title: "Tanween Damm", snippet: "\u064C", keywords: "harakat tanween" },
+    { label: "؟", title: "Arabic Question Mark", snippet: "؟", keywords: "arabic question mark" },
+    { label: "،", title: "Arabic Comma", snippet: "،", keywords: "arabic comma" },
+    { label: "أجب عن", title: "Answer the Following", snippet: "أجب عن الأسئلة الآتية:", keywords: "arabic answer questions" },
+    { label: "اختر", title: "Choose Correct Answer", snippet: "اختر الإجابة الصحيحة:", keywords: "arabic mcq choose" },
+    { label: "املأ الفراغ", title: "Fill in the Blank", snippet: "املأ الفراغ بالكلمة المناسبة:", keywords: "arabic blanks" },
+    { label: "صح/خطأ", title: "True / False Prompt", snippet: "ضع علامة (✓) أمام العبارة الصحيحة وعلامة (✗) أمام العبارة الخطأ:", keywords: "arabic true false" },
+    { label: "ترجم", title: "Translate to Bangla", snippet: "ترجم العبارات الآتية إلى اللغة البنغالية:", keywords: "arabic translate bangla" },
+    { label: "معاني", title: "Word Meanings", snippet: "اكتب معاني الكلمات الآتية:", keywords: "arabic word meaning" },
+    { label: "إعراب", title: "I'rab / Grammar", snippet: "أعرب ما تحته خط في الجمل الآتية:", keywords: "arabic grammar irab" },
+    { label: "جمل", title: "Make Sentences", snippet: "كوّن جملاً مفيدة من الكلمات الآتية:", keywords: "arabic sentence" },
+  ],
   PHRASES: [
     { label: "Blank ___", title: "Fill Blank Space", snippet: "________", keywords: "blank line fill" },
     { label: "( ___ )", title: "Bracket Blank", snippet: "( ________ )", keywords: "blank bracket" },
     { label: "অথবা", title: "Bangla OR divider", snippet: "\n**অথবা,**\n", keywords: "bangla or othoba" },
+    { label: "أو", title: "Arabic OR divider", snippet: "\n**أو**\n", keywords: "arabic or aw" },
     { label: "OR", title: "English OR divider", snippet: "\n**OR,**\n", keywords: "english or alternative" },
     { label: "প্রমাণ কর", title: "Bangla Proof Prompt", snippet: "প্রমাণ কর যে, ", keywords: "bangla prove geometry" },
     { label: "দেখাও যে", title: "Bangla Show Prompt", snippet: "দেখাও যে, ", keywords: "bangla show" },

@@ -289,12 +289,14 @@ export function FinalizedPapersLibrary({
     const totalQs = finalizedList.reduce((sum, p) => sum + getQuestionCount(p), 0);
     const enCount = finalizedList.filter((p) => p.language === "EN").length;
     const bnCount = finalizedList.filter((p) => p.language === "BN").length;
+    const arCount = finalizedList.filter((p) => p.language === "AR").length;
     return {
       total: finalizedList.length,
       uniqueClasses,
       totalQs,
       enCount,
       bnCount,
+      arCount,
     };
   }, [allPapers]);
 
@@ -509,7 +511,8 @@ export function FinalizedPapersLibrary({
               Language Split
             </div>
             <div className="text-sm font-bold text-foreground mt-0.5">
-              {finalizedStats.enCount} EN &bull; {finalizedStats.bnCount} বাংলা
+              {finalizedStats.enCount} EN &bull; {finalizedStats.bnCount} বাংলা &bull;{" "}
+              {finalizedStats.arCount} عربي
             </div>
           </div>
         </div>
@@ -567,6 +570,7 @@ export function FinalizedPapersLibrary({
                 { value: "ALL", label: "All Lang" },
                 { value: "EN", label: "English" },
                 { value: "BN", label: "বাংলা" },
+                { value: "AR", label: "العربية" },
               ]}
             />
           </div>
@@ -913,7 +917,11 @@ export function FinalizedPapersLibrary({
                       <TableCell className="min-w-[140px]">
                         <div className="flex flex-wrap items-center gap-1">
                           <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5">
-                            {paper.language === "BN" ? "বাংলা" : "EN"}
+                            {paper.language === "AR"
+                              ? "العربية"
+                              : paper.language === "BN"
+                              ? "বাংলা"
+                              : "EN"}
                           </Badge>
                           <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5">
                             {paper.difficulty}

@@ -4,8 +4,10 @@ import {
   createPaperSection,
   createQuestionItem,
 } from "../schemas/paper.schema";
+import { buildLanguageSwitchUpdate } from "../utils/localization";
 import type {
   HeaderBlock,
+  PaperLanguage,
   PaperLayoutConfig,
   PaperMetadata,
   PaperSection,
@@ -36,6 +38,7 @@ export type PaperBuilderAction =
       metadataPatch?: Partial<PaperMetadata>;
     }
   | { type: "UPDATE_METADATA"; patch: Partial<PaperMetadata> }
+  | { type: "SWITCH_LANGUAGE"; language: PaperLanguage }
   | { type: "UPDATE_LAYOUT"; patch: Partial<PaperLayoutConfig> }
   | {
       type: "UPDATE_GLOBAL_TYPOGRAPHY";
@@ -188,6 +191,26 @@ export function paperBuilderReducer(
           ...action.patch,
         },
       });
+
+    case "SWITCH_LANGUAGE": {
+      const updates = buildLanguageSwitchUpdate(state.present, action.language);
+      return withHistory(state, {
+        ...state.present,
+        metadata: {
+          ...state.present.metadata,
+          ...updates.metadataPatch,
+        },
+        layoutConfig: {
+          ...state.present.layoutConfig,
+          defaults: {
+            ...state.present.layoutConfig.defaults,
+            ...updates.layoutDefaultsPatch,
+          },
+        },
+        headerBlocks: updates.headerBlocksPatch,
+        sections: updates.sectionsPatch,
+      });
+    }
 
     case "UPDATE_LAYOUT":
       return withHistory(state, {

@@ -6,32 +6,136 @@ export type GradeTier = "EARLY" | "PRIMARY" | "JUNIOR" | "SECONDARY" | "HIGHER";
 export interface ClassPresetOption {
   label: string;
   bnLabel: string;
+  arLabel: string;
   tier: GradeTier;
   gradeNumber: number; // 0 = KG/Nursery, 1..12 = Class 1..12
 }
 
 export const QUICK_CLASS_PRESETS: ClassPresetOption[] = [
-  { label: "Nursery / KG", bnLabel: "নার্সারি / কেজি", tier: "EARLY", gradeNumber: 0 },
-  { label: "Class 1", bnLabel: "১ম শ্রেণি", tier: "PRIMARY", gradeNumber: 1 },
-  { label: "Class 2", bnLabel: "২য় শ্রেণি", tier: "PRIMARY", gradeNumber: 2 },
-  { label: "Class 3", bnLabel: "৩য় শ্রেণি", tier: "PRIMARY", gradeNumber: 3 },
-  { label: "Class 4", bnLabel: "৪র্থ শ্রেণি", tier: "PRIMARY", gradeNumber: 4 },
-  { label: "Class 5", bnLabel: "৫ম শ্রেণি", tier: "PRIMARY", gradeNumber: 5 },
-  { label: "Class 6", bnLabel: "৬ষ্ঠ শ্রেণি", tier: "JUNIOR", gradeNumber: 6 },
-  { label: "Class 7", bnLabel: "৭ম শ্রেণি", tier: "JUNIOR", gradeNumber: 7 },
-  { label: "Class 8", bnLabel: "৮ম শ্রেণি", tier: "JUNIOR", gradeNumber: 8 },
-  { label: "Class 9", bnLabel: "৯ম শ্রেণি", tier: "SECONDARY", gradeNumber: 9 },
-  { label: "Class 10", bnLabel: "১০ম শ্রেণি", tier: "SECONDARY", gradeNumber: 10 },
-  { label: "Class 11", bnLabel: "১১শ শ্রেণি", tier: "HIGHER", gradeNumber: 11 },
-  { label: "Class 12", bnLabel: "১২শ শ্রেণি", tier: "HIGHER", gradeNumber: 12 },
+  { label: "Nursery / KG", bnLabel: "নার্সারি / কেজি", arLabel: "التمهيدي", tier: "EARLY", gradeNumber: 0 },
+  { label: "Class 1", bnLabel: "১ম শ্রেণি", arLabel: "الصف الأول", tier: "PRIMARY", gradeNumber: 1 },
+  { label: "Class 2", bnLabel: "২য় শ্রেণি", arLabel: "الصف الثاني", tier: "PRIMARY", gradeNumber: 2 },
+  { label: "Class 3", bnLabel: "৩য় শ্রেণি", arLabel: "الصف الثالث", tier: "PRIMARY", gradeNumber: 3 },
+  { label: "Class 4", bnLabel: "৪র্থ শ্রেণি", arLabel: "الصف الرابع", tier: "PRIMARY", gradeNumber: 4 },
+  { label: "Class 5", bnLabel: "৫ম শ্রেণি", arLabel: "الصف الخامس", tier: "PRIMARY", gradeNumber: 5 },
+  { label: "Class 6", bnLabel: "৬ষ্ঠ শ্রেণি", arLabel: "الصف السادس", tier: "JUNIOR", gradeNumber: 6 },
+  { label: "Class 7", bnLabel: "৭ম শ্রেণি", arLabel: "الصف السابع", tier: "JUNIOR", gradeNumber: 7 },
+  { label: "Class 8", bnLabel: "৮ম শ্রেণি", arLabel: "الصف الثامن", tier: "JUNIOR", gradeNumber: 8 },
+  { label: "Class 9", bnLabel: "৯ম শ্রেণি", arLabel: "الصف التاسع", tier: "SECONDARY", gradeNumber: 9 },
+  { label: "Class 10", bnLabel: "১০ম শ্রেণি", arLabel: "الصف العاشر", tier: "SECONDARY", gradeNumber: 10 },
+  { label: "Class 11", bnLabel: "১১শ শ্রেণি", arLabel: "الصف الحادي عشر", tier: "HIGHER", gradeNumber: 11 },
+  { label: "Class 12", bnLabel: "১২শ শ্রেণি", arLabel: "الصف الثاني عشر", tier: "HIGHER", gradeNumber: 12 },
 ];
 
 export interface QuickSubjectSuggestion {
   en: string;
   bn: string;
+  ar?: string;
   defaultTopicEn: string;
   defaultTopicBn: string;
+  defaultTopicAr?: string;
 }
+
+const ARABIC_COMMON_SUBJECTS: Record<GradeTier, QuickSubjectSuggestion[]> = {
+  EARLY: [
+    {
+      en: "Arabic Alphabet & Qaidah",
+      bn: "আরবি বর্ণমালা ও কায়দা",
+      ar: "الحروف الهجائية والقاعدة",
+      defaultTopicEn: "Huroof recognition, Harakat & simple joining",
+      defaultTopicBn: "আরবি হরফ পরিচয়, হরকত ও সহজ শব্দ",
+      defaultTopicAr: "الحروف الهجائية والحركات والكلمات البسيطة",
+    },
+  ],
+  PRIMARY: [
+    {
+      en: "Arabic",
+      bn: "আরবি",
+      ar: "اللغة العربية",
+      defaultTopicEn: "Vocabulary, Translation & Simple Arabic Sentences",
+      defaultTopicBn: "শব্দার্থ, অনুবাদ ও সহজ বাক্য গঠন",
+      defaultTopicAr: "المفردات والترجمة وتكوين الجمل المفيدة",
+    },
+    {
+      en: "Quran Majeed & Tajweed",
+      bn: "কুরআন মাজীদ ও তাজভীদ",
+      ar: "القرآن الكريم والتجويد",
+      defaultTopicEn: "Short Surahs, Makhraj & Tajweed rules",
+      defaultTopicBn: "ছোট সূরা, মাখরাজ ও তাজভীদের নিয়ম",
+      defaultTopicAr: "السور القصيرة ومخارج الحروف وأحكام التجويد",
+    },
+  ],
+  JUNIOR: [
+    {
+      en: "Arabic",
+      bn: "আরবি",
+      ar: "اللغة العربية",
+      defaultTopicEn: "Arabic Prose, Verb Conjugation & Translation",
+      defaultTopicBn: "আরবি গদ্য, ক্রিয়ার রূপ ও অনুবাদ",
+      defaultTopicAr: "النصوص العربية وتصريف الأفعال والترجمة",
+    },
+    {
+      en: "Quran & Hadith",
+      bn: "কুরআন ও হাদীস",
+      ar: "القرآن الكريم والحديث",
+      defaultTopicEn: "Selected Ayats, Hadith Meanings & Moral Lessons",
+      defaultTopicBn: "নির্বাচিত আয়াত, হাদীস ও নৈতিক শিক্ষা",
+      defaultTopicAr: "الآيات المختارة وشرح الأحاديث الشريفة",
+    },
+    {
+      en: "Fiqh & Aqaid",
+      bn: "আকাঈদ ও ফিকহ",
+      ar: "العقيدة والفقه",
+      defaultTopicEn: "Iman, Salah, Sawm & Cleanliness Rules",
+      defaultTopicBn: "ঈমান, সালাত, সাওম ও তাহারাত",
+      defaultTopicAr: "أركان الإيمان والطهارة والصلاة والصوم",
+    },
+  ],
+  SECONDARY: [
+    {
+      en: "Arabic 1st Paper",
+      bn: "আরবি ১ম পত্র",
+      ar: "اللغة العربية الأولى",
+      defaultTopicEn: "Comprehension Passage, Summary & Translation",
+      defaultTopicBn: "অনুচ্ছেদ অনুধাবন, সারসংক্ষেপ ও অনুবাদ",
+      defaultTopicAr: "فهم المقروء والترجمة والتعبير والإنشاء",
+    },
+    {
+      en: "Arabic 2nd Paper (Nahw & Sarf)",
+      bn: "আরবি ২য় পত্র (কাওয়াইদ)",
+      ar: "اللغة العربية الثانية (النحو والصرف)",
+      defaultTopicEn: "I'rab, Mubtada-Khabar, Fa'il-Maf'ul & Seeghah",
+      defaultTopicBn: "ইরাব, মুবতাদা-খবর, ফায়েল-মাফউল ও সিগাহ",
+      defaultTopicAr: "الإعراب والمبتدأ والخبر والفاعل والميزان الصرفي",
+    },
+    {
+      en: "Hadith Sharif",
+      bn: "হাদীস শরীফ",
+      ar: "الحديث الشريف",
+      defaultTopicEn: "Hadith Narration, Sanad-Matn & Commentary",
+      defaultTopicBn: "হাদীসের অনুবাদ, সনদ-মতন ও ব্যাখ্যা",
+      defaultTopicAr: "شرح الحديث الشريف وأصول الحديث",
+    },
+  ],
+  HIGHER: [
+    {
+      en: "Arabic Literature & Grammar",
+      bn: "আরবি সাহিত্য ও ব্যাকরণ",
+      ar: "الأدب العربي والنحو",
+      defaultTopicEn: "Classical Prose, Balaghat & Advanced Nahw",
+      defaultTopicBn: "ধ্রুপদী গদ্য, বালাগাত ও উচ্চতর নাহু",
+      defaultTopicAr: "الأدب العربي والبلاغة وقواعد النحو المتقدمة",
+    },
+    {
+      en: "Tafsir & Usul al-Fiqh",
+      bn: "তাফসীর ও উসূলুল ফিকহ",
+      ar: "التفسير وأصول الفقه",
+      defaultTopicEn: "Tafsir Methodology, Qiyas & Ijma",
+      defaultTopicBn: "তাফসীরের মূলনীতি, কিয়াস ও ইজমা",
+      defaultTopicAr: "مناهج المفسرين وأدلة الأحكام الشرعية",
+    },
+  ],
+};
 
 const SUBJECTS_BY_TIER: Record<GradeTier, QuickSubjectSuggestion[]> = {
   EARLY: [
@@ -76,7 +180,9 @@ const SUBJECTS_BY_TIER: Record<GradeTier, QuickSubjectSuggestion[]> = {
 };
 
 export function getSubjectsForTier(tier: GradeTier): QuickSubjectSuggestion[] {
-  return SUBJECTS_BY_TIER[tier] || SUBJECTS_BY_TIER.PRIMARY;
+  const base = SUBJECTS_BY_TIER[tier] || SUBJECTS_BY_TIER.PRIMARY;
+  const arabicExtras = ARABIC_COMMON_SUBJECTS[tier] || [];
+  return [...base, ...arabicExtras];
 }
 
 export interface QuickExamCounts {
@@ -290,14 +396,17 @@ export function buildInstantSkeletonSections(params: {
 }): PaperSection[] {
   const { language, counts, marksPerType, includeAnswerLines } = params;
   const isBn = language === "BN";
+  const isAr = language === "AR";
   const sections: PaperSection[] = [];
   let secOrder = 0;
 
   const pushTypedSection = (
     titleEn: string,
     titleBn: string,
+    titleAr: string,
     instEn: string,
     instBn: string,
+    instAr: string,
     qType: Parameters<typeof createQuestionItem>[0],
     count: number,
     marksEach: number,
@@ -336,9 +445,9 @@ export function buildInstantSkeletonSections(params: {
     sections.push({
       id: createBuilderId("sec"),
       order: secOrder,
-      title: isBn ? titleBn : titleEn,
+      title: isAr ? titleAr : isBn ? titleBn : titleEn,
       subtitle: "",
-      instructions: isBn ? instBn : instEn,
+      instructions: isAr ? instAr : isBn ? instBn : instEn,
       columnCount: cols,
       columnGapMm: 7,
       columnDivider: false,
@@ -357,8 +466,10 @@ export function buildInstantSkeletonSections(params: {
   pushTypedSection(
     "Section A — Multiple Choice Questions (MCQ)",
     "ক বিভাগ — বহুনির্বাচনি প্রশ্ন (MCQ)",
+    "القسم الأول — أسئلة الاختيار من متعدد",
     "Tick / choose the correct answer.",
     "সঠিক উত্তরটিতে টিক দাও।",
+    "اختر الإجابة الصحيحة مما يلي:",
     "MCQ",
     counts.mcq,
     marksPerType.mcq,
@@ -367,8 +478,10 @@ export function buildInstantSkeletonSections(params: {
   pushTypedSection(
     "Fill in the Blanks",
     "শূন্যস্থান পূরণ করো",
+    "املأ الفراغات الآتية",
     "Write the appropriate word in each blank.",
     "উপযুক্ত শব্দ দিয়ে শূন্যস্থান পূরণ করো।",
+    "املأ الفراغ بالكلمة المناسبة:",
     "FILL_IN_BLANKS",
     counts.fillInBlanks,
     marksPerType.fillInBlanks,
@@ -377,8 +490,10 @@ export function buildInstantSkeletonSections(params: {
   pushTypedSection(
     "True or False",
     "সত্য অথবা মিথ্যা নির্ণয়",
+    "ضع علامة صح (✓) أو خطأ (✗)",
     "Write True or False beside each statement.",
     "বাক্যটির পাশে সত্য বা মিথ্যা লেখো।",
+    "بيّن الصواب والخطأ أمام كل عبارة:",
     "TRUE_FALSE",
     counts.trueFalse,
     marksPerType.trueFalse,
@@ -387,8 +502,10 @@ export function buildInstantSkeletonSections(params: {
   pushTypedSection(
     "Match the Columns",
     "ডান ও বাম অংশ মেলাও",
+    "صِل العمود (أ) بالعمود (ب)",
     "Match each item in Column A with Column B.",
     "বাম পাশের সাথে ডান পাশের অংশ মিল করো।",
+    "صِل كل عبارة في العمود (أ) بما يناسبها في العمود (ب):",
     "MATCHING",
     counts.matching,
     marksPerType.matching,
@@ -397,8 +514,10 @@ export function buildInstantSkeletonSections(params: {
   pushTypedSection(
     "Short Answer Questions",
     "সংক্ষিপ্ত প্রশ্ন",
+    "الأسئلة القصيرة",
     "Answer the following questions briefly.",
     "নিচের প্রশ্নগুলোর সংক্ষিপ্ত উত্তর দাও।",
+    "أجب عن الأسئلة الآتية باختصار:",
     "SHORT_WRITTEN",
     counts.short,
     marksPerType.short,
@@ -407,8 +526,10 @@ export function buildInstantSkeletonSections(params: {
   pushTypedSection(
     "Creative / Structured Questions (CQ)",
     "সৃজনশীল প্রশ্ন",
+    "الأسئلة الإنشائية والتركيبية",
     "Read the stem carefully and answer the sub-questions.",
     "উদ্দীপকটি পড়ে সংশ্লিষ্ট প্রশ্নগুলোর উত্তর দাও।",
+    "اقرأ النص الآتي بعناية ثم أجب عن الأسئلة:",
     "CREATIVE",
     counts.creative,
     marksPerType.creative,
@@ -417,8 +538,10 @@ export function buildInstantSkeletonSections(params: {
   pushTypedSection(
     "Long / Descriptive Questions",
     "রচনামূলক প্রশ্ন",
+    "الأسئلة المقالية المفصلة",
     "Write detailed answers for the following questions.",
     "নিচের প্রশ্নগুলোর বিস্তারিত উত্তর লেখো।",
+    "اشرح بالتفصيل ما يأتي:",
     "LONG_WRITTEN",
     counts.long,
     marksPerType.long,

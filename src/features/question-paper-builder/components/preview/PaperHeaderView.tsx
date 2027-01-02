@@ -7,7 +7,15 @@ import type {
   PaperMetadata,
 } from "../../types/paper.types";
 import { formatMarksValue } from "../../utils/marks-calculator";
-import { toBanglaDigits } from "../../utils/numbering";
+import {
+  formatLocalizedDigits,
+  formatSetCodeLabel,
+} from "../../utils/numbering";
+import {
+  formatHeaderClassName,
+  formatHeaderSectionName,
+  formatHeaderSubjectName,
+} from "../../utils/localization";
 
 interface PaperHeaderViewProps {
   metadata: PaperMetadata;
@@ -55,8 +63,9 @@ export function PaperHeaderView({
   onSelectHeaderBlock,
 }: PaperHeaderViewProps) {
   const isBn = metadata.language === "BN";
+  const isAr = metadata.language === "AR";
   const fmtNum = (val: number | string) =>
-    isBn ? toBanglaDigits(val) : String(val);
+    formatLocalizedDigits(val, metadata.language);
 
   const orderedVisible = [...headerBlocks]
     .filter((b) => b.visible)
@@ -92,7 +101,11 @@ export function PaperHeaderView({
   };
 
   return (
-    <header className="qpb-paper-header" style={headerContainerStyle}>
+    <header
+      dir={isAr ? "rtl" : "ltr"}
+      className="qpb-paper-header"
+      style={headerContainerStyle}
+    >
       {orderedVisible.map((block) => {
         const padY = block.paddingMm ?? (block.borderBox ? 2 : 0);
         const padX = block.paddingXMm ?? (block.borderBox ? 3 : 0);
@@ -232,19 +245,34 @@ export function PaperHeaderView({
                     textTransform: "uppercase",
                   }}
                 >
-                  {isBn ? `সেট: ${metadata.setCode}` : `SET ${metadata.setCode}`}
+                  {formatSetCodeLabel(metadata.setCode, metadata.language)}
                 </span>
               </div>
             );
 
           case "CLASS_SUBJECT_META": {
+            const localizedClass = formatHeaderClassName(
+              metadata.className,
+              metadata.language
+            );
+            const localizedSection = formatHeaderSectionName(
+              metadata.sectionName,
+              metadata.language
+            );
+            const localizedSubject = formatHeaderSubjectName(
+              metadata.subjectName,
+              metadata.language
+            );
+            const localizedCode = metadata.subjectCode
+              ? fmtNum(metadata.subjectCode)
+              : "";
             const parts = [
-              `${isBn ? "শ্রেণি" : "Class"}: ${metadata.className || "—"}`,
-              metadata.sectionName
-                ? `${isBn ? "শাখা" : "Section"}: ${metadata.sectionName}`
+              `${isAr ? "الصف" : isBn ? "শ্রেণি" : "Class"}: ${localizedClass || "—"}`,
+              localizedSection
+                ? `${isAr ? "الشعبة" : isBn ? "শাখা" : "Section"}: ${localizedSection}`
                 : null,
-              `${isBn ? "বিষয়" : "Subject"}: ${metadata.subjectName || "—"}${
-                metadata.subjectCode ? ` (${metadata.subjectCode})` : ""
+              `${isAr ? "المادة" : isBn ? "বিষয়" : "Subject"}: ${localizedSubject || "—"}${
+                localizedCode ? ` (${localizedCode})` : ""
               }`,
             ].filter(Boolean);
             return (
@@ -274,19 +302,21 @@ export function PaperHeaderView({
                 }}
               >
                 <span>
-                  {isBn ? "সময়" : "Time"}: {fmtNum(metadata.durationMinutes)}{" "}
-                  {isBn ? "মিনিট" : "Mins"}
+                  {isAr ? "الوقت" : isBn ? "সময়" : "Time"}:{" "}
+                  {fmtNum(metadata.durationMinutes)}{" "}
+                  {isAr ? "دقيقة" : isBn ? "মিনিট" : "Mins"}
                 </span>
                 {metadata.examDate && (
                   <span>
-                    {isBn ? "তারিখ" : "Date"}: {metadata.examDate}
+                    {isAr ? "التاريخ" : isBn ? "তারিখ" : "Date"}:{" "}
+                    {fmtNum(metadata.examDate)}
                   </span>
                 )}
                 <span>
-                  {isBn ? "পূর্ণমান" : "Full Marks"}:{" "}
+                  {isAr ? "الدرجة الكلية" : isBn ? "পূর্ণমান" : "Full Marks"}:{" "}
                   {fmtNum(formatMarksValue(metadata.targetFullMarks))}
                   {metadata.passMarks !== null && metadata.passMarks !== undefined
-                    ? ` (${isBn ? "পাস" : "Pass"}: ${fmtNum(
+                    ? ` (${isAr ? "النجاح" : isBn ? "পাস" : "Pass"}: ${fmtNum(
                         formatMarksValue(metadata.passMarks)
                       )})`
                     : ""}
@@ -347,9 +377,19 @@ export function PaperHeaderView({
                 }}
               >
                 <div style={{ fontWeight: 600, marginBottom: "2px" }}>
-                  {isBn ? "নির্দেশনাবলি:" : "General Instructions:"}
+                  {isAr
+                    ? "التعليمات العامة:"
+                    : isBn
+                    ? "নির্দেশনাবলি:"
+                    : "General Instructions:"}
                 </div>
-                <ul style={{ margin: 0, paddingLeft: "16px", listStyleType: "disc" }}>
+                <ul
+                  style={{
+                    margin: 0,
+                    paddingInlineStart: "16px",
+                    listStyleType: "disc",
+                  }}
+                >
                   {metadata.instructions.map((inst, idx) => (
                     <li key={`hi-${idx}`}>{inst}</li>
                   ))}

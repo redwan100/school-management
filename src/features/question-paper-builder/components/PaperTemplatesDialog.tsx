@@ -51,7 +51,7 @@ export function PaperTemplatesDialog({
 }: PaperTemplatesDialogProps) {
   const [selectedClass, setSelectedClass] = useState<number | "ALL">(1);
   const [selectedSubject, setSelectedSubject] = useState<string>("ALL");
-  const [langFilter, setLangFilter] = useState<"ALL" | "EN" | "BN">("ALL");
+  const [langFilter, setLangFilter] = useState<"ALL" | "EN" | "BN" | "AR">("ALL");
   const [search, setSearch] = useState("");
 
   const availableSubjectsForFilter = useMemo(() => {
@@ -186,6 +186,7 @@ export function PaperTemplatesDialog({
                   { key: "ALL", label: "All" },
                   { key: "EN", label: "EN" },
                   { key: "BN", label: "বাংলা" },
+                  { key: "AR", label: "العربية" },
                 ] as const
               ).map((tab) => (
                 <button

@@ -168,7 +168,11 @@ function FinalizePaperForm({
           {formatMarksValue(document.metadata.targetFullMarks)} Marks
         </Badge>
         <Badge variant="outline" className="text-[10px] font-semibold bg-background">
-          {document.metadata.language === "BN" ? "বাংলা" : "English"}
+          {document.metadata.language === "AR"
+            ? "العربية (Arabic)"
+            : document.metadata.language === "BN"
+            ? "বাংলা"
+            : "English"}
         </Badge>
       </div>
 

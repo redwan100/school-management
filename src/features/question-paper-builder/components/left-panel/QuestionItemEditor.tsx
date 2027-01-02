@@ -34,6 +34,7 @@ import type {
   QuestionBorderStyle,
   QuestionItem,
   TextAlignMode,
+  TextDirectionMode,
 } from "../../types/paper.types";
 import type { PaperBuilderAction } from "../../state/paperReducer";
 import { computeQuestionMarks, formatMarksValue } from "../../utils/marks-calculator";
@@ -103,6 +104,15 @@ export function QuestionItemEditor({
 
   const effectiveMarks = computeQuestionMarks(item);
   const isBn = language === "BN";
+  const isAr = language === "AR";
+  const inputDir =
+    item.styleOverrides?.textDirection === "rtl"
+      ? "rtl"
+      : item.styleOverrides?.textDirection === "ltr"
+      ? "ltr"
+      : isAr
+      ? "rtl"
+      : "auto";
 
   const updateItem = (patch: Partial<QuestionItem>) => {
     dispatch({
@@ -693,10 +703,16 @@ export function QuestionItemEditor({
                       {formatOptionLabel(
                         idx,
                         item.styleOverrides?.optionLabelStyle ||
-                          (isBn ? "BANGLA_KA" : "UPPER_ALPHA")
+                          (isAr
+                            ? "ARABIC_ABJAD"
+                            : isBn
+                            ? "BANGLA_KA"
+                            : "UPPER_ALPHA"),
+                        language
                       )}
                     </span>
                     <Input
+                      dir={inputDir}
                       value={opt.textHtml}
                       onFocus={(e) => {
                         activeTargetRef.current = {
@@ -824,6 +840,7 @@ export function QuestionItemEditor({
                       }
                       options={[
                         { value: "BANGLA_KA", label: "ক, খ, গ, ঘ" },
+                        { value: "ARABIC_ABJAD", label: "أ, ب, ج, د" },
                         { value: "LOWER_ALPHA", label: "a, b, c, d" },
                         { value: "UPPER_ALPHA", label: "A, B, C, D" },
                         { value: "NUMERIC", label: "1, 2, 3, 4" },
@@ -899,7 +916,8 @@ export function QuestionItemEditor({
                       const nextIdx = item.creative!.subQuestions.length;
                       const label = formatOptionLabel(
                         nextIdx,
-                        item.creative!.subLabelStyle
+                        item.creative!.subLabelStyle,
+                        language
                       );
                       updateItem({
                         creative: {
@@ -1528,26 +1546,48 @@ export function QuestionItemEditor({
                       ]}
                     />
                   </div>
-                  <div className="space-y-0.5">
-                    <span className="text-[10px] text-muted-foreground">Label Style</span>
-                    <ShadcnSelect
-                      value={item.styleOverrides?.optionLabelStyle || "INHERIT"}
-                      onValueChange={(val) =>
-                        updateOverride({
-                          optionLabelStyle:
-                            val === "INHERIT" ? undefined : (val as OptionLabelStyle),
-                        })
-                      }
-                      options={[
-                        { value: "INHERIT", label: "Inherit" },
-                        { value: "UPPER_ALPHA", label: "A, B, C, D" },
-                        { value: "LOWER_ALPHA", label: "a, b, c, d" },
-                        { value: "NUMERIC", label: "1, 2, 3, 4" },
-                        { value: "ROMAN", label: "i, ii, iii, iv" },
-                        { value: "BANGLA_KA", label: "ক, খ, গ, ঘ" },
-                      ]}
-                    />
-                  </div>
+                      <div className="space-y-0.5">
+                        <span className="text-[10px] text-muted-foreground">Direction</span>
+                        <ShadcnSelect
+                          value={item.styleOverrides?.textDirection || "INHERIT"}
+                          onValueChange={(val) =>
+                            updateOverride({
+                              textDirection:
+                                val === "INHERIT"
+                                  ? undefined
+                                  : (val as TextDirectionMode),
+                            })
+                          }
+                          options={[
+                            { value: "INHERIT", label: "Inherit" },
+                            { value: "rtl", label: "RTL (Arabic)" },
+                            { value: "ltr", label: "LTR (EN/BN)" },
+                            { value: "auto", label: "Auto Script" },
+                          ]}
+                        />
+                      </div>
+
+                      <div className="space-y-0.5">
+                        <span className="text-[10px] text-muted-foreground">Label Style</span>
+                        <ShadcnSelect
+                          value={item.styleOverrides?.optionLabelStyle || "INHERIT"}
+                          onValueChange={(val) =>
+                            updateOverride({
+                              optionLabelStyle:
+                                val === "INHERIT" ? undefined : (val as OptionLabelStyle),
+                            })
+                          }
+                          options={[
+                            { value: "INHERIT", label: "Inherit" },
+                            { value: "UPPER_ALPHA", label: "A, B, C, D" },
+                            { value: "LOWER_ALPHA", label: "a, b, c, d" },
+                            { value: "NUMERIC", label: "1, 2, 3, 4" },
+                            { value: "ROMAN", label: "i, ii, iii, iv" },
+                            { value: "BANGLA_KA", label: "ক, খ, গ, ঘ" },
+                            { value: "ARABIC_ABJAD", label: "أ, ب, ج, د (Arabic)" },
+                          ]}
+                        />
+                      </div>
                   <div className="space-y-0.5">
                     <span className="text-[10px] text-muted-foreground">Option Badge</span>
                     <ShadcnSelect

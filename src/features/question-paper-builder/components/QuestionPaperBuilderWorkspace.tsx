@@ -30,6 +30,7 @@ import {
   FilePlus2,
   FileText,
   KeyRound,
+  Languages,
   Layers,
   LayoutGrid,
   LayoutTemplate,
@@ -54,7 +55,11 @@ import { QuickExamStudioDialog } from "./QuickExamStudioDialog";
 import { SavedDraftsDialog } from "./SavedDraftsDialog";
 import { FinalizePaperDialog } from "./FinalizePaperDialog";
 import { FinalizedPapersLibrary } from "./FinalizedPapersLibrary";
-import type { BuilderPaperRecord, PaperMetadata } from "../types/paper.types";
+import type {
+  BuilderPaperRecord,
+  PaperLanguage,
+  PaperMetadata,
+} from "../types/paper.types";
 import { cn } from "@/lib/utils";
 
 type ViewMode = "split" | "builder" | "preview";
@@ -453,8 +458,42 @@ export default function QuestionPaperBuilderWorkspace() {
             )}
           </div>
 
-          {/* Right: Validation, Undo/Redo, View Mode, Save & Print */}
+          {/* Right: Language Switcher, Validation, Undo/Redo, View Mode, Save & Print */}
           <div className="flex flex-wrap items-center gap-2">
+            {/* Prominent Paper Language Switcher (EN / BN / AR) */}
+            <div
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-0.5"
+              title="Switch Question Paper Language (English / বাংলা / العربية)"
+            >
+              <Languages className="h-3.5 w-3.5 text-primary ml-1.5 mr-0.5 shrink-0" />
+              {(
+                [
+                  { code: "EN", label: "EN" },
+                  { code: "BN", label: "বাংলা" },
+                  { code: "AR", label: "العربية" },
+                ] as const
+              ).map((langOpt) => (
+                <button
+                  key={langOpt.code}
+                  type="button"
+                  onClick={() =>
+                    dispatch({
+                      type: "SWITCH_LANGUAGE",
+                      language: langOpt.code as PaperLanguage,
+                    })
+                  }
+                  className={cn(
+                    "h-7 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer",
+                    doc.metadata.language === langOpt.code
+                      ? "bg-primary text-primary-foreground shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {langOpt.label}
+                </button>
+              ))}
+            </div>
+
             {/* Live Marks Counter & Target Match */}
             <Badge
               variant="outline"

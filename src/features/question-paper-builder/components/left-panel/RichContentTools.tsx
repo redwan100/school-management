@@ -30,6 +30,7 @@ import {
   SYMBOL_CATEGORY_TABS,
   type SymbolCategoryKey,
 } from "../../utils/math-symbols";
+import { ArabicKeyboardPopover } from "./ArabicKeyboardPopover";
 import { cn } from "@/lib/utils";
 
 interface RichContentToolsProps {
@@ -284,6 +285,9 @@ export function RichContentTools({
             </div>
           </PopoverContent>
         </Popover>
+
+        {/* Arabic Virtual Keyboard & Harakat */}
+        <ArabicKeyboardPopover onInsert={onInsertMarkup} align="start" />
 
         {/* Full Math & Symbols Studio Popover */}
         <Popover open={studioOpen} onOpenChange={setStudioOpen}>

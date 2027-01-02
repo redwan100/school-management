@@ -48,7 +48,9 @@ export function HandwritingImportPanel({
   const [selectedFiles, setSelectedFiles] = useState<SelectedImportFile[]>([]);
   const selectedFilesRef = useRef<SelectedImportFile[]>([]);
   const [rawNotes, setRawNotes] = useState("");
-  const [languageHint, setLanguageHint] = useState<"AUTO" | "BN" | "EN">("AUTO");
+  const [languageHint, setLanguageHint] = useState<"AUTO" | "BN" | "EN" | "AR">(
+    "AUTO"
+  );
   const [importMode, setImportMode] = useState<"replace" | "append">("replace");
   const [designPreference, setDesignPreference] = useState<
     "keep-current" | "match-source"
@@ -317,11 +319,12 @@ export function HandwritingImportPanel({
             <ShadcnSelect
               value={languageHint}
               onValueChange={(val) =>
-                setLanguageHint(val as "AUTO" | "BN" | "EN")
+                setLanguageHint(val as "AUTO" | "BN" | "EN" | "AR")
               }
               options={[
                 { value: "AUTO", label: "Auto Detect" },
                 { value: "BN", label: "Bangla (বাংলা)" },
+                { value: "AR", label: "Arabic (العربية)" },
                 { value: "EN", label: "English" },
               ]}
             />

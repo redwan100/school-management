@@ -9,7 +9,7 @@ import { resolveAuditActor } from "@/lib/audit";
 // 1. ZOD INPUT & STRUCTURED OUTPUT SCHEMAS
 // ==========================================
 
-export const aiLanguageSchema = z.enum(["EN", "BN"]);
+export const aiLanguageSchema = z.enum(["EN", "BN", "AR"]);
 export type AiLanguageCode = z.infer<typeof aiLanguageSchema>;
 
 export const questionDifficultySchema = z.enum(["EASY", "MEDIUM", "HARD", "MIXED"]);
@@ -473,7 +473,9 @@ export function buildLessonPlanPrompts(params: {
   additionalNotes?: string;
 }): { systemPrompt: string; userPrompt: string } {
   const langLabel =
-    params.language === "BN"
+    params.language === "AR"
+      ? "Arabic (العربية - Modern Standard Academic Arabic with clear tashkeel/harakat where appropriate)"
+      : params.language === "BN"
       ? "Bangla (বাংলা - standard NCTB academic Bengali script)"
       : "English (clear academic English)";
 
@@ -534,7 +536,9 @@ export function buildQuestionPaperPrompts(params: {
   additionalNotes?: string;
 }): { systemPrompt: string; userPrompt: string } {
   const langLabel =
-    params.language === "BN"
+    params.language === "AR"
+      ? "Arabic (العربية - standard Madrasa/Academic Arabic script with helpful harakat)"
+      : params.language === "BN"
       ? "Bangla (বাংলা - standard NCTB exam Bengali script)"
       : "English (formal board-exam English)";
 
@@ -551,7 +555,13 @@ export function buildQuestionPaperPrompts(params: {
   }
   if (params.counts.creative > 0) {
     requestedSections.push(
-      `- Section Creative / Structured CQ (questionType: "CREATIVE"): Exactly ${params.counts.creative} questions, ${params.marksPerType.creative} mark(s) each (subtotal ${params.counts.creative * params.marksPerType.creative}). Put the stem/উদ্দীপক in questionText, provide subQuestions[] labeled a, b, c, d (ক, খ, গ, ঘ for Bangla) whose sub-marks sum to ${params.marksPerType.creative}, plus consolidated correctAnswer & markingRubric.`
+      `- Section Creative / Structured CQ (questionType: "CREATIVE"): Exactly ${params.counts.creative} questions, ${params.marksPerType.creative} mark(s) each (subtotal ${params.counts.creative * params.marksPerType.creative}). Put the stem/উদ্দীপক in questionText, provide subQuestions[] labeled ${
+        params.language === "AR"
+          ? "أ, ب, ج, د"
+          : params.language === "BN"
+          ? "ক, খ, গ, ঘ"
+          : "a, b, c, d"
+      } whose sub-marks sum to ${params.marksPerType.creative}, plus consolidated correctAnswer & markingRubric.`
     );
   }
   if (params.counts.fillInBlanks > 0) {

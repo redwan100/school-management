@@ -38,6 +38,7 @@ import {
   SYMBOL_CATEGORY_TABS,
   type SymbolCategoryKey,
 } from "../../utils/math-symbols";
+import { ArabicKeyboardPopover } from "./ArabicKeyboardPopover";
 import { cn } from "@/lib/utils";
 
 interface AcademicRichEditorProps {
@@ -129,6 +130,7 @@ export function AcademicRichEditor({
     content: initialHtml,
     editorProps: {
       attributes: {
+        dir: "auto",
         class:
           "qpb-rich-editor-prose outline-none px-3 py-2 text-xs leading-relaxed text-foreground focus:outline-none",
         style: `min-height: ${minHeight};`,
@@ -461,6 +463,12 @@ export function AcademicRichEditor({
             {sym}
           </button>
         ))}
+
+        <ArabicKeyboardPopover
+          onInsert={(txt) => insertToken(txt)}
+          triggerLabel="عربي"
+          align="end"
+        />
 
         <Popover open={symbolsOpen} onOpenChange={setSymbolsOpen}>
           <PopoverTrigger className="inline-flex items-center gap-1 h-6 px-2 rounded border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary text-[10px] font-bold cursor-pointer ml-auto">

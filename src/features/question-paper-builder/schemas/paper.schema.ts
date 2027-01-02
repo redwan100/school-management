@@ -14,7 +14,15 @@ import type {
 const dividerStyleEnum = z.enum(["none", "solid", "dashed", "double", "dotted"]);
 
 export const typographyStyleConfigSchema = z.object({
-  fontFamily: z.enum(["geist", "noto-bengali", "hind-siliguri", "serif", "times"]),
+  fontFamily: z.enum([
+    "geist",
+    "noto-bengali",
+    "hind-siliguri",
+    "amiri",
+    "noto-arabic",
+    "serif",
+    "times",
+  ]),
   fontSizePt: z.number().min(7).max(24),
   lineHeight: z.number().min(1).max(2.6),
   spaceBeforeMm: z.number().min(0).max(25),
@@ -26,6 +34,7 @@ export const typographyStyleConfigSchema = z.object({
   questionTextAlign: z.enum(["left", "center", "right", "justify"]),
   optionTextAlign: z.enum(["left", "center", "right", "justify"]),
   instructionAlign: z.enum(["left", "center", "right", "justify"]),
+  textDirection: z.enum(["auto", "ltr", "rtl"]).optional(),
   marksPosition: z.enum([
     "FLUSH_RIGHT_FIRST_LINE",
     "FLUSH_RIGHT_LAST_LINE",
@@ -40,6 +49,7 @@ export const typographyStyleConfigSchema = z.object({
     "NUMERIC",
     "ROMAN",
     "BANGLA_KA",
+    "ARABIC_ABJAD",
   ]),
   optionPunctuation: z.enum(["PAREN", "DOT", "RIGHT_PAREN", "CIRCLE"]).optional(),
   numberPrefix: z.string().max(24),
@@ -232,7 +242,14 @@ export const questionItemSchema = z.object({
         )
         .optional(),
       statementLabelStyle: z
-        .enum(["UPPER_ALPHA", "LOWER_ALPHA", "NUMERIC", "ROMAN", "BANGLA_KA"])
+        .enum([
+          "UPPER_ALPHA",
+          "LOWER_ALPHA",
+          "NUMERIC",
+          "ROMAN",
+          "BANGLA_KA",
+          "ARABIC_ABJAD",
+        ])
         .optional(),
       closingPromptHtml: z.string().optional(),
       options: z.array(
@@ -252,6 +269,7 @@ export const questionItemSchema = z.object({
         "NUMERIC",
         "ROMAN",
         "BANGLA_KA",
+        "ARABIC_ABJAD",
       ]),
       subLayout: z.enum(["1-col", "2-col", "4-col", "auto"]).optional(),
       subPunctuation: z.enum(["PAREN", "DOT", "RIGHT_PAREN"]).optional(),
@@ -395,7 +413,7 @@ export const questionPaperDocumentSchema = z.object({
     passMarks: z.number().min(0).max(1000).nullable().optional(),
     setCode: z.enum(["A", "B", "C", "D"]),
     showSetCode: z.boolean().optional(),
-    language: z.enum(["EN", "BN"]),
+    language: z.enum(["EN", "BN", "AR"]),
     difficulty: z.enum(["EASY", "MEDIUM", "HARD", "MIXED"]),
     instructions: z.array(z.string()),
     studentInfoFields: z.array(z.string()),
@@ -414,25 +432,28 @@ export function createBuilderId(prefix: string): string {
 }
 
 export function createDefaultTypography(language: PaperLanguage = "EN"): TypographyStyleConfig {
+  const isAr = language === "AR";
+  const isBn = language === "BN";
   return {
-    fontFamily: language === "BN" ? "noto-bengali" : "geist",
-    fontSizePt: 10.5,
-    lineHeight: 1.5,
+    fontFamily: isAr ? "amiri" : isBn ? "noto-bengali" : "geist",
+    fontSizePt: isAr ? 12 : 10.5,
+    lineHeight: isAr ? 1.7 : 1.5,
     spaceBeforeMm: 1,
     spaceAfterMm: 3,
     optionIndentMm: 5,
     optionGapXMm: 4,
     optionGapYMm: 1.5,
-    stemAlign: "left",
-    questionTextAlign: "left",
-    optionTextAlign: "left",
-    instructionAlign: "left",
+    stemAlign: isAr ? "right" : "left",
+    questionTextAlign: isAr ? "right" : "left",
+    optionTextAlign: isAr ? "right" : "left",
+    instructionAlign: isAr ? "right" : "left",
+    textDirection: isAr ? "rtl" : "ltr",
     marksPosition: "FLUSH_RIGHT_FIRST_LINE",
     mcqLayout: "2-col",
-    optionLabelStyle: language === "BN" ? "BANGLA_KA" : "UPPER_ALPHA",
+    optionLabelStyle: isAr ? "ARABIC_ABJAD" : isBn ? "BANGLA_KA" : "UPPER_ALPHA",
     optionPunctuation: "PAREN",
     numberPrefix: "",
-    numberSuffix: ".",
+    numberSuffix: isBn ? "।" : ".",
     textColor: "#0f172a",
     questionBorderStyle: "none",
     questionBorderColor: "#cbd5e1",
@@ -650,6 +671,7 @@ export function createQuestionItem(
   language: PaperLanguage = "EN"
 ): QuestionItem {
   const isBn = language === "BN";
+  const isAr = language === "AR";
   const base: QuestionItem = {
     id: createBuilderId("q"),
     order,
@@ -665,7 +687,9 @@ export function createQuestionItem(
     case "MCQ":
       return {
         ...base,
-        questionHtml: isBn
+        questionHtml: isAr
+          ? "اختر الإجابة الصحيحة مما يأتي:"
+          : isBn
           ? "নিচের কোনটি সঠিক উত্তর?"
           : "Which of the following is the correct answer?",
         marks: 1,
@@ -673,49 +697,83 @@ export function createQuestionItem(
           allowMultipleCorrect: false,
           shuffleOptions: true,
           options: [
-            { id: createBuilderId("opt"), textHtml: isBn ? "বিকল্প ১" : "Option A", isCorrect: true },
-            { id: createBuilderId("opt"), textHtml: isBn ? "বিকল্প ২" : "Option B", isCorrect: false },
-            { id: createBuilderId("opt"), textHtml: isBn ? "বিকল্প ৩" : "Option C", isCorrect: false },
-            { id: createBuilderId("opt"), textHtml: isBn ? "বিকল্প ৪" : "Option D", isCorrect: false },
+            {
+              id: createBuilderId("opt"),
+              textHtml: isAr ? "الخيار الأول" : isBn ? "বিকল্প ১" : "Option A",
+              isCorrect: true,
+            },
+            {
+              id: createBuilderId("opt"),
+              textHtml: isAr ? "الخيار الثاني" : isBn ? "বিকল্প ২" : "Option B",
+              isCorrect: false,
+            },
+            {
+              id: createBuilderId("opt"),
+              textHtml: isAr ? "الخيار الثالث" : isBn ? "বিকল্প ৩" : "Option C",
+              isCorrect: false,
+            },
+            {
+              id: createBuilderId("opt"),
+              textHtml: isAr ? "الخيار الرابع" : isBn ? "বিকল্প ৪" : "Option D",
+              isCorrect: false,
+            },
           ],
         },
       };
     case "CREATIVE":
       return {
         ...base,
-        stemHtml: isBn
+        stemHtml: isAr
+          ? "اقرأ النص الآتي بعناية ثم أجب عن الأسئلة:"
+          : isBn
           ? "উদ্দীপকটি মনোযোগ সহকারে পড়ো এবং নিচের প্রশ্নগুলোর উত্তর দাও।"
           : "Read the scenario carefully and answer the following structured questions.",
-        questionHtml: isBn ? "সৃজনশীল প্রশ্ন" : "Structured Creative Prompt",
+        questionHtml: isAr ? "السؤال الإنشائي" : isBn ? "সৃজনশীল প্রশ্ন" : "Structured Creative Prompt",
         marks: 10,
         creative: {
-          subLabelStyle: isBn ? "BANGLA_KA" : "LOWER_ALPHA",
+          subLabelStyle: isAr ? "ARABIC_ABJAD" : isBn ? "BANGLA_KA" : "LOWER_ALPHA",
           subQuestions: [
             {
               id: createBuilderId("sub"),
-              label: isBn ? "ক" : "a",
-              promptHtml: isBn ? "সংজ্ঞা লেখো।" : "Define the primary concept.",
+              label: isAr ? "أ" : isBn ? "ক" : "a",
+              promptHtml: isAr
+                ? "عرّف المفهوم الأساسي."
+                : isBn
+                ? "সংজ্ঞা লেখো।"
+                : "Define the primary concept.",
               marks: 1,
               answerHtml: "",
             },
             {
               id: createBuilderId("sub"),
-              label: isBn ? "খ" : "b",
-              promptHtml: isBn ? "মূল কারণ ব্যাখ্যা করো।" : "Explain why this occurs.",
+              label: isAr ? "ب" : isBn ? "খ" : "b",
+              promptHtml: isAr
+                ? "اشرح السبب الرئيسي."
+                : isBn
+                ? "মূল কারণ ব্যাখ্যা করো।"
+                : "Explain why this occurs.",
               marks: 2,
               answerHtml: "",
             },
             {
               id: createBuilderId("sub"),
-              label: isBn ? "গ" : "c",
-              promptHtml: isBn ? "উদ্দীপকের আলোকে প্রয়োগ দেখাও।" : "Apply the principle to the stem.",
+              label: isAr ? "ج" : isBn ? "গ" : "c",
+              promptHtml: isAr
+                ? "طبّق القاعدة على النص."
+                : isBn
+                ? "উদ্দীপকের আলোকে প্রয়োগ দেখাও।"
+                : "Apply the principle to the stem.",
               marks: 3,
               answerHtml: "",
             },
             {
               id: createBuilderId("sub"),
-              label: isBn ? "ঘ" : "d",
-              promptHtml: isBn ? "বিশ্লেষণপূর্বক মতামত দাও।" : "Evaluate and justify your conclusion.",
+              label: isAr ? "د" : isBn ? "ঘ" : "d",
+              promptHtml: isAr
+                ? "حلّل وأبدِ رأيك مع الدليل."
+                : isBn
+                ? "বিশ্লেষণপূর্বক মতামত দাও।"
+                : "Evaluate and justify your conclusion.",
               marks: 4,
               answerHtml: "",
             },
@@ -725,7 +783,9 @@ export function createQuestionItem(
     case "SHORT_WRITTEN":
       return {
         ...base,
-        questionHtml: isBn
+        questionHtml: isAr
+          ? "أجب عن السؤال الآتي باختصار:"
+          : isBn
           ? "সংক্ষেপে উত্তর দাও।"
           : "Write a concise answer for the question below.",
         marks: 2,
@@ -740,7 +800,9 @@ export function createQuestionItem(
     case "LONG_WRITTEN":
       return {
         ...base,
-        questionHtml: isBn
+        questionHtml: isAr
+          ? "اشرح بالتفصيل مع الأمثلة المناسبة:"
+          : isBn
           ? "বিস্তারিত বর্ণনা দাও।"
           : "Explain in detail with relevant examples.",
         marks: 5,
@@ -755,12 +817,14 @@ export function createQuestionItem(
     case "FILL_IN_BLANKS":
       return {
         ...base,
-        questionHtml: isBn
+        questionHtml: isAr
+          ? "املأ الفراغ بالكلمة المناسبة: الصدق ________ والكَذِب مَهْلَكة."
+          : isBn
           ? "শূন্যস্থান পূরণ করো: বাংলাদেশের রাজধানী হলো ________।"
           : "Fill in the blank: Water boils at ________ degrees Celsius.",
         marks: 1,
         fillInBlanks: {
-          acceptedAnswers: [isBn ? "ঢাকা" : "100"],
+          acceptedAnswers: [isAr ? "منجاة" : isBn ? "ঢাকা" : "100"],
           showWordBank: false,
           wordBank: [],
         },
@@ -768,7 +832,9 @@ export function createQuestionItem(
     case "TRUE_FALSE":
       return {
         ...base,
-        questionHtml: isBn
+        questionHtml: isAr
+          ? "ضع علامة صح (✓) أو خطأ (✗): طلب العلم فريضة على كل مسلم."
+          : isBn
           ? "সত্য অথবা মিথ্যা নির্ণয় করো: সূর্য পূর্ব দিকে উদিত হয়।"
           : "State whether the statement is True or False.",
         marks: 1,
@@ -779,20 +845,30 @@ export function createQuestionItem(
     case "MATCHING":
       return {
         ...base,
-        questionHtml: isBn
+        questionHtml: isAr
+          ? "صِل العمود (أ) بما يناسبه في العمود (ب):"
+          : isBn
           ? "বাম পাশের অংশের সাথে ডান পাশের অংশ মিলাও:"
           : "Match the items in Column A with their counterparts in Column B:",
         marks: 4,
         matching: {
-          leftHeader: isBn ? "কলাম ক" : "Column A",
-          rightHeader: isBn ? "কলাম খ" : "Column B",
+          leftHeader: isAr ? "العمود (أ)" : isBn ? "কলাম ক" : "Column A",
+          rightHeader: isAr ? "العمود (ب)" : isBn ? "কলাম খ" : "Column B",
           leftColumnWidthPct: 48,
           showBorders: true,
           borderColor: "#cbd5e1",
           shuffleRightColumn: true,
           pairs: [
-            { id: createBuilderId("pair"), leftHtml: "Item 1", rightHtml: "Match 1" },
-            { id: createBuilderId("pair"), leftHtml: "Item 2", rightHtml: "Match 2" },
+            {
+              id: createBuilderId("pair"),
+              leftHtml: isAr ? "الكلمة ١" : isBn ? "অংশ ১" : "Item 1",
+              rightHtml: isAr ? "المعنى ١" : isBn ? "মিল ১" : "Match 1",
+            },
+            {
+              id: createBuilderId("pair"),
+              leftHtml: isAr ? "الكلمة ٢" : isBn ? "অংশ ২" : "Item 2",
+              rightHtml: isAr ? "المعنى ٢" : isBn ? "মিল ২" : "Match 2",
+            },
           ],
         },
       };
@@ -807,14 +883,23 @@ export function createPaperSection(
   empty = false
 ): PaperSection {
   const isBn = language === "BN";
+  const isAr = language === "AR";
   return {
     id: createBuilderId("sec"),
     order,
     title:
       title ||
-      (isBn ? `বিভাগ ${order + 1}` : `Section ${String.fromCharCode(65 + order)}`),
+      (isAr
+        ? `القسم ${["الأول", "الثاني", "الثالث", "الرابع"][order] || order + 1}`
+        : isBn
+        ? `বিভাগ ${["ক", "খ", "গ", "ঘ"][order] || order + 1}`
+        : `Section ${String.fromCharCode(65 + order)}`),
     subtitle: "",
-    instructions: isBn ? "সকল প্রশ্নের উত্তর দাও।" : "Answer all questions from this section.",
+    instructions: isAr
+      ? "أجب عن جميع الأسئلة الآتية:"
+      : isBn
+      ? "সকল প্রশ্নের উত্তর দাও।"
+      : "Answer all questions from this section.",
     columnCount: initialType === "MCQ" ? 2 : 1,
     columnGapMm: 6,
     columnDivider: false,
@@ -844,22 +929,35 @@ export function createDefaultQuestionPaperDocument(options?: {
 }): QuestionPaperDocument {
   const language: PaperLanguage = options?.language || "EN";
   const isBn = language === "BN";
+  const isAr = language === "AR";
   const schoolName = options?.schoolName || "Institution Name";
 
   return {
     schemaVersion: "2.0",
     status: "DRAFT",
     metadata: {
-      title: isBn ? "অর্ধবার্ষিক পরীক্ষা প্রশ্নপত্র ২০২৭" : "Midterm Examination Paper 2027",
+      title: isAr
+        ? "امتحان منتصف الفصل الدراسي — ٢٠٢٧"
+        : isBn
+        ? "অর্ধবার্ষিক পরীক্ষা প্রশ্নপত্র ২০২৭"
+        : "Midterm Examination Paper 2027",
       schoolName,
-      schoolAddress: options?.schoolAddress || "Campus Address",
+      schoolAddress:
+        options?.schoolAddress ||
+        (isAr ? "عنوان المؤسسة" : isBn ? "ক্যাম্পাসের ঠিকানা" : "Campus Address"),
       schoolLogoUrl: options?.schoolLogoUrl || null,
-      examTitle: isBn ? "অর্ধবার্ষিক পরীক্ষা - ২০২৭" : "Midterm Examination — 2027",
+      examTitle: isAr
+        ? "امتحان منتصف الفصل الدراسي — ٢٠٢٧"
+        : isBn
+        ? "অর্ধবার্ষিক পরীক্ষা — ২০২৭"
+        : "Midterm Examination — 2027",
       classId: options?.classId || "",
-      className: options?.className || "Class 10",
+      className: options?.className || (isAr ? "الصف العاشر" : isBn ? "১০ম শ্রেণি" : "Class 10"),
       sectionName: options?.sectionName || "",
       subjectId: options?.subjectId || "",
-      subjectName: options?.subjectName || "General Science",
+      subjectName:
+        options?.subjectName ||
+        (isAr ? "اللغة العربية" : isBn ? "বাংলা" : "General Science"),
       subjectCode: options?.subjectCode || "",
       chapterTag: "",
       examDate: "",
@@ -870,7 +968,12 @@ export function createDefaultQuestionPaperDocument(options?: {
       showSetCode: true,
       language,
       difficulty: "MIXED",
-      instructions: isBn
+      instructions: isAr
+        ? [
+            "الأرقام الموجودة على الهامش تدل على الدرجة الكاملة.",
+            "أجب عن جميع الأسئلة بخط واضح ومرتب.",
+          ]
+        : isBn
         ? [
             "প্রশ্নের ডানপাশে উল্লেখিত সংখ্যা প্রশ্নের পূর্ণমান নির্দেশ করে।",
             "সকল প্রশ্নের উত্তর স্পষ্টাক্ষরে লিখতে হবে।",
@@ -879,12 +982,18 @@ export function createDefaultQuestionPaperDocument(options?: {
             "Figures in the right margin indicate full marks.",
             "Answer all questions neatly and sequentially.",
           ],
-      studentInfoFields: isBn
+      studentInfoFields: isAr
+        ? ["الاسم", "رقم الجلوس", "رقم التسجيل"]
+        : isBn
         ? ["নাম", "রোল নং", "রেজিঃ নং"]
         : ["Student Name", "Roll No", "Reg. No"],
     },
     layoutConfig: createDefaultLayoutConfig(language, schoolName, options?.schoolLogoUrl),
-    headerBlocks: createDefaultHeaderBlocks(),
+    headerBlocks: createDefaultHeaderBlocks().map((block) =>
+      isAr && (block.type === "STUDENT_INFO_STRIP" || block.type === "GENERAL_INSTRUCTIONS")
+        ? { ...block, align: "right" }
+        : block
+    ),
     sections: [],
     updatedAtIso: new Date().toISOString(),
   };

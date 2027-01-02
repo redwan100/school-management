@@ -6,6 +6,8 @@ import type {
 } from "../types/paper.types";
 
 const BANGLA_DIGITS = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"];
+const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
+
 const BANGLA_OPTION_LETTERS = [
   "ক",
   "খ",
@@ -28,24 +30,72 @@ const BANGLA_OPTION_LETTERS = [
   "ধ",
   "ন",
 ];
+
+const ARABIC_ABJAD_LETTERS = [
+  "أ",
+  "ب",
+  "ج",
+  "د",
+  "هـ",
+  "و",
+  "ز",
+  "ح",
+  "ط",
+  "ي",
+  "ك",
+  "ل",
+  "م",
+  "ن",
+  "س",
+  "ع",
+  "ف",
+  "ص",
+];
+
 const ROMAN_LOWER = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
 
 export function toBanglaDigits(value: number | string): string {
   return String(value).replace(/\d/g, (digit) => BANGLA_DIGITS[Number(digit)] || digit);
 }
 
-export function formatOptionLabel(index: number, style: OptionLabelStyle): string {
+export function toArabicDigits(value: number | string): string {
+  return String(value).replace(/\d/g, (digit) => ARABIC_DIGITS[Number(digit)] || digit);
+}
+
+export function formatLocalizedDigits(
+  value: number | string,
+  language: PaperLanguage
+): string {
+  if (language === "BN") return toBanglaDigits(value);
+  if (language === "AR") return toArabicDigits(value);
+  return String(value);
+}
+
+export function containsArabicScript(value?: string | null): boolean {
+  if (!value) return false;
+  return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(
+    value
+  );
+}
+
+export function formatOptionLabel(
+  index: number,
+  style: OptionLabelStyle,
+  language?: PaperLanguage
+): string {
   switch (style) {
     case "UPPER_ALPHA":
       return String.fromCharCode(65 + (index % 26));
     case "LOWER_ALPHA":
       return String.fromCharCode(97 + (index % 26));
     case "NUMERIC":
-      return String(index + 1);
+      return language ? formatLocalizedDigits(index + 1, language) : String(index + 1);
     case "ROMAN":
       return ROMAN_LOWER[index] || String(index + 1);
     case "BANGLA_KA":
       return BANGLA_OPTION_LETTERS[index] || toBanglaDigits(index + 1);
+    case "ARABIC_ABJAD":
+      return ARABIC_ABJAD_LETTERS[index] || toArabicDigits(index + 1);
   }
 }
 
@@ -58,10 +108,27 @@ export function formatOptionPrefix(
       return `${label}.`;
     case "RIGHT_PAREN":
       return `${label})`;
+    case "CIRCLE":
+      return label;
     case "PAREN":
     default:
       return `(${label})`;
   }
+}
+
+export function formatSetCodeLabel(
+  setCode: "A" | "B" | "C" | "D",
+  language: PaperLanguage
+): string {
+  if (language === "BN") {
+    const bnMap = { A: "ক", B: "খ", C: "গ", D: "ঘ" } as const;
+    return `সেট: ${bnMap[setCode]}`;
+  }
+  if (language === "AR") {
+    const arMap = { A: "أ", B: "ب", C: "ج", D: "د" } as const;
+    return `النموذج: ${arMap[setCode]}`;
+  }
+  return `SET ${setCode}`;
 }
 
 export function formatQuestionNumber(
@@ -74,7 +141,7 @@ export function formatQuestionNumber(
 ): string {
   const num =
     section.numberingMode === "CONTINUOUS" ? indexInPaper + 1 : indexInSection + 1;
-  const formattedNum = language === "BN" ? toBanglaDigits(num) : String(num);
+  const formattedNum = formatLocalizedDigits(num, language);
   return `${prefix}${formattedNum}${suffix}`;
 }
 

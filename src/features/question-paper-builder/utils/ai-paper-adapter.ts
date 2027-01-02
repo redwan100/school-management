@@ -49,6 +49,7 @@ export function convertAiPaperToBuilderDocument(input: {
 }): QuestionPaperDocument {
   const language: PaperLanguage = input.language || "EN";
   const isBn = language === "BN";
+  const isAr = language === "AR";
   const schoolName = input.schoolName || "Institution Name";
 
   const sections: PaperSection[] = (input.sections || []).map((sec, sIdx) => {
@@ -80,7 +81,11 @@ export function convertAiPaperToBuilderDocument(input: {
         creative:
           mappedType === "CREATIVE"
             ? {
-                subLabelStyle: isBn ? "BANGLA_KA" : "LOWER_ALPHA",
+                subLabelStyle: isAr
+                  ? "ARABIC_ABJAD"
+                  : isBn
+                  ? "BANGLA_KA"
+                  : "LOWER_ALPHA",
                 subQuestions: (q.subQuestions || []).map((sub) => ({
                   id: createBuilderId("sub"),
                   label: sub.label,
@@ -168,7 +173,7 @@ export function convertAiPaperToBuilderDocument(input: {
             {
               id: createBuilderId("sec"),
               order: 0,
-              title: isBn ? "ক বিভাগ" : "Section A",
+              title: isAr ? "القسم الأول" : isBn ? "ক বিভাগ" : "Section A",
               numberingMode: "RESTART_PER_SECTION",
               items: [],
             },

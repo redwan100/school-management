@@ -593,6 +593,41 @@ export function HeaderBuilderPanel({
         </CardHeader>
 
         <CardContent className="p-3.5 pt-1 space-y-2.5">
+          {/* Quick Language Pill Bar right at the top of Metadata */}
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 p-1.5">
+            <span className="text-[11px] font-semibold text-foreground pl-1">
+              Paper Language
+            </span>
+            <div className="inline-flex items-center rounded-md border border-border bg-background p-0.5">
+              {(
+                [
+                  { code: "EN", label: "English" },
+                  { code: "BN", label: "বাংলা" },
+                  { code: "AR", label: "العربية" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() =>
+                    dispatch({
+                      type: "SWITCH_LANGUAGE",
+                      language: opt.code,
+                    })
+                  }
+                  className={cn(
+                    "h-6 px-2.5 rounded text-[11px] font-semibold transition-colors cursor-pointer",
+                    metadata.language === opt.code
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="space-y-1">
             <Label className="text-[11px] font-semibold">School / Institute Name</Label>
             <Input
@@ -787,22 +822,58 @@ export function HeaderBuilderPanel({
                   title={isSetCodeEnabled ? "Disable Set Code on paper" : "Enable Set Code on paper"}
                 />
               </div>
-              <ShadcnSelect
-                value={metadata.setCode}
-                disabled={!isSetCodeEnabled}
-                onValueChange={(val) =>
-                  dispatch({
-                    type: "UPDATE_METADATA",
-                    patch: { setCode: val as PaperMetadata["setCode"] },
-                  })
-                }
-                options={[
-                  { value: "A", label: isSetCodeEnabled ? "Set A" : "Set A (Off)" },
-                  { value: "B", label: isSetCodeEnabled ? "Set B" : "Set B (Off)" },
-                  { value: "C", label: isSetCodeEnabled ? "Set C" : "Set C (Off)" },
-                  { value: "D", label: isSetCodeEnabled ? "Set D" : "Set D (Off)" },
-                ]}
-              />
+                <ShadcnSelect
+                  value={metadata.setCode}
+                  disabled={!isSetCodeEnabled}
+                  onValueChange={(val) =>
+                    dispatch({
+                      type: "UPDATE_METADATA",
+                      patch: { setCode: val as PaperMetadata["setCode"] },
+                    })
+                  }
+                  options={[
+                    {
+                      value: "A",
+                      label: !isSetCodeEnabled
+                        ? "Set A (Off)"
+                        : metadata.language === "BN"
+                        ? "সেট ক (Set A)"
+                        : metadata.language === "AR"
+                        ? "نموذج أ (Set A)"
+                        : "Set A",
+                    },
+                    {
+                      value: "B",
+                      label: !isSetCodeEnabled
+                        ? "Set B (Off)"
+                        : metadata.language === "BN"
+                        ? "সেট খ (Set B)"
+                        : metadata.language === "AR"
+                        ? "نموذج ب (Set B)"
+                        : "Set B",
+                    },
+                    {
+                      value: "C",
+                      label: !isSetCodeEnabled
+                        ? "Set C (Off)"
+                        : metadata.language === "BN"
+                        ? "সেট গ (Set C)"
+                        : metadata.language === "AR"
+                        ? "نموذج ج (Set C)"
+                        : "Set C",
+                    },
+                    {
+                      value: "D",
+                      label: !isSetCodeEnabled
+                        ? "Set D (Off)"
+                        : metadata.language === "BN"
+                        ? "সেট ঘ (Set D)"
+                        : metadata.language === "AR"
+                        ? "نموذج د (Set D)"
+                        : "Set D",
+                    },
+                  ]}
+                />
             </div>
           </div>
 
@@ -869,13 +940,14 @@ export function HeaderBuilderPanel({
                 value={metadata.language}
                 onValueChange={(val) =>
                   dispatch({
-                    type: "UPDATE_METADATA",
-                    patch: { language: val as PaperLanguage },
+                    type: "SWITCH_LANGUAGE",
+                    language: val as PaperLanguage,
                   })
                 }
                 options={[
                   { value: "EN", label: "English" },
-                  { value: "BN", label: "Bangla (বাংলা)" },
+                  { value: "BN", label: "Bangla (বাংলা — সব বাংলা)" },
+                  { value: "AR", label: "Arabic (العربية — RTL)" },
                 ]}
               />
             </div>

@@ -160,9 +160,19 @@ export function QuickExamStudioDialog({
     const tierSubs = getSubjectsForTier(preset.tier);
     const firstSub = tierSubs[0];
     if (firstSub) {
-      setSubjectName(language === "BN" ? firstSub.bn : firstSub.en);
+      setSubjectName(
+        language === "AR"
+          ? firstSub.ar || firstSub.en
+          : language === "BN"
+          ? firstSub.bn
+          : firstSub.en
+      );
       setTopic(
-        language === "BN" ? firstSub.defaultTopicBn : firstSub.defaultTopicEn
+        language === "AR"
+          ? firstSub.defaultTopicAr || firstSub.defaultTopicEn
+          : language === "BN"
+          ? firstSub.defaultTopicBn
+          : firstSub.defaultTopicEn
       );
     }
 
@@ -215,7 +225,12 @@ export function QuickExamStudioDialog({
     }
 
     const isBn = language === "BN";
-    const classDisplay = isBn ? selectedPreset.bnLabel : selectedPreset.label;
+    const isAr = language === "AR";
+    const classDisplay = isAr
+      ? selectedPreset.arLabel
+      : isBn
+      ? selectedPreset.bnLabel
+      : selectedPreset.label;
     const dbMatch = resolveMatchingDbIds(selectedPreset.label, subjectName);
 
     const sections = buildInstantSkeletonSections({
@@ -230,11 +245,29 @@ export function QuickExamStudioDialog({
       mode: "replace",
       designPreference: "keep-current",
       pageCountOverride: recommendedPages,
+      stylePatch: {
+        fontFamily: isAr ? "amiri" : isBn ? "noto-bengali" : "geist",
+        optionLabelStyle: isAr
+          ? "ARABIC_ABJAD"
+          : isBn
+          ? "BANGLA_KA"
+          : "UPPER_ALPHA",
+        textDirection: isAr ? "rtl" : "ltr",
+        questionTextAlign: isAr ? "right" : "left",
+        stemAlign: isAr ? "right" : "left",
+        optionTextAlign: isAr ? "right" : "left",
+        instructionAlign: isAr ? "right" : "left",
+        numberSuffix: isBn ? "।" : ".",
+      },
       metadataPatch: {
         title: `${classDisplay} - ${subjectName} (${examTitle || "Exam"})`,
         examTitle:
           examTitle ||
-          (isBn ? "শ্রেণি মূল্যায়ন পরীক্ষা ২০২৭" : "Term Examination — 2027"),
+          (isAr
+            ? "امتحان منتصف الفصل الدراسي — ٢٠٢٧"
+            : isBn
+            ? "শ্রেণি মূল্যায়ন পরীক্ষা — ২০২৭"
+            : "Term Examination — 2027"),
         classId: dbMatch.classId,
         className: classDisplay,
         subjectId: dbMatch.subjectId,
@@ -245,7 +278,12 @@ export function QuickExamStudioDialog({
         targetFullMarks: Math.max(1, totalMarks),
         language,
         difficulty,
-        instructions: isBn
+        instructions: isAr
+          ? [
+              "أجب عن جميع الأسئلة بوضوح وترتيب.",
+              "الدرجات المخصصة لكل سؤال مكتوبة أمامه.",
+            ]
+          : isBn
           ? [
               "সকল প্রশ্নের উত্তর স্পষ্টাক্ষরে লেখো।",
               "ডানপাশে প্রতিটি প্রশ্নের মান দেওয়া আছে।",
@@ -290,7 +328,11 @@ export function QuickExamStudioDialog({
         body: JSON.stringify({
           tenantId: activeTenantId,
           className:
-            language === "BN" ? selectedPreset.bnLabel : selectedPreset.label,
+            language === "AR"
+              ? selectedPreset.arLabel
+              : language === "BN"
+              ? selectedPreset.bnLabel
+              : selectedPreset.label,
           gradeNumber: selectedPreset.gradeNumber,
           subjectName: subjectName.trim(),
           examTitle: examTitle.trim() || undefined,
@@ -421,7 +463,8 @@ export function QuickExamStudioDialog({
                 {(
                   [
                     { code: "EN", label: "English" },
-                    { code: "BN", label: "বাংলা (Bangla)" },
+                    { code: "BN", label: "বাংলা" },
+                    { code: "AR", label: "العربية" },
                   ] as const
                 ).map((langOpt) => (
                   <button
@@ -430,17 +473,33 @@ export function QuickExamStudioDialog({
                     onClick={() => {
                       setLanguage(langOpt.code);
                       const match = tierSubjects.find(
-                        (s) => s.en === subjectName || s.bn === subjectName
+                        (s) =>
+                          s.en === subjectName ||
+                          s.bn === subjectName ||
+                          s.ar === subjectName
                       );
                       if (match) {
                         setSubjectName(
-                          langOpt.code === "BN" ? match.bn : match.en
+                          langOpt.code === "AR"
+                            ? match.ar || match.en
+                            : langOpt.code === "BN"
+                            ? match.bn
+                            : match.en
                         );
                         setTopic(
-                          langOpt.code === "BN"
+                          langOpt.code === "AR"
+                            ? match.defaultTopicAr || match.defaultTopicEn
+                            : langOpt.code === "BN"
                             ? match.defaultTopicBn
                             : match.defaultTopicEn
                         );
+                      }
+                      if (langOpt.code === "AR") {
+                        setExamTitle("امتحان منتصف الفصل الدراسي — ٢٠٢٧");
+                      } else if (langOpt.code === "BN") {
+                        setExamTitle("অর্ধবার্ষিক মূল্যায়ন পরীক্ষা — ২০২৭");
+                      } else {
+                        setExamTitle("First Term Examination — 2027");
                       }
                     }}
                     className={cn(
@@ -459,7 +518,12 @@ export function QuickExamStudioDialog({
             {/* Quick Subject Pills */}
             <div className="flex flex-wrap gap-1.5">
               {tierSubjects.map((sub) => {
-                const subLabel = language === "BN" ? sub.bn : sub.en;
+                const subLabel =
+                  language === "AR"
+                    ? sub.ar || sub.en
+                    : language === "BN"
+                    ? sub.bn
+                    : sub.en;
                 const active = subjectName === subLabel;
                 return (
                   <button
@@ -468,7 +532,9 @@ export function QuickExamStudioDialog({
                     onClick={() => {
                       setSubjectName(subLabel);
                       setTopic(
-                        language === "BN"
+                        language === "AR"
+                          ? sub.defaultTopicAr || sub.defaultTopicEn
+                          : language === "BN"
                           ? sub.defaultTopicBn
                           : sub.defaultTopicEn
                       );

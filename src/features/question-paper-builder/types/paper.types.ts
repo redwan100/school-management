@@ -1,5 +1,6 @@
 export type PaperSchemaVersion = "2.0";
-export type PaperLanguage = "EN" | "BN";
+export type PaperLanguage = "EN" | "BN" | "AR";
+export type TextDirectionMode = "auto" | "ltr" | "rtl";
 export type QuestionDifficulty = "EASY" | "MEDIUM" | "HARD" | "MIXED";
 export type TextAlignMode = "left" | "center" | "right" | "justify";
 export type ColumnCount = 1 | 2 | 3;
@@ -19,7 +20,8 @@ export type OptionLabelStyle =
   | "LOWER_ALPHA"
   | "NUMERIC"
   | "ROMAN"
-  | "BANGLA_KA";
+  | "BANGLA_KA"
+  | "ARABIC_ABJAD";
 export type OptionPunctuation = "PAREN" | "DOT" | "RIGHT_PAREN" | "CIRCLE";
 export type NumberingMode = "CONTINUOUS" | "RESTART_PER_SECTION";
 export type DividerStyle = "none" | "solid" | "dashed" | "double" | "dotted";
@@ -59,6 +61,8 @@ export type FontFamilyPreset =
   | "geist"
   | "noto-bengali"
   | "hind-siliguri"
+  | "amiri"
+  | "noto-arabic"
   | "serif"
   | "times";
 
@@ -82,6 +86,7 @@ export interface TypographyStyleConfig {
   questionTextAlign: TextAlignMode;
   optionTextAlign: TextAlignMode;
   instructionAlign: TextAlignMode;
+  textDirection?: TextDirectionMode;
   marksPosition: MarksPosition;
   mcqLayout: McqOptionLayout;
   mcqColumnFlow?: "row" | "col";

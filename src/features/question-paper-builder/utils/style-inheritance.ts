@@ -25,16 +25,20 @@ export function resolveEffectiveStyle(
 export function resolveFontFamilyCss(preset: FontFamilyPreset): string {
   switch (preset) {
     case "noto-bengali":
-      return "var(--font-noto-bengali), 'Noto Sans Bengali', 'Hind Siliguri', sans-serif";
+      return "var(--font-noto-bengali), 'Noto Sans Bengali', 'Hind Siliguri', var(--font-noto-arabic), sans-serif";
     case "hind-siliguri":
-      return "var(--font-hind-siliguri), 'Hind Siliguri', 'Noto Sans Bengali', sans-serif";
+      return "var(--font-hind-siliguri), 'Hind Siliguri', 'Noto Sans Bengali', var(--font-noto-arabic), sans-serif";
+    case "amiri":
+      return "var(--font-amiri), 'Amiri', var(--font-noto-arabic), 'Noto Naskh Arabic', serif";
+    case "noto-arabic":
+      return "var(--font-noto-arabic), 'Noto Naskh Arabic', var(--font-amiri), 'Amiri', sans-serif";
     case "serif":
-      return "Georgia, Cambria, 'Times New Roman', serif";
+      return "Georgia, Cambria, 'Times New Roman', var(--font-amiri), serif";
     case "times":
-      return "'Times New Roman', Times, Georgia, serif";
+      return "'Times New Roman', Times, Georgia, var(--font-amiri), serif";
     case "geist":
     default:
-      return "var(--font-geist-sans), 'Noto Sans Bengali', system-ui, sans-serif";
+      return "var(--font-geist-sans), var(--font-noto-bengali), var(--font-noto-arabic), system-ui, sans-serif";
   }
 }
 

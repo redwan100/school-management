@@ -22,9 +22,10 @@ import type {
 import { computeSectionMarks, formatMarksValue } from "../../utils/marks-calculator";
 import {
   computeSectionStartIndices,
+  formatLocalizedDigits,
   formatQuestionNumber,
-  toBanglaDigits,
 } from "../../utils/numbering";
+import { formatHeaderSubjectName } from "../../utils/localization";
 import {
   getPageDimensionsMm,
   resolveEffectiveStyle,
@@ -272,6 +273,8 @@ function PageSheet({
 }: PageSheetProps) {
   const { layoutConfig, metadata, headerBlocks } = document;
   const isBn = metadata.language === "BN";
+  const isAr = metadata.language === "AR";
+  const isRtl = isAr || layoutConfig.defaults.textDirection === "rtl";
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const [fillPct, setFillPct] = useState<number>(0);
 
@@ -299,8 +302,8 @@ function PageSheet({
   }, [heightMm, document, chunks]);
 
   const isOverflowing = fillPct > 102;
-  const pgNumStr = isBn ? toBanglaDigits(pageNumber) : String(pageNumber);
-  const totalPgStr = isBn ? toBanglaDigits(totalPages) : String(totalPages);
+  const pgNumStr = formatLocalizedDigits(pageNumber, metadata.language);
+  const totalPgStr = formatLocalizedDigits(totalPages, metadata.language);
 
   return (
     <div className="flex flex-col items-center">
@@ -350,6 +353,7 @@ function PageSheet({
       {/* Physical Sheet */}
       <div
         ref={sheetRef}
+        dir={isRtl ? "rtl" : "ltr"}
         className="qpb-print-sheet relative shadow-xl print:shadow-none"
         style={{
           width: `${widthMm}mm`,
@@ -507,9 +511,10 @@ function PageSheet({
                 colRuleStyle === "double" ? Math.max(3, colRuleWidth) : colRuleWidth;
 
               const sectionMarks = computeSectionMarks(section);
-              const marksStr = isBn
-                ? toBanglaDigits(formatMarksValue(sectionMarks))
-                : formatMarksValue(sectionMarks);
+              const marksStr = formatLocalizedDigits(
+                formatMarksValue(sectionMarks),
+                metadata.language
+              );
 
               const columnBodyStyle: CSSProperties = {
                 ...(sectionCols > 1
@@ -556,6 +561,8 @@ function PageSheet({
               const showMarks = section.showSectionMarks !== false;
               const sectionMarksText = section.sectionMarksLabel?.trim()
                 ? section.sectionMarksLabel.trim()
+                : isAr
+                ? `الدرجة: ${marksStr}`
                 : isBn
                 ? `মান: ${marksStr}`
                 : `Marks: ${marksStr}`;
@@ -774,9 +781,12 @@ function PageSheet({
               {layoutConfig.pageNumbering.customText
                 ? `${layoutConfig.pageNumbering.customText} • `
                 : ""}
-              {metadata.examTitle} &bull; {metadata.subjectName} &bull;{" "}
+              {metadata.examTitle} &bull;{" "}
+              {formatHeaderSubjectName(metadata.subjectName, metadata.language)} &bull;{" "}
               {layoutConfig.pageNumbering.format === "PAGE_X_OF_Y"
-                ? isBn
+                ? isAr
+                  ? `صفحة ${pgNumStr} من ${totalPgStr}`
+                  : isBn
                   ? `পৃষ্ঠা ${pgNumStr} / ${totalPgStr}`
                   : `Page ${pgNumStr} of ${totalPgStr}`
                 : pgNumStr}

@@ -3,6 +3,7 @@ import {
   createDefaultHeaderBlocks,
   createDefaultLayoutConfig,
 } from "../schemas/paper.schema";
+import { toArabicDigits, toBanglaDigits } from "./numbering";
 import type {
   McqOptionLayout,
   OptionLabelStyle,
@@ -264,6 +265,7 @@ function buildDoc(params: {
   pageCount?: number;
 }): QuestionPaperDocument {
   const isBn = params.language === "BN";
+  const isAr = params.language === "AR";
   const baseLayout = createDefaultLayoutConfig(
     params.language,
     params.ctx.schoolName,
@@ -281,23 +283,32 @@ function buildDoc(params: {
     metadata: {
       title: params.title,
       schoolName:
-        params.ctx.schoolName || (isBn ? "প্রতিষ্ঠানের নাম" : "Institution Name"),
+        params.ctx.schoolName ||
+        (isAr
+          ? "اسم المدرسة / المعهد"
+          : isBn
+          ? "প্রতিষ্ঠানের নাম"
+          : "Institution Name"),
       schoolAddress:
-        params.ctx.schoolAddress || (isBn ? "ক্যাম্পাসের ঠিকানা" : "Campus Address"),
+        params.ctx.schoolAddress ||
+        (isAr ? "عنوان المؤسسة" : isBn ? "ক্যাম্পাসের ঠিকানা" : "Campus Address"),
       schoolLogoUrl: params.ctx.schoolLogoUrl || null,
       examTitle: params.examTitle,
       classId: params.ctx.classId || "",
       className: params.className,
       subjectId: params.ctx.subjectId || "",
       subjectName: params.subjectName,
-      examDate: new Date().toISOString().slice(0, 10),
+      examDate: "",
       durationMinutes: params.durationMinutes,
       targetFullMarks: Math.max(1, computedMarks),
       setCode: "A",
+      showSetCode: true,
       language: params.language,
       difficulty: params.difficulty,
       instructions: params.instructions,
-      studentInfoFields: isBn
+      studentInfoFields: isAr
+        ? ["الاسم", "رقم الجلوس", "الشعبة"]
+        : isBn
         ? ["নাম", "রোল নং", "শাখা"]
         : ["Student Name", "Roll No", "Section"],
     },
@@ -309,7 +320,16 @@ function buildDoc(params: {
         ...(params.defaultsOverride || {}),
       },
     },
-    headerBlocks: createDefaultHeaderBlocks(),
+    headerBlocks: createDefaultHeaderBlocks().map((block) => {
+      if (!isAr) return block;
+      if (block.type === "STUDENT_INFO_STRIP" || block.type === "GENERAL_INSTRUCTIONS") {
+        return { ...block, align: "right" };
+      }
+      if (block.type === "SET_CODE_BADGE") {
+        return { ...block, align: "left" };
+      }
+      return block;
+    }),
     sections: params.sections,
     updatedAtIso: new Date().toISOString(),
   };
@@ -351,6 +371,7 @@ function sec(
 // ==========================================
 
 interface SubjectSeed {
+  slug?: string;
   subject: string;
   language: PaperLanguage;
   badge: string;
@@ -1272,11 +1293,131 @@ function getHigherSubjects(classNum: number): SubjectSeed[] {
   ];
 }
 
+function getArabicSubjectsForClass(classNum: number): SubjectSeed[] {
+  const isLower = classNum <= 5;
+  const isJunior = classNum >= 6 && classNum <= 8;
+
+  const list: SubjectSeed[] = [
+    {
+      slug: "arabic-language",
+      subject: "اللغة العربية (Arabic)",
+      language: "AR",
+      badge: isLower
+        ? "العربية الابتدائية"
+        : isJunior
+        ? "العربية المتوسطة"
+        : "العربية والنحو",
+      description: isLower
+        ? "Arabic vocabulary, fill-in-the-blanks, True/False, matching, and short sentences with tashkeel & RTL layout."
+        : "Reading comprehension, Arabic grammar (Nahw & Sarf), MCQ (أ/ب/ج/د), and structured essay questions in full RTL.",
+      durationMinutes: isLower ? 60 : 120,
+      sections: () =>
+        isLower
+          ? [
+              sec(0, "القسم الأول — الفهم والمفردات", [
+                makeWritten(0, "اكتب معاني الكلمات الآتية: (قَلَمٌ، كِتَابٌ، مَدْرَسَةٌ، بَيْتٌ)", 4),
+                makeBlanks(1, "املأ الفراغ بالكلمة المناسبة: الصِّدْقُ ________ وَالْكَذِبُ مَهْلَكَةٌ.", ["مَنْجَاةٌ"], 2),
+                makeTf(2, "العِلْمُ نُورٌ وَالْجَهْلُ ظُلْمَةٌ.", true, 1),
+                makeMatching(
+                  3,
+                  "صِلِ الْكَلِمَةَ بِمَعْنَاهَا الصَّحِيحِ:",
+                  [
+                    ["شَمْسٌ", "সূর্য"],
+                    ["قَمَرٌ", "চাঁদ"],
+                    ["مَاءٌ", "পানি"],
+                  ],
+                  3
+                ),
+              ]),
+              sec(1, "القسم الثاني — الاختيار من متعدد", [
+                makeMcq(0, "مَا جَمْعُ كَلِمَةِ «كِتَابٌ»؟", ["كُتُبٌ", "كَاتِبٌ", "مَكْتَبٌ", "كِتَابَةٌ"], 0, { language: "AR" }),
+                makeMcq(1, "أَيُّ كَلِمَةٍ تَدُلُّ عَلَى الْفِعْلِ؟", ["ذَهَبَ", "بَيْتٌ", "مَسْجِدٌ", "قَلَمٌ"], 0, { language: "AR" }),
+              ]),
+            ]
+          : [
+              sec(0, "القسم الأول — الفهم والنصوص", [
+                makeCreative(
+                  0,
+                  "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ — إِنَّ طَلَبَ الْعِلْمِ فَرِيضَةٌ عَلَى كُلِّ مُسْلِمٍ، وَبِالْعِلْمِ تَرْتَقِي الْأُمَمُ وَتَزْدَهِرُ الْحَضَارَاتُ.",
+                  [
+                    { label: "أ", prompt: "ما حُكْمُ طَلَبِ الْعِلْمِ في الإِسْلَامِ؟", marks: 2 },
+                    { label: "ب", prompt: "ترجم الْعِبَارَةَ السَّابِقَةَ إِلى اللُّغَةِ الْبَنْغَالِيَّةِ.", marks: 4 },
+                    { label: "ج", prompt: "أَعْرِبْ مَا تَحْتَهُ خَطٌّ: «طَلَبَ الْعِلْمِ».", marks: 4 },
+                  ],
+                  { language: "AR", subLabelStyle: "ARABIC_ABJAD" }
+                ),
+                makeWritten(1, "كَـوِّنْ ثَلَاثَ جُمَلٍ مُفِيدَةٍ بِاسْتِخْدَامِ: (الْجُهْدُ، النَّجَاحُ، الأَخْلَاقُ).", 6),
+              ]),
+              sec(1, "القسم الثاني — القواعد والاختيار من متعدد", [
+                makeMcq(0, "الْفَاعِلُ دَائِمًا يَكُونُ:", ["مَرْفُوعًا", "مَنْصُوبًا", "مَجْرُورًا", "مَجْزُومًا"], 0, { language: "AR" }),
+                makeMcq(1, "«يَكْتُبُ» فِعْلٌ:", ["مُضَارِعٌ", "مَاضٍ", "أَمْرٌ", "نَهْيٌ"], 0, { language: "AR" }),
+                makeMcq(2, "عَلَامَةُ جَزْمِ الْفِعْلِ الصَّحِيحِ الآخِرِ هِيَ:", ["السُّكُونُ", "الْفَتْحَةُ", "الْكَسْرَةُ", "الضَّمَّةُ"], 0, { language: "AR" }),
+              ]),
+            ],
+    },
+    {
+      slug: "quran-tajweed",
+      subject: "القرآن الكريم والتجويد (Quran & Tajweed)",
+      language: "AR",
+      badge: "القرآن والتجويد",
+      description:
+        "Quranic Ayah comprehension, Tajweed rules (Idgham, Ikhfa, Madd), Surah memorization prompts & RTL MCQ.",
+      durationMinutes: 90,
+      sections: () => [
+        sec(0, "القسم الأول — التلاوة والتجويد", [
+          makeCreative(
+            0,
+            "﴿ اقْرَأْ بِاسْمِ رَبِّكَ الَّذِي خَلَقَ ۝ خَلَقَ الْإِنسَانَ مِنْ عَلَقٍ ۝ ﴾",
+            [
+              { label: "أ", prompt: "مِنْ أَيِّ سُورَةٍ هَاتَانِ الآيَتَانِ؟", marks: 2 },
+              { label: "ب", prompt: "اذْكُرْ مَعْنَى «عَلَقٍ» وَتَرْجِمِ الآيَتَيْنِ.", marks: 4 },
+              { label: "ج", prompt: "بَيِّنْ أَهَمِّيَّةَ الْقِرَاءَةِ وَالْكِتَابَةِ فِي ضَوْءِ الآيَةِ.", marks: 4 },
+            ],
+            { language: "AR", subLabelStyle: "ARABIC_ABJAD" }
+          ),
+        ]),
+        sec(1, "القسم الثاني — أحكام التجويد (الاختيار من متعدد)", [
+          makeMcq(0, "عَدَدُ حُرُوفِ الإِظْهَارِ الْحَلْقِيِّ:", ["٦", "٤", "١٥", "٢"], 0, { language: "AR" }),
+          makeMcq(1, "حُرُوفُ الْقَلْقَلَةِ مَجْمُوعَةٌ فِي كَلِمَةِ:", ["قُطْبُ جَدٍّ", "يَرْمَلُونَ", "أَبْجَدْ", "حُطِّي"], 0, { language: "AR" }),
+        ]),
+      ],
+    },
+  ];
+
+  if (classNum >= 6) {
+    list.push({
+      slug: "hadith-fiqh",
+      subject: "الحديث والفقه (Hadith & Fiqh)",
+      language: "AR",
+      badge: "الحديث والفقه",
+      description:
+        "Hadith Sanad/Matn questions, Fiqh rulings (Taharah, Salah, Zakah), and Arabic MCQs ready for Madrasa exams.",
+      durationMinutes: 90,
+      sections: () => [
+        sec(0, "القسم الأول — الحديث الشريف", [
+          makeWritten(
+            0,
+            "قَالَ رَسُولُ اللَّهِ ﷺ: «إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ» — اشْرَحِ الْحَدِيثَ الشَّرِيفَ مَعَ بَيَانِ أَهَمِّيَّةِ الإِخْلَاصِ.",
+            6
+          ),
+          makeWritten(1, "اذْكُرْ فَرَائِضَ الْوُضُوءِ وَشُرُوطَ الصَّلَاةِ.", 6),
+        ]),
+        sec(1, "القسم الثاني — الأسئلة الموضوعية", [
+          makeMcq(0, "عَدَدُ أَرْكَانِ الإِسْلَامِ:", ["٥", "٤", "٦", "٣"], 0, { language: "AR" }),
+          makeMcq(1, "حُكْمُ صَلَاةِ الْجُمُعَةِ عَلَى الرِّجَالِ الْمُكَلَّفِينَ:", ["فَرْضُ عَيْنٍ", "سُنَّةٌ", "مُسْتَحَبٌّ", "مُبَاحٌ"], 0, { language: "AR" }),
+        ]),
+      ],
+    });
+  }
+
+  return list;
+}
+
 function generateClass1To12Templates(): ResearchedPaperTemplate[] {
   const list: ResearchedPaperTemplate[] = [];
 
   for (let cls = 1; cls <= 12; cls += 1) {
-    const seeds =
+    const baseSeeds =
       cls <= 2
         ? getPrimaryLowerSubjects(cls)
         : cls <= 5
@@ -1286,10 +1427,15 @@ function generateClass1To12Templates(): ResearchedPaperTemplate[] {
         : cls <= 10
         ? getSecondarySubjects(cls)
         : getHigherSubjects(cls);
+    const seeds = [...baseSeeds, ...getArabicSubjectsForClass(cls)];
 
     seeds.forEach((seed) => {
-      const slug = seed.subject.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      const slug =
+        seed.slug || seed.subject.toLowerCase().replace(/[^a-z0-9]+/g, "-");
       const isBn = seed.language === "BN";
+      const isAr = seed.language === "AR";
+      const bnCls = toBanglaDigits(cls);
+      const arCls = toArabicDigits(cls);
       list.push({
         id: `cls-${cls}-${slug}`,
         name: `Class ${cls} — ${seed.subject}`,
@@ -1303,20 +1449,29 @@ function generateClass1To12Templates(): ResearchedPaperTemplate[] {
         build: (ctx) =>
           buildDoc({
             ctx,
-            title: isBn
-              ? `শ্রেণি ${cls} — ${seed.subject} প্রশ্নপত্র`
+            title: isAr
+              ? `الصف ${arCls} — ${seed.subject}`
+              : isBn
+              ? `শ্রেণি ${bnCls} — ${seed.subject} প্রশ্নপত্র`
               : `Class ${cls} ${seed.subject} Examination Paper`,
-            examTitle: isBn
-              ? `মূল্যায়ন পরীক্ষা — ${seed.subject} (শ্রেণি ${cls})`
+            examTitle: isAr
+              ? `الامتحان الفصلي — ${seed.subject} (الصف ${arCls})`
+              : isBn
+              ? `মূল্যায়ন পরীক্ষা — ${seed.subject} (শ্রেণি ${bnCls})`
               : `Term Examination — ${seed.subject} (Class ${cls})`,
-            className: isBn ? `শ্রেণি ${cls}` : `Class ${cls}`,
+            className: isAr ? `الصف ${arCls}` : isBn ? `শ্রেণি ${bnCls}` : `Class ${cls}`,
             subjectName: seed.subject,
             language: seed.language,
             difficulty: cls <= 5 ? "EASY" : cls <= 8 ? "MEDIUM" : "HARD",
             durationMinutes: seed.durationMinutes,
             instructions:
               seed.instructions ||
-              (isBn
+              (isAr
+                ? [
+                    "الأرقام الموجودة على الهامش تدل على الدرجة الكاملة.",
+                    "أجب عن جميع الأسئلة بخط واضح ومرتب.",
+                  ]
+                : isBn
                 ? [
                     "ডানপাশের সংখ্যা প্রশ্নের পূর্ণমান নির্দেশ করে।",
                     "সকল প্রশ্নের উত্তর স্পষ্টাক্ষরে লিখতে হবে।",

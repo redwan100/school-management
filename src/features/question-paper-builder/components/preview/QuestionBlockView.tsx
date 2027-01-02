@@ -12,9 +12,10 @@ import type {
 import { computeQuestionMarks, formatMarksValue } from "../../utils/marks-calculator";
 import { renderAcademicRichText } from "../../utils/math-renderer";
 import {
+  containsArabicScript,
+  formatLocalizedDigits,
   formatOptionLabel,
   formatOptionPrefix,
-  toBanglaDigits,
 } from "../../utils/numbering";
 import { cn } from "@/lib/utils";
 
@@ -140,10 +141,12 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
   onDeleteQuestion,
 }: QuestionBlockViewProps) {
   const isBn = language === "BN";
+  const isAr = language === "AR";
   const effectiveMarks = computeQuestionMarks(item);
-  const marksDisplay = isBn
-    ? toBanglaDigits(formatMarksValue(effectiveMarks))
-    : formatMarksValue(effectiveMarks);
+  const marksDisplay = formatLocalizedDigits(
+    formatMarksValue(effectiveMarks),
+    language
+  );
   const marksLabel = formatMarksBadge(
     marksDisplay,
     item.marksBadgeStyle,
@@ -172,6 +175,14 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
 
   const mainText =
     item.type === "CREATIVE" ? item.stemHtml || item.questionHtml : item.questionHtml;
+  const resolvedDir: "rtl" | "ltr" =
+    styleConfig.textDirection === "rtl"
+      ? "rtl"
+      : styleConfig.textDirection === "ltr"
+      ? "ltr"
+      : isAr || containsArabicScript(mainText)
+      ? "rtl"
+      : "ltr";
   const isGroupedCreativeWithoutStem =
     item.type === "CREATIVE" &&
     !mainText?.trim() &&
@@ -191,6 +202,7 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
 
   return (
     <article
+      dir={resolvedDir}
       onClick={() => onSelectQuestion?.(item.id)}
       style={{
         marginTop: `${styleConfig.spaceBeforeMm}mm`,
@@ -202,7 +214,7 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
         pageBreakInside: item.allowBreakInside ? "auto" : "avoid",
         position: "relative",
         ...boxStyle,
-        paddingRight: isFixedRightCol
+        paddingInlineEnd: isFixedRightCol
           ? "14mm"
           : (boxStyle.padding as string | undefined),
       }}
@@ -318,18 +330,27 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
               overflowWrap: "anywhere",
             }}
           >
-            <span style={{ fontWeight: 700, marginRight: "5px" }}>{resolvedNumber}</span>
+            <span style={{ fontWeight: 700, marginInlineEnd: "5px" }}>
+              {resolvedNumber}
+            </span>
             <span
               className="qpb-rich-html"
               dangerouslySetInnerHTML={{
-                __html: renderAcademicRichText(mainText || "Untitled question"),
+                __html: renderAcademicRichText(
+                  mainText ||
+                    (isAr
+                      ? "سؤال بدون نص"
+                      : isBn
+                      ? "প্রশ্ন লিখুন"
+                      : "Untitled question")
+                ),
               }}
             />
             {isInlineMarks && (
               <span
                 style={{
                   fontWeight: 600,
-                  marginLeft: "6px",
+                  marginInlineStart: "6px",
                   whiteSpace: "nowrap",
                   ...badgeVisualStyle,
                 }}
@@ -345,7 +366,7 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
                 fontWeight: 600,
                 whiteSpace: "nowrap",
                 flexShrink: 0,
-                marginLeft: "8px",
+                marginInlineStart: "8px",
                 ...badgeVisualStyle,
               }}
             >
@@ -359,10 +380,10 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
         <span
           style={{
             position: "absolute",
-            right: "2mm",
+            insetInlineEnd: "2mm",
             top: 0,
             width: "11mm",
-            textAlign: "right",
+            textAlign: resolvedDir === "rtl" ? "left" : "right",
             fontWeight: 600,
           }}
         >
@@ -383,7 +404,13 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
               fontSize: "0.9em",
             }}
           >
-            <strong>{isBn ? "শব্দভাণ্ডার: " : "Word Bank: "}</strong>
+            <strong>
+              {isAr
+                ? "بنك الكلمات: "
+                : isBn
+                ? "শব্দভাণ্ডার: "
+                : "Word Bank: "}
+            </strong>
             {item.fillInBlanks.wordBank.join("  •  ")}
           </div>
         )}
@@ -498,7 +525,7 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
         item.mcq.statements.length > 0 && (
           <div
             style={{
-              paddingLeft: `${Math.max(4, styleConfig.optionIndentMm)}mm`,
+              paddingInlineStart: `${Math.max(4, styleConfig.optionIndentMm)}mm`,
               marginTop: `${Math.max(1, styleConfig.optionGapYMm)}mm`,
               marginBottom: `${Math.max(1.5, styleConfig.optionGapYMm)}mm`,
             }}
@@ -507,7 +534,8 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
               {item.mcq.statements.map((st, sIdx) => {
                 const stLabel = formatOptionLabel(
                   sIdx,
-                  item.mcq!.statementLabelStyle || "ROMAN"
+                  item.mcq!.statementLabelStyle || "ROMAN",
+                  language
                 );
                 return (
                   <div
@@ -556,7 +584,7 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
       {item.type === "MCQ" && item.mcq && item.mcq.options.length > 0 && (
         <div
           style={{
-            paddingLeft: `${styleConfig.optionIndentMm}mm`,
+            paddingInlineStart: `${styleConfig.optionIndentMm}mm`,
             marginTop: `${styleConfig.optionGapYMm}mm`,
             columnGap: `${styleConfig.optionGapXMm}mm`,
             rowGap: `${styleConfig.optionGapYMm}mm`,
@@ -572,7 +600,11 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
           )}
         >
           {item.mcq.options.map((opt, idx) => {
-            const label = formatOptionLabel(idx, styleConfig.optionLabelStyle);
+            const label = formatOptionLabel(
+              idx,
+              styleConfig.optionLabelStyle,
+              language
+            );
             const highlightCorrect = showAnswerKey && opt.isCorrect;
             const isCircleBadge = styleConfig.optionPunctuation === "CIRCLE";
             return (
@@ -642,7 +674,7 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
           <div
             style={{
               flex: isGroupedCreativeWithoutStem ? 1 : undefined,
-              paddingLeft: isGroupedCreativeWithoutStem
+              paddingInlineStart: isGroupedCreativeWithoutStem
                 ? "0mm"
                 : `${styleConfig.optionIndentMm}mm`,
               marginTop: isGroupedCreativeWithoutStem
@@ -659,11 +691,13 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
           >
             {item.creative.subQuestions.map((sub, idx) => {
               const label =
-                sub.label || formatOptionLabel(idx, item.creative!.subLabelStyle);
+                sub.label ||
+                formatOptionLabel(idx, item.creative!.subLabelStyle, language);
               const subPunct = item.creative?.subPunctuation || "PAREN";
-              const subMarkText = isBn
-                ? toBanglaDigits(formatMarksValue(sub.marks))
-                : formatMarksValue(sub.marks);
+              const subMarkText = formatLocalizedDigits(
+                formatMarksValue(sub.marks),
+                language
+              );
               return (
                 <div key={sub.id}>
                   <div
@@ -675,7 +709,7 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
                     }}
                   >
                     <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-                      <span style={{ fontWeight: 600, marginRight: "5px" }}>
+                      <span style={{ fontWeight: 600, marginInlineEnd: "5px" }}>
                         {formatOptionPrefix(label, subPunct)}
                       </span>
                       <span
@@ -694,12 +728,14 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
                     <div
                       style={{
                         marginTop: "2px",
-                        paddingLeft: "14px",
+                        paddingInlineStart: "14px",
                         fontSize: "0.9em",
                         color: "#166534",
                       }}
                     >
-                      <strong>Ans:</strong>{" "}
+                      <strong>
+                        {isAr ? "الإجابة:" : isBn ? "উত্তর:" : "Ans:"}
+                      </strong>{" "}
                       <span
                         dangerouslySetInnerHTML={{
                           __html: renderAcademicRichText(sub.answerHtml),
@@ -778,42 +814,55 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
               </th>
             </tr>
           </thead>
-          <tbody>
-            {item.matching.pairs.map((pair, idx) => (
-              <tr key={pair.id}>
-                <td
-                  style={{
-                    padding: "4px 8px",
-                    border: item.matching!.showBorders
-                      ? `1px solid ${item.matching!.borderColor || "#cbd5e1"}`
-                      : "none",
-                  }}
-                >
-                  {idx + 1}.{" "}
-                  <span
-                    dangerouslySetInnerHTML={{
-                      __html: renderAcademicRichText(pair.leftHtml),
-                    }}
-                  />
-                </td>
-                <td
-                  style={{
-                    padding: "4px 8px",
-                    border: item.matching!.showBorders
-                      ? `1px solid ${item.matching!.borderColor || "#cbd5e1"}`
-                      : "none",
-                  }}
-                >
-                  ({String.fromCharCode(97 + idx)}){" "}
-                  <span
-                    dangerouslySetInnerHTML={{
-                      __html: renderAcademicRichText(pair.rightHtml),
-                    }}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
+            <tbody>
+              {item.matching.pairs.map((pair, idx) => {
+                const leftIdx = formatLocalizedDigits(idx + 1, language);
+                const rightLabel = formatOptionPrefix(
+                  formatOptionLabel(
+                    idx,
+                    isAr ? "ARABIC_ABJAD" : isBn ? "BANGLA_KA" : "LOWER_ALPHA",
+                    language
+                  ),
+                  "PAREN"
+                );
+                return (
+                  <tr key={pair.id}>
+                    <td
+                      style={{
+                        padding: "4px 8px",
+                        textAlign: resolvedDir === "rtl" ? "right" : "left",
+                        border: item.matching!.showBorders
+                          ? `1px solid ${item.matching!.borderColor || "#cbd5e1"}`
+                          : "none",
+                      }}
+                    >
+                      {leftIdx}.{" "}
+                      <span
+                        dangerouslySetInnerHTML={{
+                          __html: renderAcademicRichText(pair.leftHtml),
+                        }}
+                      />
+                    </td>
+                    <td
+                      style={{
+                        padding: "4px 8px",
+                        textAlign: resolvedDir === "rtl" ? "right" : "left",
+                        border: item.matching!.showBorders
+                          ? `1px solid ${item.matching!.borderColor || "#cbd5e1"}`
+                          : "none",
+                      }}
+                    >
+                      {rightLabel}{" "}
+                      <span
+                        dangerouslySetInnerHTML={{
+                          __html: renderAcademicRichText(pair.rightHtml),
+                        }}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
         </table>
       )}
 
@@ -822,13 +871,17 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
         <div
           style={{
             marginTop: "2px",
-            paddingLeft: `${styleConfig.optionIndentMm}mm`,
+            paddingInlineStart: `${styleConfig.optionIndentMm}mm`,
             fontSize: "0.9em",
             color: "#166534",
             fontWeight: 600,
           }}
         >
-          Answer: {item.trueFalse.correctValue ? "True" : "False"}
+          {isAr
+            ? `الإجابة: ${item.trueFalse.correctValue ? "صحيح (✓)" : "خطأ (✗)"}`
+            : isBn
+            ? `উত্তর: ${item.trueFalse.correctValue ? "সত্য" : "মিথ্যা"}`
+            : `Answer: ${item.trueFalse.correctValue ? "True" : "False"}`}
         </div>
       )}
 
@@ -839,13 +892,14 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
           <div
             style={{
               marginTop: "2px",
-              paddingLeft: `${styleConfig.optionIndentMm}mm`,
+              paddingInlineStart: `${styleConfig.optionIndentMm}mm`,
               fontSize: "0.9em",
               color: "#166534",
               fontWeight: 600,
             }}
           >
-            Answer: {item.fillInBlanks.acceptedAnswers.join(" / ")}
+            {isAr ? "الإجابة:" : isBn ? "উত্তর:" : "Answer:"}{" "}
+            {item.fillInBlanks.acceptedAnswers.join(" / ")}
           </div>
         )}
 
@@ -853,12 +907,12 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
         <div
           style={{
             marginTop: "2px",
-            paddingLeft: `${styleConfig.optionIndentMm}mm`,
+            paddingInlineStart: `${styleConfig.optionIndentMm}mm`,
             fontSize: "0.88em",
             color: "#15803d",
           }}
         >
-          <strong>Explanation:</strong>{" "}
+          <strong>{isAr ? "التوضيح:" : isBn ? "ব্যাখ্যা:" : "Explanation:"}</strong>{" "}
           <span
             dangerouslySetInnerHTML={{
               __html: renderAcademicRichText(item.answerExplanationHtml),

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Hind_Siliguri, Noto_Sans_Bengali } from "next/font/google";
+import { Amiri, Geist, Hind_Siliguri, Noto_Naskh_Arabic, Noto_Sans_Bengali } from "next/font/google";
 import "./globals.css";
 import ReduxProvider from "@/redux/provider";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -22,6 +22,18 @@ const notoSansBengali = Noto_Sans_Bengali({
 const hindSiliguri = Hind_Siliguri({
   variable: "--font-hind-siliguri",
   subsets: ["bengali", "latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const amiri = Amiri({
+  variable: "--font-amiri",
+  subsets: ["arabic", "latin"],
+  weight: ["400", "700"],
+});
+
+const notoNaskhArabic = Noto_Naskh_Arabic({
+  variable: "--font-noto-arabic",
+  subsets: ["arabic", "latin"],
   weight: ["400", "500", "600", "700"],
 });
 
@@ -50,7 +62,7 @@ export default async function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${notoSansBengali.variable} ${hindSiliguri.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${notoSansBengali.variable} ${hindSiliguri.variable} ${amiri.variable} ${notoNaskhArabic.variable} h-full antialiased`}
     >
       <head>
         <style
