@@ -1,27 +1,55 @@
 "use client";
 
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useDroppable } from "@dnd-kit/core";
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  Eye,
+  EyeOff,
   FilePlus2,
+  GripVertical,
   Minus,
   Plus,
   SplitSquareVertical,
+  Trash2,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { KubaiDuotonePrinter } from "@/components/icons/PrinterDuoIcon";
 import type {
+  ColumnCount,
+  ContentBlockKind,
   DividerStyle,
+  HeaderBlock,
+  HeaderBlockType,
   PaperSection,
   QuestionItem,
+  QuestionItemType,
   QuestionPaperDocument,
+  TextAlignMode,
 } from "../../types/paper.types";
 import { computeSectionMarks, formatMarksValue } from "../../utils/marks-calculator";
 import {
-  computeSectionStartIndices,
+  computeQuestionIndexMap,
   formatLocalizedDigits,
   formatQuestionNumber,
 } from "../../utils/numbering";
@@ -41,16 +69,46 @@ interface LivePaperCanvasProps {
   document: QuestionPaperDocument;
   paperMode: CanvasPaperMode;
   selectedQuestionId?: string | null;
+  highlightedBlockId?: string | null;
   onSelectQuestion?: (questionId: string) => void;
   onSelectHeaderBlock?: (blockId: string) => void;
+  onUpdateHeaderBlock?: (blockId: string, patch: Partial<HeaderBlock>) => void;
+  onMoveHeaderBlock?: (blockId: string, direction: "up" | "down") => void;
+  onAddHeaderBlock?: (blockType: HeaderBlockType) => void;
+  onDuplicateHeaderBlock?: (blockId: string) => void;
+  onDeleteHeaderBlock?: (blockId: string) => void;
   onMoveQuestion?: (sectionId: string, questionId: string, dir: "up" | "down") => void;
   onMoveQuestionToPage?: (
     sectionId: string,
     questionId: string,
     targetPage: number | undefined
   ) => void;
+  onMoveItemAnywhere?: (
+    sourceSectionId: string,
+    questionId: string,
+    targetSectionId: string,
+    targetIndex?: number,
+    targetPageNumber?: number
+  ) => void;
+  onInsertItemAnywhere?: (
+    questionType: QuestionItemType,
+    contentBlockKind?: ContentBlockKind,
+    targetSectionId?: string,
+    targetIndex?: number,
+    targetPageNumber?: number
+  ) => void;
+  onAlignQuestion?: (
+    sectionId: string,
+    questionId: string,
+    align: TextAlignMode
+  ) => void;
   onDuplicateQuestion?: (sectionId: string, questionId: string) => void;
   onDeleteQuestion?: (sectionId: string, questionId: string) => void;
+  onUpdateSection?: (sectionId: string, patch: Partial<PaperSection>) => void;
+  onMoveSectionStep?: (sectionId: string, direction: "up" | "down") => void;
+  onMoveSectionToPage?: (sectionId: string, targetPage?: number) => void;
+  onDuplicateSection?: (sectionId: string) => void;
+  onDeleteSection?: (sectionId: string) => void;
   onSetPageCount?: (pageCount: number) => void;
   onAutoDistributePages?: (pageCount: number) => void;
   onPrintCurrent?: () => void;
@@ -61,6 +119,7 @@ interface PositionedQuestionEntry {
   item: QuestionItem;
   indexInSection: number;
   indexInPaper: number;
+  indexInSectionItems: number;
 }
 
 interface PageSectionChunk {
@@ -78,7 +137,7 @@ function buildCanvasPages(
   sections: PaperSection[],
   requestedPageCount: number
 ): CanvasPageSlice[] {
-  const sectionStartIndices = computeSectionStartIndices(sections);
+  const indexMap = computeQuestionIndexMap(sections);
   const pageChunksMap = new Map<number, Map<string, PageSectionChunk>>();
   const seenSections = new Set<string>();
 
@@ -86,8 +145,6 @@ function buildCanvasPages(
   let maxPageUsed = 1;
 
   sections.forEach((section, sIdx) => {
-    const startIdx = sectionStartIndices[sIdx] ?? 0;
-
     if (section.pageNumber && section.pageNumber >= 1) {
       currentFlowPage = section.pageNumber;
     } else if (section.startOnNewPage && sIdx > 0) {
@@ -140,10 +197,12 @@ function buildCanvasPages(
         seenSections.add(section.id);
       }
 
+      const numPos = indexMap[item.id] ?? { indexInSection: 0, indexInPaper: 0 };
       secMap.get(section.id)!.items.push({
         item,
-        indexInSection: qIdx,
-        indexInPaper: startIdx + qIdx,
+        indexInSection: numPos.indexInSection,
+        indexInPaper: numPos.indexInPaper,
+        indexInSectionItems: qIdx,
       });
     });
   });
@@ -232,10 +291,293 @@ function resolveBorderLineCss(
   return `${px}px ${style} ${color}`;
 }
 
+const SECTION_QUICK_ADDS: Array<{
+  label: string;
+  questionType: QuestionItemType;
+  contentBlockKind?: ContentBlockKind;
+}> = [
+  { label: "+ MCQ", questionType: "MCQ" },
+  { label: "+ CQ", questionType: "CREATIVE" },
+  { label: "+ Short", questionType: "SHORT_WRITTEN" },
+  { label: "+ Text", questionType: "CONTENT_BLOCK", contentBlockKind: "TEXT" },
+  { label: "+ 2-Col", questionType: "CONTENT_BLOCK", contentBlockKind: "TWO_COLUMN" },
+  { label: "+ Line", questionType: "CONTENT_BLOCK", contentBlockKind: "DIVIDER" },
+  { label: "+ Spacer", questionType: "CONTENT_BLOCK", contentBlockKind: "SPACER" },
+  { label: "+ Sign", questionType: "CONTENT_BLOCK", contentBlockKind: "SIGNATURE_STRIP" },
+];
+
+function InteractiveSectionContainer({
+  section,
+  pageNumber,
+  totalPages,
+  showSectionHeader,
+  style,
+  children,
+  onUpdateSection,
+  onMoveSectionStep,
+  onMoveSectionToPage,
+  onDuplicateSection,
+  onDeleteSection,
+  onInsertIntoSection,
+}: {
+  section: PaperSection;
+  pageNumber: number;
+  totalPages: number;
+  showSectionHeader: boolean;
+  style: CSSProperties;
+  children: ReactNode;
+  onUpdateSection?: (sectionId: string, patch: Partial<PaperSection>) => void;
+  onMoveSectionStep?: (sectionId: string, direction: "up" | "down") => void;
+  onMoveSectionToPage?: (sectionId: string, targetPage?: number) => void;
+  onDuplicateSection?: (sectionId: string) => void;
+  onDeleteSection?: (sectionId: string) => void;
+  onInsertIntoSection?: (
+    sectionId: string,
+    questionType: QuestionItemType,
+    contentBlockKind?: ContentBlockKind
+  ) => void;
+}) {
+  const [secPageMenuOpen, setSecPageMenuOpen] = useState(false);
+
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setSortableRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: `canvas-sec:${section.id}`,
+    data: {
+      source: "canvas-section",
+      sectionId: section.id,
+      pageNumber,
+    },
+  });
+
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
+    id: `drop-sec:${section.id}:p${pageNumber}`,
+    data: {
+      targetType: "section",
+      sectionId: section.id,
+      pageNumber,
+    },
+  });
+
+  const setMergedRef = (el: HTMLElement | null) => {
+    setSortableRef(el);
+    setDropRef(el);
+  };
+
+  return (
+    <section
+      ref={setMergedRef}
+      style={{
+        ...style,
+        transform: CSS.Translate.toString(transform),
+        transition,
+      }}
+      className={cn(
+        "group/sec qpb-section relative rounded transition-all",
+        "hover:ring-1 hover:ring-sky-500/35 print:hover:ring-0",
+        isOver && "ring-2 ring-primary/70 bg-primary/5 print:ring-0 print:bg-transparent",
+        isDragging && "opacity-45 ring-2 ring-primary z-20"
+      )}
+    >
+      {/* Email-Builder Floating Section Control Strip (hidden during print) */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={cn(
+          "print:hidden transition-opacity absolute -top-3.5 left-1 z-20 flex flex-wrap items-center gap-0.5 rounded-md border border-sky-200 bg-white/95 px-1.5 py-0.5 shadow-sm text-slate-600",
+          secPageMenuOpen
+            ? "opacity-100"
+            : "opacity-0 group-hover/sec:opacity-100 focus-within:opacity-100"
+        )}
+      >
+        <button
+          type="button"
+          {...attributes}
+          {...listeners}
+          className="inline-flex items-center gap-1 pr-1 text-[9px] font-bold text-sky-700 hover:text-sky-900 cursor-grab active:cursor-grabbing"
+          title="Drag section to reorder"
+        >
+          <GripVertical className="h-3 w-3" />
+          <span className="max-w-[90px] truncate">
+            {section.showHeader === false ? "Freeform Block" : section.title}
+          </span>
+        </button>
+
+        {onUpdateSection && (
+          <div className="flex items-center border-x border-slate-200 px-1 gap-0.5">
+            {([1, 2, 3] as ColumnCount[]).map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => onUpdateSection(section.id, { columnCount: c })}
+                className={cn(
+                  "px-1 rounded text-[9px] font-bold cursor-pointer",
+                  (section.columnCount || 1) === c
+                    ? "bg-sky-600 text-white"
+                    : "hover:bg-slate-100"
+                )}
+                title={`${c} Column Layout`}
+              >
+                {c}C
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSection(section.id, { showHeader: !showSectionHeader })
+              }
+              className="p-0.5 hover:text-sky-700 cursor-pointer ml-0.5"
+              title={showSectionHeader ? "Hide section header" : "Show section header"}
+            >
+              {showSectionHeader ? (
+                <Eye className="h-3 w-3" />
+              ) : (
+                <EyeOff className="h-3 w-3 text-amber-600" />
+              )}
+            </button>
+          </div>
+        )}
+
+        {onMoveSectionStep && (
+          <>
+            <button
+              type="button"
+              onClick={() => onMoveSectionStep(section.id, "up")}
+              className="p-0.5 hover:text-slate-950 cursor-pointer"
+              title="Move section up"
+            >
+              <ArrowUp className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onMoveSectionStep(section.id, "down")}
+              className="p-0.5 hover:text-slate-950 cursor-pointer"
+              title="Move section down"
+            >
+              <ArrowDown className="h-3 w-3" />
+            </button>
+          </>
+        )}
+
+        {onMoveSectionToPage && (
+          <Popover open={secPageMenuOpen} onOpenChange={setSecPageMenuOpen}>
+            <PopoverTrigger
+              className="px-1 py-0.5 rounded hover:bg-slate-100 text-[9px] font-bold text-slate-700 cursor-pointer"
+              title="Move entire section to another page"
+            >
+              P{pageNumber}
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-44 p-1.5 rounded-xl space-y-1">
+              <div className="text-[10px] font-bold uppercase text-muted-foreground px-1">
+                Move Section to Page
+              </div>
+              <div className="flex flex-wrap gap-1 px-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onMoveSectionToPage(section.id, undefined);
+                    setSecPageMenuOpen(false);
+                  }}
+                  className="rounded border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-muted cursor-pointer"
+                >
+                  Auto
+                </button>
+                {Array.from({ length: Math.max(totalPages, 1) }, (_, idx) => idx + 1).map(
+                  (pg) => (
+                    <button
+                      key={pg}
+                      type="button"
+                      onClick={() => {
+                        onMoveSectionToPage(section.id, pg);
+                        setSecPageMenuOpen(false);
+                      }}
+                      className={cn(
+                        "rounded border px-2 py-0.5 text-[10px] font-semibold cursor-pointer",
+                        pg === pageNumber
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border hover:bg-muted"
+                      )}
+                    >
+                      P{pg}
+                    </button>
+                  )
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onMoveSectionToPage(section.id, totalPages + 1);
+                    setSecPageMenuOpen(false);
+                  }}
+                  className="rounded border border-dashed border-primary/50 px-2 py-0.5 text-[10px] font-semibold text-primary hover:bg-primary/10 cursor-pointer"
+                >
+                  + Page {totalPages + 1}
+                </button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        )}
+
+        {onDuplicateSection && (
+          <button
+            type="button"
+            onClick={() => onDuplicateSection(section.id)}
+            className="p-0.5 hover:text-slate-950 cursor-pointer"
+            title="Duplicate section"
+          >
+            <Copy className="h-3 w-3" />
+          </button>
+        )}
+        {onDeleteSection && (
+          <button
+            type="button"
+            onClick={() => onDeleteSection(section.id)}
+            className="p-0.5 hover:text-red-600 cursor-pointer"
+            title="Delete section"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+
+      {children}
+
+      {/* Section Inline Quick Add Strip (hidden on print) */}
+      {onInsertIntoSection && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="print:hidden opacity-0 group-hover/sec:opacity-100 focus-within:opacity-100 transition-opacity flex flex-wrap items-center justify-center gap-1 pt-1.5 mt-1 border-t border-dashed border-sky-200/80"
+        >
+          {SECTION_QUICK_ADDS.map((quick) => (
+            <button
+              key={`${section.id}-qa-${quick.label}`}
+              type="button"
+              onClick={() =>
+                onInsertIntoSection(
+                  section.id,
+                  quick.questionType,
+                  quick.contentBlockKind
+                )
+              }
+              className="rounded-full border border-slate-200 bg-white/90 px-2 py-0.5 text-[9px] font-semibold text-slate-600 hover:border-primary/50 hover:text-primary cursor-pointer"
+            >
+              {quick.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 interface PageSheetProps {
   pageNumber: number;
   totalPages: number;
   chunks: PageSectionChunk[];
+  allSections: Array<{ id: string; title: string }>;
   widthMm: number;
   heightMm: number;
   fontFamily: string;
@@ -243,12 +585,42 @@ interface PageSheetProps {
   document: QuestionPaperDocument;
   showAnswerKey: boolean;
   selectedQuestionId?: string | null;
+  highlightedBlockId?: string | null;
   onSelectQuestion?: (questionId: string) => void;
   onSelectHeaderBlock?: (blockId: string) => void;
+  onUpdateHeaderBlock?: (blockId: string, patch: Partial<HeaderBlock>) => void;
+  onMoveHeaderBlock?: (blockId: string, direction: "up" | "down") => void;
+  onAddHeaderBlock?: (blockType: HeaderBlockType) => void;
+  onDuplicateHeaderBlock?: (blockId: string) => void;
+  onDeleteHeaderBlock?: (blockId: string) => void;
   onMoveQuestion?: (sectionId: string, questionId: string, dir: "up" | "down") => void;
   onMoveToPage?: (sectionId: string, questionId: string, targetPage: number) => void;
+  onMoveItemAnywhere?: (
+    sourceSectionId: string,
+    questionId: string,
+    targetSectionId: string,
+    targetIndex?: number,
+    targetPageNumber?: number
+  ) => void;
+  onInsertItemAnywhere?: (
+    questionType: QuestionItemType,
+    contentBlockKind?: ContentBlockKind,
+    targetSectionId?: string,
+    targetIndex?: number,
+    targetPageNumber?: number
+  ) => void;
+  onAlignQuestion?: (
+    sectionId: string,
+    questionId: string,
+    align: TextAlignMode
+  ) => void;
   onDuplicateQuestion?: (sectionId: string, questionId: string) => void;
   onDeleteQuestion?: (sectionId: string, questionId: string) => void;
+  onUpdateSection?: (sectionId: string, patch: Partial<PaperSection>) => void;
+  onMoveSectionStep?: (sectionId: string, direction: "up" | "down") => void;
+  onMoveSectionToPage?: (sectionId: string, targetPage?: number) => void;
+  onDuplicateSection?: (sectionId: string) => void;
+  onDeleteSection?: (sectionId: string) => void;
   onAddPage?: () => void;
 }
 
@@ -256,6 +628,7 @@ function PageSheet({
   pageNumber,
   totalPages,
   chunks,
+  allSections,
   widthMm,
   heightMm,
   fontFamily,
@@ -263,12 +636,26 @@ function PageSheet({
   document,
   showAnswerKey,
   selectedQuestionId,
+  highlightedBlockId,
   onSelectQuestion,
   onSelectHeaderBlock,
+  onUpdateHeaderBlock,
+  onMoveHeaderBlock,
+  onAddHeaderBlock,
+  onDuplicateHeaderBlock,
+  onDeleteHeaderBlock,
   onMoveQuestion,
   onMoveToPage,
+  onMoveItemAnywhere,
+  onInsertItemAnywhere,
+  onAlignQuestion,
   onDuplicateQuestion,
   onDeleteQuestion,
+  onUpdateSection,
+  onMoveSectionStep,
+  onMoveSectionToPage,
+  onDuplicateSection,
+  onDeleteSection,
   onAddPage,
 }: PageSheetProps) {
   const { layoutConfig, metadata, headerBlocks } = document;
@@ -277,6 +664,14 @@ function PageSheet({
   const isRtl = isAr || layoutConfig.defaults.textDirection === "rtl";
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const [fillPct, setFillPct] = useState<number>(0);
+
+  const { setNodeRef: setPageDropRef, isOver: isPageOver } = useDroppable({
+    id: `drop-page:${pageNumber}`,
+    data: {
+      targetType: "page",
+      pageNumber,
+    },
+  });
 
   useEffect(() => {
     const el = sheetRef.current;
@@ -352,9 +747,15 @@ function PageSheet({
 
       {/* Physical Sheet */}
       <div
-        ref={sheetRef}
+        ref={(el) => {
+          sheetRef.current = el;
+          setPageDropRef(el);
+        }}
         dir={isRtl ? "rtl" : "ltr"}
-        className="qpb-print-sheet relative shadow-xl print:shadow-none"
+        className={cn(
+          "qpb-print-sheet relative shadow-xl print:shadow-none transition-shadow",
+          isPageOver && "ring-4 ring-primary/45 print:ring-0"
+        )}
         style={{
           width: `${widthMm}mm`,
           minHeight: `${heightMm}mm`,
@@ -478,175 +879,184 @@ function PageSheet({
               metadata={metadata}
               headerBlocks={headerBlocks}
               headerStyle={layoutConfig.headerStyle}
+              highlightedBlockId={highlightedBlockId}
               onSelectHeaderBlock={onSelectHeaderBlock}
+              onUpdateHeaderBlock={onUpdateHeaderBlock}
+              onMoveHeaderBlock={onMoveHeaderBlock}
+              onAddHeaderBlock={onAddHeaderBlock}
+              onDuplicateHeaderBlock={onDuplicateHeaderBlock}
+              onDeleteHeaderBlock={onDeleteHeaderBlock}
             />
           )}
 
           <div className="space-y-4 flex-1">
-            {chunks.length === 0 && pageNumber > 1 && (
-              <div className="print:hidden rounded-xl border-2 border-dashed border-slate-300 p-8 text-center text-xs text-slate-500">
-                Page {pageNumber} is ready. Hover any question on previous pages and
-                click the right arrow (→) or use Section/Question{" "}
-                <strong>Page Placement</strong> to place content here.
+            {chunks.length === 0 && (
+              <div
+                className={cn(
+                  "print:hidden rounded-xl border-2 border-dashed p-6 text-center space-y-2.5 transition-colors",
+                  isPageOver
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-slate-300 text-slate-500"
+                )}
+              >
+                <p className="text-xs font-semibold">
+                  {pageNumber === 1
+                    ? "Drop any Block or Question from the left Blocks Palette here — or add below:"
+                    : `Page ${pageNumber} Drop Zone — drag any question/block here or add below:`}
+                </p>
+                {onInsertItemAnywhere && (
+                  <div className="flex flex-wrap justify-center gap-1.5">
+                    {SECTION_QUICK_ADDS.map((quick) => (
+                      <button
+                        key={`empty-p${pageNumber}-${quick.label}`}
+                        type="button"
+                        onClick={() =>
+                          onInsertItemAnywhere(
+                            quick.questionType,
+                            quick.contentBlockKind,
+                            "__NEW_FREEFORM__",
+                            undefined,
+                            pageNumber > 1 ? pageNumber : undefined
+                          )
+                        }
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-primary hover:text-primary cursor-pointer"
+                      >
+                        {quick.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
-            {chunks.map(({ section, showSectionHeader, items }) => {
-              const sectionCols = section.columnCount ?? layoutConfig.columnCount;
-              const sectionGap = section.columnGapMm ?? layoutConfig.columnGapMm;
-              const showDivider = section.columnDivider ?? layoutConfig.columnDivider;
-              const colRuleWidth =
-                section.columnDividerWidthPx ??
-                layoutConfig.columnDividerWidthPx ??
-                1;
-              const colRuleColor =
-                section.columnDividerColor ||
-                layoutConfig.columnDividerColor ||
-                "#cbd5e1";
-              const colRuleStyle =
-                section.columnDividerStyle ||
-                layoutConfig.columnDividerStyle ||
-                "solid";
-              const resolvedColRuleWidth =
-                colRuleStyle === "double" ? Math.max(3, colRuleWidth) : colRuleWidth;
+            <SortableContext
+              items={chunks.map((c) => `canvas-sec:${c.section.id}`)}
+              strategy={verticalListSortingStrategy}
+            >
+              {chunks.map(({ section, showSectionHeader, items }) => {
+                const sectionCols = section.columnCount ?? layoutConfig.columnCount;
+                const sectionGap = section.columnGapMm ?? layoutConfig.columnGapMm;
+                const showDivider = section.columnDivider ?? layoutConfig.columnDivider;
+                const colRuleWidth =
+                  section.columnDividerWidthPx ??
+                  layoutConfig.columnDividerWidthPx ??
+                  1;
+                const colRuleColor =
+                  section.columnDividerColor ||
+                  layoutConfig.columnDividerColor ||
+                  "#cbd5e1";
+                const colRuleStyle =
+                  section.columnDividerStyle ||
+                  layoutConfig.columnDividerStyle ||
+                  "solid";
+                const resolvedColRuleWidth =
+                  colRuleStyle === "double" ? Math.max(3, colRuleWidth) : colRuleWidth;
 
-              const sectionMarks = computeSectionMarks(section);
-              const marksStr = formatLocalizedDigits(
-                formatMarksValue(sectionMarks),
-                metadata.language
-              );
+                const sectionMarks = computeSectionMarks(section);
+                const marksStr = formatLocalizedDigits(
+                  formatMarksValue(sectionMarks),
+                  metadata.language
+                );
 
-              const columnBodyStyle: CSSProperties = {
-                ...(sectionCols > 1
-                  ? {
-                      columnCount: sectionCols,
-                      columnGap: `${sectionGap}mm`,
-                      columnRule: showDivider
-                        ? `${resolvedColRuleWidth}px ${colRuleStyle} ${colRuleColor}`
-                        : undefined,
+                const columnBodyStyle: CSSProperties = {
+                  ...(sectionCols > 1
+                    ? {
+                        columnCount: sectionCols,
+                        columnGap: `${sectionGap}mm`,
+                        columnRule: showDivider
+                          ? `${resolvedColRuleWidth}px ${colRuleStyle} ${colRuleColor}`
+                          : undefined,
+                      }
+                    : {}),
+                  marginTop:
+                    section.contentMarginTopMm !== undefined
+                      ? `${section.contentMarginTopMm}mm`
+                      : undefined,
+                  marginBottom:
+                    section.contentMarginBottomMm !== undefined
+                      ? `${section.contentMarginBottomMm}mm`
+                      : undefined,
+                  paddingTop:
+                    section.contentPaddingTopMm !== undefined
+                      ? `${section.contentPaddingTopMm}mm`
+                      : undefined,
+                  paddingRight:
+                    section.contentPaddingRightMm !== undefined
+                      ? `${section.contentPaddingRightMm}mm`
+                      : undefined,
+                  paddingBottom:
+                    section.contentPaddingBottomMm !== undefined
+                      ? `${section.contentPaddingBottomMm}mm`
+                      : undefined,
+                  paddingLeft:
+                    section.contentPaddingLeftMm !== undefined
+                      ? `${section.contentPaddingLeftMm}mm`
+                      : undefined,
+                };
+
+                const headerBorderCss = resolveBorderLineCss(
+                  section.headerBorderStyle || "none",
+                  section.headerBorderWidthPx || 1,
+                  section.headerBorderColor || "#cbd5e1"
+                );
+                const sectionBoxStyle = resolveSectionBoxStyle(section);
+                const showMarks =
+                  section.showSectionMarks !== false && sectionMarks > 0;
+                const sectionMarksText = section.sectionMarksLabel?.trim()
+                  ? section.sectionMarksLabel.trim()
+                  : isAr
+                  ? `الدرجة: ${marksStr}`
+                  : isBn
+                  ? `মান: ${marksStr}`
+                  : `Marks: ${marksStr}`;
+
+                return (
+                  <InteractiveSectionContainer
+                    key={`${pageNumber}-${section.id}`}
+                    section={section}
+                    pageNumber={pageNumber}
+                    totalPages={totalPages}
+                    showSectionHeader={showSectionHeader}
+                    style={{
+                      ...sectionBoxStyle,
+                      marginTop:
+                        showSectionHeader && section.marginTopMm !== undefined
+                          ? `${section.marginTopMm}mm`
+                          : undefined,
+                      marginBottom:
+                        section.marginBottomMm !== undefined
+                          ? `${section.marginBottomMm}mm`
+                          : undefined,
+                    }}
+                    onUpdateSection={onUpdateSection}
+                    onMoveSectionStep={onMoveSectionStep}
+                    onMoveSectionToPage={onMoveSectionToPage}
+                    onDuplicateSection={onDuplicateSection}
+                    onDeleteSection={onDeleteSection}
+                    onInsertIntoSection={
+                      onInsertItemAnywhere
+                        ? (secId, qType, blkKind) =>
+                            onInsertItemAnywhere(
+                              qType,
+                              blkKind,
+                              secId,
+                              undefined,
+                              pageNumber > 1 ? pageNumber : undefined
+                            )
+                        : undefined
                     }
-                  : {}),
-                marginTop:
-                  section.contentMarginTopMm !== undefined
-                    ? `${section.contentMarginTopMm}mm`
-                    : undefined,
-                marginBottom:
-                  section.contentMarginBottomMm !== undefined
-                    ? `${section.contentMarginBottomMm}mm`
-                    : undefined,
-                paddingTop:
-                  section.contentPaddingTopMm !== undefined
-                    ? `${section.contentPaddingTopMm}mm`
-                    : undefined,
-                paddingRight:
-                  section.contentPaddingRightMm !== undefined
-                    ? `${section.contentPaddingRightMm}mm`
-                    : undefined,
-                paddingBottom:
-                  section.contentPaddingBottomMm !== undefined
-                    ? `${section.contentPaddingBottomMm}mm`
-                    : undefined,
-                paddingLeft:
-                  section.contentPaddingLeftMm !== undefined
-                    ? `${section.contentPaddingLeftMm}mm`
-                    : undefined,
-              };
-
-              const headerBorderCss = resolveBorderLineCss(
-                section.headerBorderStyle || "none",
-                section.headerBorderWidthPx || 1,
-                section.headerBorderColor || "#cbd5e1"
-              );
-              const sectionBoxStyle = resolveSectionBoxStyle(section);
-              const showMarks = section.showSectionMarks !== false;
-              const sectionMarksText = section.sectionMarksLabel?.trim()
-                ? section.sectionMarksLabel.trim()
-                : isAr
-                ? `الدرجة: ${marksStr}`
-                : isBn
-                ? `মান: ${marksStr}`
-                : `Marks: ${marksStr}`;
-
-              return (
-                <section
-                  key={`${pageNumber}-${section.id}`}
-                  style={{
-                    ...sectionBoxStyle,
-                    marginTop:
-                      showSectionHeader && section.marginTopMm !== undefined
-                        ? `${section.marginTopMm}mm`
-                        : undefined,
-                    marginBottom:
-                      section.marginBottomMm !== undefined
-                        ? `${section.marginBottomMm}mm`
-                        : undefined,
-                  }}
-                  className="qpb-section"
-                >
-                  {showSectionHeader &&
-                    (section.headerLayout === "centered-stacked" ? (
-                      <div
-                        style={{
-                          textAlign: "center",
-                          borderBottom: headerBorderCss,
-                          backgroundColor: section.headerBackgroundColor || undefined,
-                          paddingBottom: headerBorderCss ? "3px" : undefined,
-                          marginBottom: "2.5mm",
-                        }}
-                      >
-                        <h3
+                  >
+                    {showSectionHeader &&
+                      (section.headerLayout === "centered-stacked" ? (
+                        <div
                           style={{
-                            fontSize: `${
-                              section.titleFontSizePt ||
-                              layoutConfig.defaults.fontSizePt + 1
-                            }pt`,
-                            fontWeight: 700,
-                            color: section.titleColor || undefined,
-                            margin: 0,
+                            textAlign: "center",
+                            borderBottom: headerBorderCss,
+                            backgroundColor: section.headerBackgroundColor || undefined,
+                            paddingBottom: headerBorderCss ? "3px" : undefined,
+                            marginBottom: "2.5mm",
                           }}
                         >
-                          {section.title}
-                        </h3>
-                        {section.subtitle && (
-                          <div
-                            style={{
-                              fontSize: `${Math.max(
-                                9,
-                                layoutConfig.defaults.fontSizePt - 0.5
-                              )}pt`,
-                              color: section.titleColor || "#334155",
-                              marginTop: "1px",
-                            }}
-                          >
-                            {section.subtitle}
-                          </div>
-                        )}
-                        {showMarks && (
-                          <div
-                            style={{
-                              fontSize: `${layoutConfig.defaults.fontSizePt}pt`,
-                              fontWeight: 600,
-                              color: section.titleColor || "#334155",
-                              marginTop: "1px",
-                            }}
-                          >
-                            {sectionMarksText}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "baseline",
-                          justifyContent: "space-between",
-                          borderBottom: headerBorderCss,
-                          backgroundColor: section.headerBackgroundColor || undefined,
-                          paddingBottom: headerBorderCss ? "2px" : undefined,
-                          marginBottom: "2mm",
-                        }}
-                      >
-                        <div>
                           <h3
                             style={{
                               fontSize: `${
@@ -664,106 +1074,209 @@ function PageSheet({
                             <div
                               style={{
                                 fontSize: `${Math.max(
-                                  8.5,
-                                  layoutConfig.defaults.fontSizePt - 0.8
+                                  9,
+                                  layoutConfig.defaults.fontSizePt - 0.5
                                 )}pt`,
-                                color: section.titleColor || "#475569",
+                                color: section.titleColor || "#334155",
+                                marginTop: "1px",
                               }}
                             >
                               {section.subtitle}
                             </div>
                           )}
+                          {showMarks && (
+                            <div
+                              style={{
+                                fontSize: `${layoutConfig.defaults.fontSizePt}pt`,
+                                fontWeight: 600,
+                                color: section.titleColor || "#334155",
+                                marginTop: "1px",
+                              }}
+                            >
+                              {sectionMarksText}
+                            </div>
+                          )}
                         </div>
-                        {showMarks && (
-                          <span
-                            style={{
-                              fontSize: `${layoutConfig.defaults.fontSizePt}pt`,
-                              fontWeight: 600,
-                              color: section.titleColor || "#334155",
-                            }}
-                          >
-                            {sectionMarksText}
-                          </span>
+                      ) : (
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "baseline",
+                            justifyContent: "space-between",
+                            borderBottom: headerBorderCss,
+                            backgroundColor: section.headerBackgroundColor || undefined,
+                            paddingBottom: headerBorderCss ? "2px" : undefined,
+                            marginBottom: "2mm",
+                          }}
+                        >
+                          <div>
+                            <h3
+                              style={{
+                                fontSize: `${
+                                  section.titleFontSizePt ||
+                                  layoutConfig.defaults.fontSizePt + 1
+                                }pt`,
+                                fontWeight: 700,
+                                color: section.titleColor || undefined,
+                                margin: 0,
+                              }}
+                            >
+                              {section.title}
+                            </h3>
+                            {section.subtitle && (
+                              <div
+                                style={{
+                                  fontSize: `${Math.max(
+                                    8.5,
+                                    layoutConfig.defaults.fontSizePt - 0.8
+                                  )}pt`,
+                                  color: section.titleColor || "#475569",
+                                }}
+                              >
+                                {section.subtitle}
+                              </div>
+                            )}
+                          </div>
+                          {showMarks && (
+                            <span
+                              style={{
+                                fontSize: `${layoutConfig.defaults.fontSizePt}pt`,
+                                fontWeight: 600,
+                                color: section.titleColor || "#334155",
+                              }}
+                            >
+                              {sectionMarksText}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+
+                    {showSectionHeader && section.instructions && (
+                      <p
+                        style={{
+                          fontSize: `${Math.max(
+                            8.5,
+                            layoutConfig.defaults.fontSizePt - 0.8
+                          )}pt`,
+                          fontStyle: "italic",
+                          color: section.instructionsColor || "#475569",
+                          marginBottom: "2.5mm",
+                          textAlign: resolveEffectiveStyle(
+                            layoutConfig.defaults,
+                            section.styleOverrides
+                          ).instructionAlign,
+                        }}
+                      >
+                        {section.instructions}
+                      </p>
+                    )}
+
+                    <SortableContext
+                      items={items.map((entry) => `canvas-q:${entry.item.id}`)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      <div style={columnBodyStyle}>
+                        {items.map(
+                          ({
+                            item,
+                            indexInSection,
+                            indexInPaper,
+                            indexInSectionItems,
+                          }) => {
+                            const eff = resolveEffectiveStyle(
+                              layoutConfig.defaults,
+                              section.styleOverrides,
+                              item.styleOverrides
+                            );
+                            const displayNumber =
+                              item.type === "CONTENT_BLOCK"
+                                ? ""
+                                : formatQuestionNumber(
+                                    indexInPaper,
+                                    indexInSection,
+                                    section,
+                                    eff.numberPrefix,
+                                    eff.numberSuffix,
+                                    metadata.language
+                                  );
+
+                            return (
+                              <QuestionBlockView
+                                key={item.id}
+                                sectionId={section.id}
+                                item={item}
+                                indexInSectionItems={indexInSectionItems}
+                                displayNumber={displayNumber}
+                                styleConfig={eff}
+                                language={metadata.language}
+                                showAnswerKey={showAnswerKey}
+                                showQuestionMarks={section.showQuestionMarks !== false}
+                                currentPage={pageNumber}
+                                totalPages={totalPages}
+                                allSections={allSections}
+                                isSelected={selectedQuestionId === item.id}
+                                onSelectQuestion={onSelectQuestion}
+                                onMoveQuestion={
+                                  onMoveQuestion
+                                    ? (qId, dir) => onMoveQuestion(section.id, qId, dir)
+                                    : undefined
+                                }
+                                onMoveToPage={
+                                  onMoveToPage
+                                    ? (qId, targetPg) =>
+                                        onMoveToPage(section.id, qId, targetPg)
+                                    : undefined
+                                }
+                                onMoveToAnywhere={
+                                  onMoveItemAnywhere
+                                    ? (qId, targetSecId, targetIdx, targetPg) =>
+                                        onMoveItemAnywhere(
+                                          section.id,
+                                          qId,
+                                          targetSecId,
+                                          targetIdx,
+                                          targetPg
+                                        )
+                                    : undefined
+                                }
+                                onAlignChange={
+                                  onAlignQuestion
+                                    ? (qId, align) =>
+                                        onAlignQuestion(section.id, qId, align)
+                                    : undefined
+                                }
+                                onInsertAfter={
+                                  onInsertItemAnywhere
+                                    ? (qType, blkKind) =>
+                                        onInsertItemAnywhere(
+                                          qType,
+                                          blkKind,
+                                          section.id,
+                                          indexInSectionItems + 1,
+                                          pageNumber > 1 ? pageNumber : undefined
+                                        )
+                                    : undefined
+                                }
+                                onDuplicateQuestion={
+                                  onDuplicateQuestion
+                                    ? (qId) => onDuplicateQuestion(section.id, qId)
+                                    : undefined
+                                }
+                                onDeleteQuestion={
+                                  onDeleteQuestion
+                                    ? (qId) => onDeleteQuestion(section.id, qId)
+                                    : undefined
+                                }
+                              />
+                            );
+                          }
                         )}
                       </div>
-                    ))}
-
-                  {showSectionHeader && section.instructions && (
-                    <p
-                      style={{
-                        fontSize: `${Math.max(
-                          8.5,
-                          layoutConfig.defaults.fontSizePt - 0.8
-                        )}pt`,
-                        fontStyle: "italic",
-                        color: section.instructionsColor || "#475569",
-                        marginBottom: "2.5mm",
-                        textAlign: resolveEffectiveStyle(
-                          layoutConfig.defaults,
-                          section.styleOverrides
-                        ).instructionAlign,
-                      }}
-                    >
-                      {section.instructions}
-                    </p>
-                  )}
-
-                  <div style={columnBodyStyle}>
-                    {items.map(({ item, indexInSection, indexInPaper }) => {
-                      const eff = resolveEffectiveStyle(
-                        layoutConfig.defaults,
-                        section.styleOverrides,
-                        item.styleOverrides
-                      );
-                      const displayNumber = formatQuestionNumber(
-                        indexInPaper,
-                        indexInSection,
-                        section,
-                        eff.numberPrefix,
-                        eff.numberSuffix,
-                        metadata.language
-                      );
-
-                      return (
-                        <QuestionBlockView
-                          key={item.id}
-                          item={item}
-                          displayNumber={displayNumber}
-                          styleConfig={eff}
-                          language={metadata.language}
-                          showAnswerKey={showAnswerKey}
-                          showQuestionMarks={section.showQuestionMarks !== false}
-                          currentPage={pageNumber}
-                          isSelected={selectedQuestionId === item.id}
-                          onSelectQuestion={onSelectQuestion}
-                          onMoveQuestion={
-                            onMoveQuestion
-                              ? (qId, dir) => onMoveQuestion(section.id, qId, dir)
-                              : undefined
-                          }
-                          onMoveToPage={
-                            onMoveToPage
-                              ? (qId, targetPg) =>
-                                  onMoveToPage(section.id, qId, targetPg)
-                              : undefined
-                          }
-                          onDuplicateQuestion={
-                            onDuplicateQuestion
-                              ? (qId) => onDuplicateQuestion(section.id, qId)
-                              : undefined
-                          }
-                          onDeleteQuestion={
-                            onDeleteQuestion
-                              ? (qId) => onDeleteQuestion(section.id, qId)
-                              : undefined
-                          }
-                        />
-                      );
-                    })}
-                  </div>
-                </section>
-              );
-            })}
+                    </SortableContext>
+                  </InteractiveSectionContainer>
+                );
+              })}
+            </SortableContext>
           </div>
 
           {/* Customizable Footer per Physical Page */}
@@ -802,12 +1315,26 @@ export function LivePaperCanvas({
   document,
   paperMode,
   selectedQuestionId,
+  highlightedBlockId,
   onSelectQuestion,
   onSelectHeaderBlock,
+  onUpdateHeaderBlock,
+  onMoveHeaderBlock,
+  onAddHeaderBlock,
+  onDuplicateHeaderBlock,
+  onDeleteHeaderBlock,
   onMoveQuestion,
   onMoveQuestionToPage,
+  onMoveItemAnywhere,
+  onInsertItemAnywhere,
+  onAlignQuestion,
   onDuplicateQuestion,
   onDeleteQuestion,
+  onUpdateSection,
+  onMoveSectionStep,
+  onMoveSectionToPage,
+  onDuplicateSection,
+  onDeleteSection,
   onSetPageCount,
   onAutoDistributePages,
   onPrintCurrent,
@@ -834,6 +1361,10 @@ export function LivePaperCanvas({
     [sections, requestedPageCount]
   );
   const totalPages = pageSlices.length;
+  const allSectionsSummary = useMemo(
+    () => sections.map((s) => ({ id: s.id, title: s.title })),
+    [sections]
+  );
 
   const handleMoveQuestionToPage = (
     sectionId: string,
@@ -975,6 +1506,7 @@ export function LivePaperCanvas({
                 pageNumber={slice.pageNumber}
                 totalPages={totalPages}
                 chunks={slice.chunks}
+                allSections={allSectionsSummary}
                 widthMm={widthMm}
                 heightMm={heightMm}
                 fontFamily={fontFamily}
@@ -982,12 +1514,26 @@ export function LivePaperCanvas({
                 document={document}
                 showAnswerKey={showAnswerKey}
                 selectedQuestionId={selectedQuestionId}
+                highlightedBlockId={highlightedBlockId}
                 onSelectQuestion={onSelectQuestion}
                 onSelectHeaderBlock={onSelectHeaderBlock}
+                onUpdateHeaderBlock={onUpdateHeaderBlock}
+                onMoveHeaderBlock={onMoveHeaderBlock}
+                onAddHeaderBlock={onAddHeaderBlock}
+                onDuplicateHeaderBlock={onDuplicateHeaderBlock}
+                onDeleteHeaderBlock={onDeleteHeaderBlock}
                 onMoveQuestion={onMoveQuestion}
                 onMoveToPage={handleMoveQuestionToPage}
+                onMoveItemAnywhere={onMoveItemAnywhere}
+                onInsertItemAnywhere={onInsertItemAnywhere}
+                onAlignQuestion={onAlignQuestion}
                 onDuplicateQuestion={onDuplicateQuestion}
                 onDeleteQuestion={onDeleteQuestion}
+                onUpdateSection={onUpdateSection}
+                onMoveSectionStep={onMoveSectionStep}
+                onMoveSectionToPage={onMoveSectionToPage}
+                onDuplicateSection={onDuplicateSection}
+                onDeleteSection={onDeleteSection}
                 onAddPage={
                   onSetPageCount
                     ? () => onSetPageCount(totalPages + 1)

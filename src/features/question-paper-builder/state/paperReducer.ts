@@ -1,12 +1,15 @@
 import { arrayMove } from "@dnd-kit/sortable";
 import {
   createBuilderId,
+  createContentBlockItem,
   createPaperSection,
   createQuestionItem,
 } from "../schemas/paper.schema";
 import { buildLanguageSwitchUpdate } from "../utils/localization";
 import type {
+  ContentBlockKind,
   HeaderBlock,
+  HeaderBlockType,
   PaperLanguage,
   PaperLayoutConfig,
   PaperMetadata,
@@ -45,9 +48,24 @@ export type PaperBuilderAction =
       patch: Partial<PaperLayoutConfig["defaults"]>;
     }
   | { type: "UPDATE_HEADER_BLOCK"; id: string; patch: Partial<HeaderBlock> }
+  | {
+      type: "ADD_HEADER_BLOCK";
+      blockType: HeaderBlockType;
+      customText?: string;
+    }
+  | { type: "DUPLICATE_HEADER_BLOCK"; id: string }
+  | { type: "DELETE_HEADER_BLOCK"; id: string }
+  | { type: "MOVE_HEADER_BLOCK_STEP"; id: string; direction: "up" | "down" }
   | { type: "SPLIT_CLASS_SUBJECT_BLOCKS" }
   | { type: "REORDER_HEADER_BLOCKS"; activeId: string; overId: string }
-  | { type: "ADD_SECTION"; title?: string; initialType?: QuestionItemType; empty?: boolean }
+  | {
+      type: "ADD_SECTION";
+      title?: string;
+      initialType?: QuestionItemType;
+      empty?: boolean;
+      showHeader?: boolean;
+      pageNumber?: number;
+    }
   | { type: "UPDATE_SECTION"; sectionId: string; patch: Partial<PaperSection> }
   | {
       type: "UPDATE_SECTION_STYLE_OVERRIDES";
@@ -55,12 +73,31 @@ export type PaperBuilderAction =
       patch: QuestionStyleOverride;
     }
   | { type: "DELETE_SECTION"; sectionId: string }
+  | { type: "DUPLICATE_SECTION"; sectionId: string }
+  | { type: "MOVE_SECTION_STEP"; sectionId: string; direction: "up" | "down" }
+  | { type: "MOVE_SECTION_TO_PAGE"; sectionId: string; pageNumber?: number }
   | { type: "REORDER_SECTIONS"; activeId: string; overId: string }
   | {
       type: "ADD_QUESTION";
       sectionId: string;
       questionType: QuestionItemType;
       insertAfterId?: string;
+    }
+  | {
+      type: "INSERT_ITEM_ANYWHERE";
+      questionType: QuestionItemType;
+      contentBlockKind?: ContentBlockKind;
+      targetSectionId?: string;
+      targetIndex?: number;
+      targetPageNumber?: number;
+    }
+  | {
+      type: "MOVE_ITEM_ANYWHERE";
+      sourceSectionId: string;
+      questionId: string;
+      targetSectionId: string;
+      targetIndex?: number;
+      targetPageNumber?: number;
     }
   | {
       type: "INSERT_EXISTING_QUESTION";
@@ -244,6 +281,85 @@ export function paperBuilderReducer(
       });
     }
 
+    case "ADD_HEADER_BLOCK": {
+      const isAr = state.present.metadata.language === "AR";
+      const isBn = state.present.metadata.language === "BN";
+      const maxOrder = state.present.headerBlocks.reduce(
+        (m, b) => Math.max(m, b.order),
+        -1
+      );
+      const isDivider = action.blockType === "HEADER_DIVIDER";
+      const nextBlock: HeaderBlock = {
+        id: createBuilderId("hb"),
+        type: action.blockType,
+        visible: true,
+        order: maxOrder + 1,
+        align: isAr ? "right" : "center",
+        fontSizePt: isDivider ? 8 : 10,
+        fontWeight: "medium",
+        marginBottomMm: 2,
+        bottomDivider: isDivider ? "solid" : "none",
+        dividerColor: "#0f172a",
+        dividerThicknessPx: 1,
+        customText:
+          action.customText ??
+          (action.blockType === "CUSTOM_NOTE"
+            ? isAr
+              ? "ملاحظة إضافية في الترويسة..."
+              : isBn
+              ? "অতিরিক্ত হেডার নোট লিখুন..."
+              : "Custom header note..."
+            : undefined),
+      };
+      return withHistory(state, {
+        ...state.present,
+        headerBlocks: [...state.present.headerBlocks, nextBlock],
+      });
+    }
+
+    case "DUPLICATE_HEADER_BLOCK": {
+      const sorted = [...state.present.headerBlocks].sort((a, b) => a.order - b.order);
+      const idx = sorted.findIndex((b) => b.id === action.id);
+      if (idx < 0) return state;
+      const copy: HeaderBlock = {
+        ...structuredClone(sorted[idx]),
+        id: createBuilderId("hb"),
+      };
+      const next = [...sorted];
+      next.splice(idx + 1, 0, copy);
+      return withHistory(state, {
+        ...state.present,
+        headerBlocks: next.map((b, i) => ({ ...b, order: i })),
+      });
+    }
+
+    case "DELETE_HEADER_BLOCK": {
+      const remaining = state.present.headerBlocks
+        .filter((b) => b.id !== action.id)
+        .sort((a, b) => a.order - b.order)
+        .map((b, i) => ({ ...b, order: i }));
+      return withHistory(state, {
+        ...state.present,
+        headerBlocks: remaining,
+      });
+    }
+
+    case "MOVE_HEADER_BLOCK_STEP": {
+      const sorted = [...state.present.headerBlocks].sort((a, b) => a.order - b.order);
+      const idx = sorted.findIndex((b) => b.id === action.id);
+      if (idx < 0) return state;
+      const targetIdx = action.direction === "up" ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= sorted.length) return state;
+      const reordered = arrayMove(sorted, idx, targetIdx).map((b, i) => ({
+        ...b,
+        order: i,
+      }));
+      return withHistory(state, {
+        ...state.present,
+        headerBlocks: reordered,
+      });
+    }
+
     case "SPLIT_CLASS_SUBJECT_BLOCKS": {
       const hasClass = state.present.headerBlocks.some((b) => b.type === "CLASS_META");
       const hasSubject = state.present.headerBlocks.some((b) => b.type === "SUBJECT_META");
@@ -334,15 +450,28 @@ export function paperBuilderReducer(
     }
 
     case "ADD_SECTION": {
-      const nextSec = createPaperSection(
-        state.present.sections.length,
-        action.title,
-        state.present.metadata.language,
-        action.initialType || "SHORT_WRITTEN",
-        Boolean(action.empty)
-      );
+      const nextSec: PaperSection = {
+        ...createPaperSection(
+          state.present.sections.length,
+          action.title,
+          state.present.metadata.language,
+          action.initialType || "SHORT_WRITTEN",
+          Boolean(action.empty)
+        ),
+        ...(action.showHeader !== undefined ? { showHeader: action.showHeader } : {}),
+        ...(action.pageNumber !== undefined ? { pageNumber: action.pageNumber } : {}),
+      };
+      const nextPageCount =
+        action.pageNumber &&
+        action.pageNumber > (state.present.layoutConfig.pageCount ?? 1)
+          ? action.pageNumber
+          : state.present.layoutConfig.pageCount;
       return withHistory(state, {
         ...state.present,
+        layoutConfig: {
+          ...state.present.layoutConfig,
+          pageCount: nextPageCount,
+        },
         sections: normalizeSectionOrders([...state.present.sections, nextSec]),
       });
     }
@@ -383,6 +512,68 @@ export function paperBuilderReducer(
       });
     }
 
+    case "DUPLICATE_SECTION": {
+      const idx = state.present.sections.findIndex((s) => s.id === action.sectionId);
+      if (idx < 0) return state;
+      const source = state.present.sections[idx];
+      const clonedSection: PaperSection = {
+        ...structuredClone(source),
+        id: createBuilderId("sec"),
+        title: `${source.title} (Copy)`,
+        items: source.items.map((it) => ({
+          ...structuredClone(it),
+          id: createBuilderId(it.type === "CONTENT_BLOCK" ? "blk" : "q"),
+        })),
+      };
+      const nextSections = [...state.present.sections];
+      nextSections.splice(idx + 1, 0, clonedSection);
+      return withHistory(state, {
+        ...state.present,
+        sections: normalizeSectionOrders(nextSections),
+      });
+    }
+
+    case "MOVE_SECTION_STEP": {
+      const idx = state.present.sections.findIndex((s) => s.id === action.sectionId);
+      if (idx < 0) return state;
+      const targetIdx = action.direction === "up" ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= state.present.sections.length) return state;
+      const reordered = arrayMove(state.present.sections, idx, targetIdx);
+      return withHistory(state, {
+        ...state.present,
+        sections: normalizeSectionOrders(reordered),
+      });
+    }
+
+    case "MOVE_SECTION_TO_PAGE": {
+      const nextPageCount =
+        action.pageNumber &&
+        action.pageNumber > (state.present.layoutConfig.pageCount ?? 1)
+          ? action.pageNumber
+          : state.present.layoutConfig.pageCount;
+      const updated = state.present.sections.map((sec) => {
+        if (sec.id !== action.sectionId) return sec;
+        return {
+          ...sec,
+          pageNumber: action.pageNumber,
+          startOnNewPage: false,
+          items: sec.items.map((it) => ({
+            ...it,
+            pageNumber: undefined,
+            startOnNewPage: false,
+          })),
+        };
+      });
+      return withHistory(state, {
+        ...state.present,
+        layoutConfig: {
+          ...state.present.layoutConfig,
+          pageCount: nextPageCount,
+        },
+        sections: updated,
+      });
+    }
+
     case "REORDER_SECTIONS": {
       const oldIndex = state.present.sections.findIndex((s) => s.id === action.activeId);
       const newIndex = state.present.sections.findIndex((s) => s.id === action.overId);
@@ -416,6 +607,181 @@ export function paperBuilderReducer(
       return withHistory(state, {
         ...state.present,
         sections: normalizeSectionOrders(updated),
+      });
+    }
+
+    case "INSERT_ITEM_ANYWHERE": {
+      const language = state.present.metadata.language;
+      const newItem: QuestionItem =
+        action.questionType === "CONTENT_BLOCK"
+          ? createContentBlockItem(
+              action.contentBlockKind || "TEXT",
+              0,
+              language
+            )
+          : createQuestionItem(action.questionType, 0, language);
+
+      if (action.targetPageNumber && action.targetPageNumber >= 1) {
+        newItem.pageNumber = action.targetPageNumber;
+      }
+
+      const nextPageCount =
+        action.targetPageNumber &&
+        action.targetPageNumber > (state.present.layoutConfig.pageCount ?? 1)
+          ? action.targetPageNumber
+          : state.present.layoutConfig.pageCount;
+
+      const createFreeformSection = (pageNum?: number): PaperSection => ({
+        ...createPaperSection(
+          state.present.sections.length,
+          action.questionType === "CONTENT_BLOCK"
+            ? "Freeform Content Area"
+            : undefined,
+          language,
+          action.questionType,
+          true
+        ),
+        showHeader: action.questionType !== "CONTENT_BLOCK",
+        pageNumber: pageNum,
+        columnCount: 1,
+        items: [newItem],
+      });
+
+      let nextSections: PaperSection[];
+      if (
+        state.present.sections.length === 0 ||
+        action.targetSectionId === "__NEW_FREEFORM__"
+      ) {
+        nextSections = [
+          ...state.present.sections,
+          createFreeformSection(action.targetPageNumber),
+        ];
+      } else {
+        const resolvedSecId =
+          action.targetSectionId &&
+          state.present.sections.some((s) => s.id === action.targetSectionId)
+            ? action.targetSectionId
+            : state.present.sections[state.present.sections.length - 1].id;
+
+        nextSections = state.present.sections.map((sec) => {
+          if (sec.id !== resolvedSecId) return sec;
+          const nextItems = [...sec.items];
+          const insertIdx =
+            typeof action.targetIndex === "number"
+              ? Math.max(0, Math.min(nextItems.length, action.targetIndex))
+              : nextItems.length;
+          // If the section already pins a different page, inherit targetPageNumber explicitly
+          const itemToInsert: QuestionItem =
+            action.targetPageNumber !== undefined
+              ? { ...newItem, pageNumber: action.targetPageNumber }
+              : sec.pageNumber
+              ? { ...newItem, pageNumber: undefined }
+              : newItem;
+          nextItems.splice(insertIdx, 0, itemToInsert);
+          return { ...sec, items: nextItems };
+        });
+      }
+
+      return withHistory(state, {
+        ...state.present,
+        layoutConfig: {
+          ...state.present.layoutConfig,
+          pageCount: nextPageCount,
+        },
+        sections: normalizeSectionOrders(nextSections),
+      });
+    }
+
+    case "MOVE_ITEM_ANYWHERE": {
+      const sourceSec = state.present.sections.find(
+        (s) => s.id === action.sourceSectionId
+      );
+      const itemToMove = sourceSec?.items.find((q) => q.id === action.questionId);
+      if (!sourceSec || !itemToMove) return state;
+
+      const updatedItem: QuestionItem =
+        action.targetPageNumber !== undefined
+          ? {
+              ...itemToMove,
+              pageNumber: action.targetPageNumber,
+              startOnNewPage: false,
+            }
+          : itemToMove;
+
+      const nextPageCount =
+        action.targetPageNumber &&
+        action.targetPageNumber > (state.present.layoutConfig.pageCount ?? 1)
+          ? action.targetPageNumber
+          : state.present.layoutConfig.pageCount;
+
+      if (action.sourceSectionId === action.targetSectionId) {
+        const oldIdx = sourceSec.items.findIndex((q) => q.id === action.questionId);
+        if (oldIdx < 0) return state;
+        const nextItems = sourceSec.items.filter((q) => q.id !== action.questionId);
+        const rawTargetIdx =
+          typeof action.targetIndex === "number" ? action.targetIndex : nextItems.length;
+        const adjustedIdx =
+          rawTargetIdx > oldIdx ? rawTargetIdx - 1 : rawTargetIdx;
+        const clampedIdx = Math.max(0, Math.min(nextItems.length, adjustedIdx));
+        nextItems.splice(clampedIdx, 0, updatedItem);
+
+        const nextSections = state.present.sections.map((sec) =>
+          sec.id === sourceSec.id ? { ...sec, items: nextItems } : sec
+        );
+        return withHistory(state, {
+          ...state.present,
+          layoutConfig: {
+            ...state.present.layoutConfig,
+            pageCount: nextPageCount,
+          },
+          sections: normalizeSectionOrders(nextSections),
+        });
+      }
+
+      let nextSections = state.present.sections.map((sec) =>
+        sec.id === action.sourceSectionId
+          ? {
+              ...sec,
+              items: sec.items.filter((q) => q.id !== action.questionId),
+            }
+          : sec
+      );
+
+      if (action.targetSectionId === "__NEW_FREEFORM__") {
+        const newSec: PaperSection = {
+          ...createPaperSection(
+            nextSections.length,
+            itemToMove.type === "CONTENT_BLOCK" ? "Freeform Block" : undefined,
+            state.present.metadata.language,
+            itemToMove.type,
+            true
+          ),
+          showHeader: itemToMove.type !== "CONTENT_BLOCK",
+          pageNumber: action.targetPageNumber,
+          columnCount: 1,
+          items: [{ ...updatedItem, pageNumber: undefined }],
+        };
+        nextSections = [...nextSections, newSec];
+      } else {
+        nextSections = nextSections.map((sec) => {
+          if (sec.id !== action.targetSectionId) return sec;
+          const nextItems = [...sec.items];
+          const insertIdx =
+            typeof action.targetIndex === "number"
+              ? Math.max(0, Math.min(nextItems.length, action.targetIndex))
+              : nextItems.length;
+          nextItems.splice(insertIdx, 0, updatedItem);
+          return { ...sec, items: nextItems };
+        });
+      }
+
+      return withHistory(state, {
+        ...state.present,
+        layoutConfig: {
+          ...state.present.layoutConfig,
+          pageCount: nextPageCount,
+        },
+        sections: normalizeSectionOrders(nextSections),
       });
     }
 

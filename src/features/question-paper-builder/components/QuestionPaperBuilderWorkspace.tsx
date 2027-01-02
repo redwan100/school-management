@@ -3,6 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  closestCenter,
+  pointerWithin,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
 import { useAppSelector } from "@/redux/hooks";
 import {
   useDeleteBuilderPaperMutation,
@@ -23,6 +35,7 @@ import { ShadcnSelect } from "@/components/ui/form-field";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   AlertTriangle,
+  Blocks,
   CheckCircle2,
   Columns2,
   Eye,
@@ -45,6 +58,10 @@ import {
 import { createDefaultQuestionPaperDocument } from "../schemas/paper.schema";
 import { usePaperBuilder } from "../state/usePaperBuilder";
 import { formatMarksValue } from "../utils/marks-calculator";
+import {
+  BlocksPalettePanel,
+  type PaletteDragPayload,
+} from "./left-panel/BlocksPalettePanel";
 import { HandwritingImportPanel } from "./left-panel/HandwritingImportPanel";
 import { HeaderBuilderPanel } from "./left-panel/HeaderBuilderPanel";
 import { PageSetupPanel } from "./left-panel/PageSetupPanel";
@@ -115,10 +132,11 @@ export default function QuestionPaperBuilderWorkspace() {
   );
   const [viewMode, setViewMode] = useState<ViewMode>("split");
   const [inspectorTab, setInspectorTab] = useState<
-    "sections" | "header" | "page" | "import"
+    "blocks" | "sections" | "header" | "page" | "import"
   >("sections");
   const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(null);
   const [highlightedBlockId, setHighlightedBlockId] = useState<string | null>(null);
+  const [activeDragLabel, setActiveDragLabel] = useState<string | null>(null);
   const [paperMode, setPaperMode] = useState<CanvasPaperMode>("paper");
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [draftsDialogOpen, setDraftsDialogOpen] = useState(false);
@@ -134,6 +152,16 @@ export default function QuestionPaperBuilderWorkspace() {
   );
   const syncedInitialClassRef = useRef(false);
   const handledUrlParamRef = useRef<string | null>(null);
+
+  const workspaceSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
+  );
+
+  const emailBuilderCollisionDetection: CollisionDetection = useCallback((args) => {
+    const pointerHits = pointerWithin(args);
+    if (pointerHits.length > 0) return pointerHits;
+    return closestCenter(args);
+  }, []);
 
   const {
     document: doc,
@@ -329,6 +357,225 @@ export default function QuestionPaperBuilderWorkspace() {
   const finalizedCount = useMemo(
     () => savedPapers.filter((p) => p.status === "FINALIZED").length,
     [savedPapers]
+  );
+
+  const scrollEditorIntoView = useCallback((selector: string) => {
+    if (typeof window === "undefined") return;
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const el = window.document.querySelector(selector);
+        if (el instanceof HTMLElement) {
+          el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      }, 60);
+    });
+  }, []);
+
+  const handleWorkspaceDragStart = useCallback((event: DragStartEvent) => {
+    const data = event.active.data.current as
+      | (PaletteDragPayload & { source?: string; label?: string })
+      | { source?: string }
+      | undefined;
+    if (!data?.source) {
+      setActiveDragLabel("Moving Block");
+      return;
+    }
+    if (data.source === "palette" && "label" in data && data.label) {
+      setActiveDragLabel(data.label);
+    } else if (data.source === "canvas-question") {
+      setActiveDragLabel("Moving Question / Block");
+    } else if (data.source === "canvas-section") {
+      setActiveDragLabel("Moving Section");
+    } else if (data.source === "canvas-header-block") {
+      setActiveDragLabel("Moving Header Block");
+    } else {
+      setActiveDragLabel("Moving Item");
+    }
+  }, []);
+
+  const handleWorkspaceDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      setActiveDragLabel(null);
+      const { active, over } = event;
+      if (!over) return;
+
+      const activeData = active.data.current as
+        | {
+            source?: string;
+            questionType?: PaletteDragPayload["questionType"];
+            contentBlockKind?: PaletteDragPayload["contentBlockKind"];
+            sectionId?: string;
+            questionId?: string;
+            blockId?: string;
+            pageNumber?: number;
+          }
+        | undefined;
+      const overData = over.data.current as
+        | {
+            source?: string;
+            targetType?: string;
+            sectionId?: string;
+            questionId?: string;
+            blockId?: string;
+            indexInSection?: number;
+            pageNumber?: number;
+          }
+        | undefined;
+
+      if (!activeData?.source) return;
+
+      // 1. Palette tile dropped onto paper canvas
+      if (activeData.source === "palette" && activeData.questionType) {
+        if (overData?.source === "canvas-question" && overData.sectionId) {
+          dispatch({
+            type: "INSERT_ITEM_ANYWHERE",
+            questionType: activeData.questionType,
+            contentBlockKind: activeData.contentBlockKind,
+            targetSectionId: overData.sectionId,
+            targetIndex: overData.indexInSection,
+            targetPageNumber:
+              overData.pageNumber && overData.pageNumber > 1
+                ? overData.pageNumber
+                : undefined,
+          });
+          return;
+        }
+        if (
+          (overData?.targetType === "section" ||
+            overData?.source === "canvas-section") &&
+          overData.sectionId
+        ) {
+          dispatch({
+            type: "INSERT_ITEM_ANYWHERE",
+            questionType: activeData.questionType,
+            contentBlockKind: activeData.contentBlockKind,
+            targetSectionId: overData.sectionId,
+            targetPageNumber:
+              overData.pageNumber && overData.pageNumber > 1
+                ? overData.pageNumber
+                : undefined,
+          });
+          return;
+        }
+        if (overData?.targetType === "page" && overData.pageNumber) {
+          dispatch({
+            type: "INSERT_ITEM_ANYWHERE",
+            questionType: activeData.questionType,
+            contentBlockKind: activeData.contentBlockKind,
+            targetSectionId: "__NEW_FREEFORM__",
+            targetPageNumber:
+              overData.pageNumber > 1 ? overData.pageNumber : undefined,
+          });
+          return;
+        }
+        return;
+      }
+
+      // 2. Canvas Question / Content Block dragged anywhere
+      if (
+        activeData.source === "canvas-question" &&
+        activeData.sectionId &&
+        activeData.questionId
+      ) {
+        if (
+          overData?.source === "canvas-question" &&
+          overData.sectionId &&
+          overData.questionId &&
+          overData.questionId !== activeData.questionId
+        ) {
+          dispatch({
+            type: "MOVE_ITEM_ANYWHERE",
+            sourceSectionId: activeData.sectionId,
+            questionId: activeData.questionId,
+            targetSectionId: overData.sectionId,
+            targetIndex: overData.indexInSection,
+            targetPageNumber:
+              overData.pageNumber && overData.pageNumber !== activeData.pageNumber
+                ? overData.pageNumber
+                : undefined,
+          });
+          return;
+        }
+        if (
+          (overData?.targetType === "section" ||
+            overData?.source === "canvas-section") &&
+          overData.sectionId
+        ) {
+          dispatch({
+            type: "MOVE_ITEM_ANYWHERE",
+            sourceSectionId: activeData.sectionId,
+            questionId: activeData.questionId,
+            targetSectionId: overData.sectionId,
+            targetPageNumber:
+              overData.pageNumber && overData.pageNumber !== activeData.pageNumber
+                ? overData.pageNumber
+                : undefined,
+          });
+          return;
+        }
+        if (
+          overData?.targetType === "page" &&
+          overData.pageNumber &&
+          overData.pageNumber !== activeData.pageNumber
+        ) {
+          dispatch({
+            type: "MOVE_ITEM_ANYWHERE",
+            sourceSectionId: activeData.sectionId,
+            questionId: activeData.questionId,
+            targetSectionId: "__NEW_FREEFORM__",
+            targetPageNumber: overData.pageNumber,
+          });
+          return;
+        }
+        return;
+      }
+
+      // 3. Canvas Section dragged
+      if (activeData.source === "canvas-section" && activeData.sectionId) {
+        if (
+          (overData?.source === "canvas-section" ||
+            overData?.targetType === "section") &&
+          overData.sectionId &&
+          overData.sectionId !== activeData.sectionId
+        ) {
+          dispatch({
+            type: "REORDER_SECTIONS",
+            activeId: activeData.sectionId,
+            overId: overData.sectionId,
+          });
+          return;
+        }
+        if (
+          overData?.targetType === "page" &&
+          overData.pageNumber &&
+          overData.pageNumber !== activeData.pageNumber
+        ) {
+          dispatch({
+            type: "MOVE_SECTION_TO_PAGE",
+            sectionId: activeData.sectionId,
+            pageNumber: overData.pageNumber,
+          });
+          return;
+        }
+        return;
+      }
+
+      // 4. Canvas Header Block dragged inside Page 1 Header
+      if (
+        activeData.source === "canvas-header-block" &&
+        activeData.blockId &&
+        overData?.source === "canvas-header-block" &&
+        overData.blockId &&
+        overData.blockId !== activeData.blockId
+      ) {
+        dispatch({
+          type: "REORDER_HEADER_BLOCKS",
+          activeId: activeData.blockId,
+          overId: overData.blockId,
+        });
+      }
+    },
+    [dispatch]
   );
 
   const handleConfirmSaveDialog = async (
@@ -776,6 +1023,13 @@ export default function QuestionPaperBuilderWorkspace() {
           }}
         />
       ) : (
+        <DndContext
+          sensors={workspaceSensors}
+          collisionDetection={emailBuilderCollisionDetection}
+          onDragStart={handleWorkspaceDragStart}
+          onDragEnd={handleWorkspaceDragEnd}
+          onDragCancel={() => setActiveDragLabel(null)}
+        >
         <div
           className={cn(
             "grid gap-4 items-start",
@@ -796,13 +1050,20 @@ export default function QuestionPaperBuilderWorkspace() {
               value={inspectorTab}
               onValueChange={(val) =>
                 setInspectorTab(
-                  val as "sections" | "header" | "page" | "import"
+                  val as "blocks" | "sections" | "header" | "page" | "import"
                 )
               }
               className="flex flex-col"
             >
               <div className="p-2.5 border-b border-border/70 bg-muted/30">
-                <TabsList className="w-full h-10 rounded-xl bg-background/80 p-1 grid grid-cols-4 border border-border/60">
+                <TabsList className="w-full h-10 rounded-xl bg-background/80 p-1 grid grid-cols-5 border border-border/60">
+                  <TabsTrigger
+                    value="blocks"
+                    className="rounded-lg text-[11px] font-semibold gap-1 cursor-pointer"
+                  >
+                    <Blocks className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                    <span className="truncate">Blocks</span>
+                  </TabsTrigger>
                   <TabsTrigger
                     value="sections"
                     className="rounded-lg text-[11px] font-semibold gap-1 cursor-pointer"
@@ -835,6 +1096,18 @@ export default function QuestionPaperBuilderWorkspace() {
               </div>
 
               <div className="p-3 sm:p-4 max-h-[calc(100vh-14rem)] overflow-y-auto">
+                <TabsContent value="blocks" className="mt-0">
+                  <BlocksPalettePanel
+                    sections={doc.sections}
+                    language={doc.metadata.language}
+                    selectedQuestionId={selectedQuestionId}
+                    onInserted={() => {
+                      if (viewMode === "builder") setViewMode("split");
+                    }}
+                    dispatch={dispatch}
+                  />
+                </TabsContent>
+
                 <TabsContent value="sections" className="mt-0">
                   <SectionEditor
                     sections={doc.sections}
@@ -890,20 +1163,82 @@ export default function QuestionPaperBuilderWorkspace() {
               document={doc}
               paperMode={paperMode}
               selectedQuestionId={selectedQuestionId}
+              highlightedBlockId={highlightedBlockId}
               onSelectQuestion={(qId) => {
                 setSelectedQuestionId(qId);
                 setInspectorTab("sections");
+                scrollEditorIntoView(`[data-qpb-editor-id="${qId}"]`);
               }}
               onSelectHeaderBlock={(blockId) => {
                 setHighlightedBlockId(blockId);
                 setInspectorTab("header");
+                scrollEditorIntoView(`[data-qpb-header-id="${blockId}"]`);
               }}
+              onUpdateHeaderBlock={(blockId, patch) =>
+                dispatch({ type: "UPDATE_HEADER_BLOCK", id: blockId, patch })
+              }
+              onMoveHeaderBlock={(blockId, direction) =>
+                dispatch({ type: "MOVE_HEADER_BLOCK_STEP", id: blockId, direction })
+              }
+              onAddHeaderBlock={(blockType) => {
+                dispatch({ type: "ADD_HEADER_BLOCK", blockType });
+                setInspectorTab("header");
+              }}
+              onDuplicateHeaderBlock={(blockId) =>
+                dispatch({ type: "DUPLICATE_HEADER_BLOCK", id: blockId })
+              }
+              onDeleteHeaderBlock={(blockId) =>
+                dispatch({ type: "DELETE_HEADER_BLOCK", id: blockId })
+              }
               onMoveQuestion={(sectionId, questionId, direction) =>
                 dispatch({
                   type: "MOVE_QUESTION_STEP",
                   sectionId,
                   questionId,
                   direction,
+                })
+              }
+              onMoveItemAnywhere={(
+                sourceSectionId,
+                questionId,
+                targetSectionId,
+                targetIndex,
+                targetPageNumber
+              ) =>
+                dispatch({
+                  type: "MOVE_ITEM_ANYWHERE",
+                  sourceSectionId,
+                  questionId,
+                  targetSectionId,
+                  targetIndex,
+                  targetPageNumber,
+                })
+              }
+              onInsertItemAnywhere={(
+                questionType,
+                contentBlockKind,
+                targetSectionId,
+                targetIndex,
+                targetPageNumber
+              ) => {
+                dispatch({
+                  type: "INSERT_ITEM_ANYWHERE",
+                  questionType,
+                  contentBlockKind,
+                  targetSectionId,
+                  targetIndex,
+                  targetPageNumber,
+                });
+              }}
+              onAlignQuestion={(sectionId, questionId, align) =>
+                dispatch({
+                  type: "UPDATE_QUESTION_STYLE_OVERRIDES",
+                  sectionId,
+                  questionId,
+                  patch: {
+                    questionTextAlign: align,
+                    stemAlign: align,
+                  },
                 })
               }
               onDuplicateQuestion={(sectionId, questionId) =>
@@ -919,6 +1254,25 @@ export default function QuestionPaperBuilderWorkspace() {
                   sectionId,
                   questionId,
                 })
+              }
+              onUpdateSection={(sectionId, patch) =>
+                dispatch({ type: "UPDATE_SECTION", sectionId, patch })
+              }
+              onMoveSectionStep={(sectionId, direction) =>
+                dispatch({ type: "MOVE_SECTION_STEP", sectionId, direction })
+              }
+              onMoveSectionToPage={(sectionId, targetPage) =>
+                dispatch({
+                  type: "MOVE_SECTION_TO_PAGE",
+                  sectionId,
+                  pageNumber: targetPage,
+                })
+              }
+              onDuplicateSection={(sectionId) =>
+                dispatch({ type: "DUPLICATE_SECTION", sectionId })
+              }
+              onDeleteSection={(sectionId) =>
+                dispatch({ type: "DELETE_SECTION", sectionId })
               }
               onSetPageCount={(nextCount) =>
                 dispatch({
@@ -951,6 +1305,14 @@ export default function QuestionPaperBuilderWorkspace() {
           </Card>
         )}
         </div>
+        <DragOverlay dropAnimation={null}>
+          {activeDragLabel ? (
+            <div className="rounded-lg border border-primary/50 bg-primary text-primary-foreground px-3 py-1.5 text-xs font-semibold shadow-lg pointer-events-none">
+              {activeDragLabel}
+            </div>
+          ) : null}
+        </DragOverlay>
+        </DndContext>
       )}
 
       <FinalizePaperDialog

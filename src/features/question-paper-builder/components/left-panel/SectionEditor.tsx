@@ -42,8 +42,9 @@ import type {
 import type { PaperBuilderAction } from "../../state/paperReducer";
 import { computeSectionMarks, formatMarksValue } from "../../utils/marks-calculator";
 import {
-  computeSectionStartIndices,
+  computeQuestionIndexMap,
   formatQuestionNumber,
+  type QuestionIndexPosition,
 } from "../../utils/numbering";
 import { resolveEffectiveStyle } from "../../utils/style-inheritance";
 import { QuestionItemEditor } from "./QuestionItemEditor";
@@ -307,7 +308,8 @@ function buildUseCasePresetItem(
 
 function SortableSectionCard({
   section,
-  sectionStartPaperIndex,
+  questionIndexMap,
+  allSections,
   canDeleteSection,
   globalDefaults,
   language,
@@ -317,7 +319,8 @@ function SortableSectionCard({
   dispatch,
 }: {
   section: PaperSection;
-  sectionStartPaperIndex: number;
+  questionIndexMap: Record<string, QuestionIndexPosition>;
+  allSections: Array<{ id: string; title: string }>;
   canDeleteSection: boolean;
   globalDefaults: TypographyStyleConfig;
   language: PaperLanguage;
@@ -1226,20 +1229,27 @@ function SortableSectionCard({
             strategy={verticalListSortingStrategy}
           >
             <div className="space-y-2">
-              {section.items.map((item, qIdx) => {
+              {section.items.map((item) => {
                 const eff = resolveEffectiveStyle(
                   globalDefaults,
                   section.styleOverrides,
                   item.styleOverrides
                 );
-                const displayNumber = formatQuestionNumber(
-                  sectionStartPaperIndex + qIdx,
-                  qIdx,
-                  section,
-                  eff.numberPrefix,
-                  eff.numberSuffix,
-                  language
-                );
+                const pos = questionIndexMap[item.id] ?? {
+                  indexInSection: 0,
+                  indexInPaper: 0,
+                };
+                const displayNumber =
+                  item.type === "CONTENT_BLOCK"
+                    ? ""
+                    : formatQuestionNumber(
+                        pos.indexInPaper,
+                        pos.indexInSection,
+                        section,
+                        eff.numberPrefix,
+                        eff.numberSuffix,
+                        language
+                      );
 
                 return (
                   <QuestionItemEditor
@@ -1249,6 +1259,7 @@ function SortableSectionCard({
                     displayNumber={displayNumber}
                     language={language}
                     totalPages={totalPages}
+                    allSections={allSections}
                     isSelected={selectedQuestionId === item.id}
                     onSelect={() =>
                       onSelectQuestion?.(
@@ -1386,7 +1397,8 @@ export function SectionEditor({
     }
   };
 
-  const sectionStartIndices = computeSectionStartIndices(sections);
+  const questionIndexMap = computeQuestionIndexMap(sections);
+  const allSectionsSummary = sections.map((s) => ({ id: s.id, title: s.title }));
 
   return (
     <div className="space-y-3">
@@ -1432,11 +1444,12 @@ export function SectionEditor({
           strategy={verticalListSortingStrategy}
         >
           <div className="space-y-3">
-            {sections.map((section, sIdx) => (
+            {sections.map((section) => (
               <SortableSectionCard
                 key={section.id}
                 section={section}
-                sectionStartPaperIndex={sectionStartIndices[sIdx] ?? 0}
+                questionIndexMap={questionIndexMap}
+                allSections={allSectionsSummary}
                 canDeleteSection={sections.length > 0}
                 globalDefaults={globalDefaults}
                 language={language}

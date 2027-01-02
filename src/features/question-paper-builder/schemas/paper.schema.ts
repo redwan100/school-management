@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type {
+  ContentBlockKind,
   HandwritingExportConfig,
   HeaderBlock,
   PaperLanguage,
@@ -169,6 +170,7 @@ export const headerBlockSchema = z.object({
     "STUDENT_INFO_STRIP",
     "GENERAL_INSTRUCTIONS",
     "CUSTOM_NOTE",
+    "HEADER_DIVIDER",
   ]),
   visible: z.boolean(),
   order: z.number().int().min(0),
@@ -203,6 +205,7 @@ export const questionItemSchema = z.object({
     "FILL_IN_BLANKS",
     "TRUE_FALSE",
     "MATCHING",
+    "CONTENT_BLOCK",
   ]),
   stemHtml: z.string().optional(),
   questionHtml: z.string(),
@@ -327,6 +330,28 @@ export const questionItemSchema = z.object({
           rightHtml: z.string(),
         })
       ),
+    })
+    .optional(),
+  contentBlock: z
+    .object({
+      kind: z.enum([
+        "TEXT",
+        "HEADING",
+        "DIVIDER",
+        "SPACER",
+        "CALLOUT",
+        "TWO_COLUMN",
+        "IMAGE",
+        "SIGNATURE_STRIP",
+        "PAGE_BREAK",
+      ]),
+      rightHtml: z.string().optional(),
+      dividerStyle: dividerStyleEnum.optional(),
+      dividerColor: z.string().max(40).optional(),
+      dividerThicknessPx: z.number().min(1).max(12).optional(),
+      spacerMm: z.number().min(1).max(120).optional(),
+      columnSplitPct: z.number().min(20).max(80).optional(),
+      badgeText: z.string().max(80).optional(),
     })
     .optional(),
   answerExplanationHtml: z.string().optional(),
@@ -902,6 +927,156 @@ export function createQuestionItem(
             },
           ],
         },
+      };
+    case "CONTENT_BLOCK":
+      return createContentBlockItem("TEXT", order, language);
+  }
+}
+
+export function createContentBlockItem(
+  kind: ContentBlockKind,
+  order: number,
+  language: PaperLanguage = "EN"
+): QuestionItem {
+  const isBn = language === "BN";
+  const isAr = language === "AR";
+  const base: QuestionItem = {
+    id: createBuilderId("blk"),
+    order,
+    type: "CONTENT_BLOCK",
+    questionHtml: "",
+    marks: 0,
+    showMarks: false,
+    allowBreakInside: false,
+    media: [],
+    table: null,
+    contentBlock: { kind },
+  };
+
+  switch (kind) {
+    case "HEADING":
+      return {
+        ...base,
+        questionHtml: isAr
+          ? "عنوان فرعي أو مجموعة أسئلة"
+          : isBn
+          ? "নতুন শিরোনাম / অংশ"
+          : "Section Banner / Group Heading",
+        styleOverrides: {
+          questionTextAlign: isAr ? "right" : "center",
+          fontSizePt: isAr ? 13 : 11.5,
+          questionBorderStyle: "bottom-rule",
+          questionBorderColor: "#0f172a",
+          questionBorderWidthPx: 1,
+          questionPaddingMm: 1.5,
+        },
+        contentBlock: {
+          kind: "HEADING",
+          badgeText: "",
+        },
+      };
+    case "DIVIDER":
+      return {
+        ...base,
+        contentBlock: {
+          kind: "DIVIDER",
+          dividerStyle: "solid",
+          dividerColor: "#94a3b8",
+          dividerThicknessPx: 1,
+        },
+      };
+    case "SPACER":
+      return {
+        ...base,
+        contentBlock: {
+          kind: "SPACER",
+          spacerMm: 8,
+        },
+      };
+    case "CALLOUT":
+      return {
+        ...base,
+        questionHtml: isAr
+          ? "ملاحظة هامة للطلاب: اقرأ التعليمات بعناية قبل البدء."
+          : isBn
+          ? "বিশেষ নির্দেশনা: সকল প্রশ্নের উত্তর পরিষ্কারভাবে লিখতে হবে।"
+          : "Important Note: Read every question carefully before answering.",
+        styleOverrides: {
+          questionBorderStyle: "left-accent",
+          questionBorderColor: "#0ea5e9",
+          questionBorderWidthPx: 2,
+          questionBackgroundColor: "#f8fafc",
+          questionPaddingMm: 2.5,
+        },
+        contentBlock: {
+          kind: "CALLOUT",
+          badgeText: isAr ? "تنبيه" : isBn ? "নির্দেশনা" : "NOTE",
+        },
+      };
+    case "TWO_COLUMN":
+      return {
+        ...base,
+        questionHtml: isAr
+          ? "العمود الأيمن: اكتب النص أو البيانات هنا..."
+          : isBn
+          ? "বাম পাশের অংশ: এখানে অনুচ্ছেদ, তথ্য বা প্রশ্ন লিখুন..."
+          : "Left Column: Add passage, instructions, or column content here...",
+        styleOverrides: {
+          questionBorderStyle: "dashed-box",
+          questionBorderColor: "#cbd5e1",
+          questionBorderWidthPx: 1,
+          questionPaddingMm: 2.5,
+        },
+        contentBlock: {
+          kind: "TWO_COLUMN",
+          rightHtml: isAr
+            ? "العمود الأيسر: اكتب المحتوى المقابل هنا..."
+            : isBn
+            ? "ডান পাশের অংশ: এখানে পরিপূরক তথ্য বা ছবি/টেক্সট যোগ করুন..."
+            : "Right Column: Add paired notes, hints, or formulas here...",
+          columnSplitPct: 50,
+        },
+      };
+    case "IMAGE":
+      return {
+        ...base,
+        questionHtml: isAr ? "توضيح الشكل:" : isBn ? "চিত্র / ডায়াগ্রাম:" : "Diagram / Figure:",
+        contentBlock: { kind: "IMAGE" },
+      };
+    case "SIGNATURE_STRIP":
+      return {
+        ...base,
+        questionHtml: isAr
+          ? "توقيع المراقب"
+          : isBn
+          ? "পরিদর্শকের স্বাক্ষর"
+          : "Invigilator Signature",
+        contentBlock: {
+          kind: "SIGNATURE_STRIP",
+          rightHtml: isAr
+            ? "توقيع رئيس القسم / المدير"
+            : isBn
+            ? "প্রধান পরীক্ষক / অধ্যক্ষের স্বাক্ষর"
+            : "Head Examiner / Principal Signature",
+          columnSplitPct: 50,
+        },
+      };
+    case "PAGE_BREAK":
+      return {
+        ...base,
+        startOnNewPage: true,
+        contentBlock: { kind: "PAGE_BREAK" },
+      };
+    case "TEXT":
+    default:
+      return {
+        ...base,
+        questionHtml: isAr
+          ? "اكتب فقرة نصية أو قسماً إضافياً هنا..."
+          : isBn
+          ? "এখানে যেকোনো অনুচ্ছেদ, উদ্দীপক বা সাধারণ লেখা যোগ করুন..."
+          : "Add any freeform paragraph, reading passage, or custom note here...",
+        contentBlock: { kind: "TEXT" },
       };
   }
 }

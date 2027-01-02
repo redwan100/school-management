@@ -150,7 +150,29 @@ export function computeSectionStartIndices(sections: PaperSection[]): number[] {
   let offset = 0;
   for (const section of sections) {
     starts.push(offset);
-    offset += section.items.length;
+    offset += section.items.filter((item) => item.type !== "CONTENT_BLOCK").length;
   }
   return starts;
+}
+
+export interface QuestionIndexPosition {
+  indexInSection: number;
+  indexInPaper: number;
+}
+
+export function computeQuestionIndexMap(
+  sections: PaperSection[]
+): Record<string, QuestionIndexPosition> {
+  const map: Record<string, QuestionIndexPosition> = {};
+  let paperIdx = 0;
+  for (const section of sections) {
+    let secIdx = 0;
+    for (const item of section.items) {
+      if (item.type === "CONTENT_BLOCK") continue;
+      map[item.id] = { indexInSection: secIdx, indexInPaper: paperIdx };
+      secIdx += 1;
+      paperIdx += 1;
+    }
+  }
+  return map;
 }

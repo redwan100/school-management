@@ -18,6 +18,9 @@ export function formatMarksValue(value: number): string {
 }
 
 export function computeQuestionMarks(item: QuestionItem): number {
+  if (item.type === "CONTENT_BLOCK") {
+    return 0;
+  }
   if (
     item.type === "CREATIVE" &&
     item.creative &&
@@ -61,7 +64,9 @@ export function computePaperMarksSummary(
     const secMarks = computeSectionMarks(section);
     sectionTotals[section.id] = secMarks;
     computedTotalMarks = roundMarks(computedTotalMarks + secMarks);
-    totalQuestions += section.items.length;
+    totalQuestions += section.items.filter(
+      (item) => item.type !== "CONTENT_BLOCK"
+    ).length;
   }
 
   const targetFullMarks = roundMarks(document.metadata.targetFullMarks);

@@ -1,12 +1,31 @@
 "use client";
 
-import React, { type CSSProperties } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Copy, Trash2 } from "lucide-react";
+import React, { type CSSProperties, useState } from "react";
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpDown,
+  Copy,
+  GripVertical,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type {
+  ContentBlockKind,
   MarksBadgeStyle,
   McqOptionLayout,
   PaperLanguage,
   QuestionItem,
+  QuestionItemType,
+  TextAlignMode,
   TypographyStyleConfig,
 } from "../../types/paper.types";
 import { computeQuestionMarks, formatMarksValue } from "../../utils/marks-calculator";
@@ -20,17 +39,32 @@ import {
 import { cn } from "@/lib/utils";
 
 interface QuestionBlockViewProps {
+  sectionId?: string;
   item: QuestionItem;
+  indexInSectionItems?: number;
   displayNumber: string;
   styleConfig: TypographyStyleConfig;
   language: PaperLanguage;
   showAnswerKey: boolean;
   showQuestionMarks?: boolean;
   currentPage?: number;
+  totalPages?: number;
+  allSections?: Array<{ id: string; title: string }>;
   isSelected?: boolean;
   onSelectQuestion?: (questionId: string) => void;
   onMoveQuestion?: (questionId: string, dir: "up" | "down") => void;
   onMoveToPage?: (questionId: string, targetPage: number) => void;
+  onMoveToAnywhere?: (
+    questionId: string,
+    targetSectionId: string,
+    targetIndex?: number,
+    targetPageNumber?: number
+  ) => void;
+  onAlignChange?: (questionId: string, align: TextAlignMode) => void;
+  onInsertAfter?: (
+    questionType: QuestionItemType,
+    contentBlockKind?: ContentBlockKind
+  ) => void;
   onDuplicateQuestion?: (questionId: string) => void;
   onDeleteQuestion?: (questionId: string) => void;
 }
@@ -125,21 +159,73 @@ function formatMarksBadge(
   }
 }
 
+const QUICK_INSERT_OPTIONS: Array<{
+  label: string;
+  questionType: QuestionItemType;
+  contentBlockKind?: ContentBlockKind;
+}> = [
+  { label: "MCQ", questionType: "MCQ" },
+  { label: "Creative CQ", questionType: "CREATIVE" },
+  { label: "Short Q", questionType: "SHORT_WRITTEN" },
+  { label: "Long Q", questionType: "LONG_WRITTEN" },
+  { label: "Rich Text", questionType: "CONTENT_BLOCK", contentBlockKind: "TEXT" },
+  { label: "Heading", questionType: "CONTENT_BLOCK", contentBlockKind: "HEADING" },
+  { label: "2-Col Block", questionType: "CONTENT_BLOCK", contentBlockKind: "TWO_COLUMN" },
+  { label: "Callout Box", questionType: "CONTENT_BLOCK", contentBlockKind: "CALLOUT" },
+  { label: "Divider Line", questionType: "CONTENT_BLOCK", contentBlockKind: "DIVIDER" },
+  { label: "Spacer", questionType: "CONTENT_BLOCK", contentBlockKind: "SPACER" },
+  { label: "Image", questionType: "CONTENT_BLOCK", contentBlockKind: "IMAGE" },
+  { label: "Signatures", questionType: "CONTENT_BLOCK", contentBlockKind: "SIGNATURE_STRIP" },
+  { label: "Page Break", questionType: "CONTENT_BLOCK", contentBlockKind: "PAGE_BREAK" },
+];
+
 export const QuestionBlockView = React.memo(function QuestionBlockView({
+  sectionId = "",
   item,
+  indexInSectionItems = 0,
   displayNumber,
   styleConfig,
   language,
   showAnswerKey,
   showQuestionMarks = true,
   currentPage = 1,
+  totalPages = 1,
+  allSections = [],
   isSelected,
   onSelectQuestion,
   onMoveQuestion,
   onMoveToPage,
+  onMoveToAnywhere,
+  onAlignChange,
+  onInsertAfter,
   onDuplicateQuestion,
   onDeleteQuestion,
 }: QuestionBlockViewProps) {
+  const [moveMenuOpen, setMoveMenuOpen] = useState(false);
+  const [insertMenuOpen, setInsertMenuOpen] = useState(false);
+
+  const sortableId = `canvas-q:${item.id}`;
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: sortableId,
+    disabled: !sectionId,
+    data: {
+      source: "canvas-question",
+      sectionId,
+      questionId: item.id,
+      indexInSection: indexInSectionItems,
+      pageNumber: currentPage,
+    },
+  });
+
+  const isContentBlock = item.type === "CONTENT_BLOCK";
+  const contentKind = item.contentBlock?.kind || "TEXT";
   const isBn = language === "BN";
   const isAr = language === "AR";
   const effectiveMarks = computeQuestionMarks(item);
@@ -188,7 +274,7 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
     !mainText?.trim() &&
     Boolean(item.creative && item.creative.subQuestions.length > 0);
 
-  const effectiveShowMarks = showQuestionMarks && item.showMarks !== false;
+  const effectiveShowMarks = !isContentBlock && showQuestionMarks && item.showMarks !== false;
   const isInlineMarks =
     effectiveShowMarks && styleConfig.marksPosition === "INLINE_PARENTHESES";
   const isFirstLineMarks =
@@ -200,11 +286,20 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
 
   const boxStyle = getQuestionBoxStyle(styleConfig);
 
+  const activeAlign =
+    item.type === "CREATIVE" ? styleConfig.stemAlign : styleConfig.questionTextAlign;
+
   return (
     <article
+      ref={setNodeRef}
       dir={resolvedDir}
-      onClick={() => onSelectQuestion?.(item.id)}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelectQuestion?.(item.id);
+      }}
       style={{
+        transform: CSS.Translate.toString(transform),
+        transition,
         marginTop: `${styleConfig.spaceBeforeMm}mm`,
         marginBottom: `${styleConfig.spaceAfterMm}mm`,
         fontSize: `${styleConfig.fontSizePt}pt`,
@@ -212,6 +307,8 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
         color: styleConfig.textColor || undefined,
         breakInside: item.allowBreakInside ? "auto" : "avoid",
         pageBreakInside: item.allowBreakInside ? "auto" : "avoid",
+        pageBreakAfter:
+          isContentBlock && contentKind === "PAGE_BREAK" ? "always" : undefined,
         position: "relative",
         ...boxStyle,
         paddingInlineEnd: isFixedRightCol
@@ -221,8 +318,9 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
       className={cn(
         "group/q qpb-question-block transition-shadow",
         onSelectQuestion &&
-          "cursor-pointer rounded hover:ring-1 hover:ring-primary/40 print:hover:ring-0",
-        isSelected && "ring-2 ring-primary/60 print:ring-0"
+          "cursor-pointer rounded hover:ring-1 hover:ring-primary/45 print:hover:ring-0",
+        isSelected && "ring-2 ring-primary/70 print:ring-0",
+        isDragging && "opacity-40 ring-2 ring-primary z-30"
       )}
     >
       {/* Optional Mid-Section Inline Sub-Heading (without breaking continuous Q numbering) */}
@@ -240,12 +338,65 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
         </div>
       )}
 
-      {/* Floating Handle Bar on Hover (hidden during print) */}
-      {(onMoveQuestion || onMoveToPage || onDuplicateQuestion || onDeleteQuestion) && (
+      {/* Email-Builder Style Floating Action & Drag Handle Bar (hidden during print) */}
+      {(sectionId ||
+        onMoveQuestion ||
+        onMoveToPage ||
+        onMoveToAnywhere ||
+        onDuplicateQuestion ||
+        onDeleteQuestion) && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="print:hidden opacity-0 group-hover/q:opacity-100 focus-within:opacity-100 transition-opacity absolute -top-3 right-1 z-20 flex items-center gap-0.5 rounded-md border border-slate-200 bg-white/95 px-1 py-0.5 shadow-sm text-slate-600"
+          className={cn(
+            "print:hidden transition-opacity absolute -top-3.5 right-1 z-30 flex items-center gap-0.5 rounded-md border border-slate-200 bg-white/95 px-1.5 py-0.5 shadow-sm text-slate-600",
+            isSelected || moveMenuOpen
+              ? "opacity-100"
+              : "opacity-0 group-hover/q:opacity-100 focus-within:opacity-100"
+          )}
         >
+          {sectionId && (
+            <button
+              type="button"
+              {...attributes}
+              {...listeners}
+              className="inline-flex items-center gap-0.5 p-0.5 hover:text-primary cursor-grab active:cursor-grabbing text-[9px] font-bold"
+              title="Drag anywhere on paper (even across sections or pages)"
+            >
+              <GripVertical className="h-3 w-3" />
+            </button>
+          )}
+
+          {onAlignChange &&
+            (!isContentBlock ||
+              (contentKind !== "DIVIDER" &&
+                contentKind !== "SPACER" &&
+                contentKind !== "PAGE_BREAK")) && (
+              <div className="flex items-center border-r border-slate-200 pr-0.5 mr-0.5">
+                {(
+                  [
+                    { val: "left", Icon: AlignLeft },
+                    { val: "center", Icon: AlignCenter },
+                    { val: "right", Icon: AlignRight },
+                  ] as const
+                ).map(({ val, Icon }) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => onAlignChange(item.id, val)}
+                    className={cn(
+                      "p-0.5 rounded cursor-pointer",
+                      activeAlign === val
+                        ? "text-primary bg-primary/10"
+                        : "hover:text-slate-950"
+                    )}
+                    title={`Align ${val}`}
+                  >
+                    <Icon className="h-3 w-3" />
+                  </button>
+                ))}
+              </div>
+            )}
+
           {onMoveToPage && currentPage > 1 && (
             <button
               type="button"
@@ -272,7 +423,7 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
                 type="button"
                 onClick={() => onMoveQuestion(item.id, "up")}
                 className="p-0.5 hover:text-slate-950 cursor-pointer"
-                title="Move question up"
+                title="Move up"
               >
                 <ArrowUp className="h-3 w-3" />
               </button>
@@ -280,18 +431,137 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
                 type="button"
                 onClick={() => onMoveQuestion(item.id, "down")}
                 className="p-0.5 hover:text-slate-950 cursor-pointer"
-                title="Move question down"
+                title="Move down"
               >
                 <ArrowDown className="h-3 w-3" />
               </button>
             </>
           )}
+
+          {onMoveToAnywhere && (
+            <Popover open={moveMenuOpen} onOpenChange={setMoveMenuOpen}>
+              <PopoverTrigger
+                className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded hover:bg-slate-100 hover:text-primary text-[9px] font-bold cursor-pointer"
+                title="Move to any section or page"
+              >
+                <ArrowUpDown className="h-3 w-3" />
+                <span className="hidden sm:inline">Move</span>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                className="w-56 p-1.5 rounded-xl space-y-1 text-xs"
+              >
+                {sectionId && (
+                  <div className="px-1.5 py-1 space-y-0.5 border-b border-border/60">
+                    <div className="text-[10px] font-bold uppercase text-muted-foreground">
+                      In Current Section
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onMoveToAnywhere(item.id, sectionId, 0);
+                          setMoveMenuOpen(false);
+                        }}
+                        className="rounded border border-border px-2 py-1 text-[10px] font-medium hover:bg-muted cursor-pointer"
+                      >
+                        Send to Top
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onMoveToAnywhere(item.id, sectionId, undefined);
+                          setMoveMenuOpen(false);
+                        }}
+                        className="rounded border border-border px-2 py-1 text-[10px] font-medium hover:bg-muted cursor-pointer"
+                      >
+                        Send to Bottom
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {allSections.length > 0 && (
+                  <div className="px-1.5 py-1 space-y-0.5 border-b border-border/60 max-h-36 overflow-y-auto">
+                    <div className="text-[10px] font-bold uppercase text-muted-foreground">
+                      Move to Section
+                    </div>
+                    {allSections.map((sec) => (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => {
+                          onMoveToAnywhere(item.id, sec.id);
+                          setMoveMenuOpen(false);
+                        }}
+                        className={cn(
+                          "w-full text-left px-2 py-1 rounded text-[11px] truncate hover:bg-muted cursor-pointer",
+                          sec.id === sectionId && "font-bold text-primary bg-primary/10"
+                        )}
+                      >
+                        {sec.title}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onMoveToAnywhere(item.id, "__NEW_FREEFORM__", undefined, currentPage);
+                        setMoveMenuOpen(false);
+                      }}
+                      className="w-full text-left px-2 py-1 rounded text-[11px] font-semibold text-sky-600 hover:bg-sky-50 cursor-pointer"
+                    >
+                      + New Freeform Block Area
+                    </button>
+                  </div>
+                )}
+
+                <div className="px-1.5 py-1 space-y-1">
+                  <div className="text-[10px] font-bold uppercase text-muted-foreground">
+                    Move to Page
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {Array.from({ length: Math.max(totalPages, 1) }, (_, idx) => idx + 1).map(
+                      (pg) => (
+                        <button
+                          key={pg}
+                          type="button"
+                          onClick={() => {
+                            onMoveToPage?.(item.id, pg);
+                            setMoveMenuOpen(false);
+                          }}
+                          className={cn(
+                            "rounded border px-2 py-0.5 text-[10px] font-semibold cursor-pointer",
+                            pg === currentPage
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border hover:bg-muted"
+                          )}
+                        >
+                          P{pg}
+                        </button>
+                      )
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onMoveToPage?.(item.id, totalPages + 1);
+                        setMoveMenuOpen(false);
+                      }}
+                      className="rounded border border-dashed border-primary/50 px-2 py-0.5 text-[10px] font-semibold text-primary hover:bg-primary/10 cursor-pointer"
+                    >
+                      + Page {totalPages + 1}
+                    </button>
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
+          )}
+
           {onDuplicateQuestion && (
             <button
               type="button"
               onClick={() => onDuplicateQuestion(item.id)}
               className="p-0.5 hover:text-slate-950 cursor-pointer"
-              title="Duplicate question"
+              title="Duplicate"
             >
               <Copy className="h-3 w-3" />
             </button>
@@ -301,7 +571,7 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
               type="button"
               onClick={() => onDeleteQuestion(item.id)}
               className="p-0.5 hover:text-red-600 cursor-pointer"
-              title="Delete question"
+              title="Delete"
             >
               <Trash2 className="h-3 w-3" />
             </button>
@@ -309,8 +579,160 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
         </div>
       )}
 
-      {/* Question Prompt / Stem Row */}
-      {!isGroupedCreativeWithoutStem && (
+      {/* Freeform Email-Builder Content Block Rendering */}
+      {isContentBlock && (
+        <div>
+          {contentKind === "DIVIDER" && (
+            <div style={{ padding: "2mm 0" }}>
+              <div
+                style={{
+                  borderTop: `${
+                    item.contentBlock?.dividerStyle === "double"
+                      ? Math.max(3, item.contentBlock?.dividerThicknessPx || 3)
+                      : item.contentBlock?.dividerThicknessPx || 1
+                  }px ${
+                    item.contentBlock?.dividerStyle === "none"
+                      ? "solid"
+                      : item.contentBlock?.dividerStyle || "solid"
+                  } ${item.contentBlock?.dividerColor || "#94a3b8"}`,
+                }}
+              />
+            </div>
+          )}
+
+          {contentKind === "SPACER" && (
+            <div
+              style={{ height: `${item.contentBlock?.spacerMm ?? 8}mm` }}
+              className="flex items-center justify-center"
+            >
+              <span className="print:hidden opacity-0 group-hover/q:opacity-100 text-[9px] font-semibold text-slate-400 border border-dashed border-slate-300 rounded px-2 py-0.5">
+                Spacer ({item.contentBlock?.spacerMm ?? 8} mm)
+              </span>
+            </div>
+          )}
+
+          {contentKind === "PAGE_BREAK" && (
+            <div className="print:hidden my-1 border-t-2 border-dashed border-amber-400/80 flex justify-center">
+              <span className="-mt-2.5 bg-amber-50 text-amber-700 border border-amber-300 rounded-full px-2.5 py-0.2 text-[9px] font-bold">
+                Manual Page Break (Moves Next Content to Next Page on Print)
+              </span>
+            </div>
+          )}
+
+          {(contentKind === "HEADING" || contentKind === "CALLOUT") && (
+            <div
+              style={{
+                textAlign: styleConfig.questionTextAlign,
+                overflowWrap: "anywhere",
+              }}
+            >
+              {item.contentBlock?.badgeText?.trim() && (
+                <div
+                  style={{
+                    fontSize: "0.75em",
+                    fontWeight: 700,
+                    letterSpacing: "0.06em",
+                    textTransform: "uppercase",
+                    color: styleConfig.questionBorderColor || "#0ea5e9",
+                    marginBottom: "2px",
+                  }}
+                >
+                  {item.contentBlock.badgeText}
+                </div>
+              )}
+              <div
+                style={{ fontWeight: contentKind === "HEADING" ? 700 : 500 }}
+                className="qpb-rich-html"
+                dangerouslySetInnerHTML={{
+                  __html: renderAcademicRichText(item.questionHtml || ""),
+                }}
+              />
+            </div>
+          )}
+
+          {contentKind === "TEXT" && (
+            <div
+              style={{
+                textAlign: styleConfig.questionTextAlign,
+                overflowWrap: "anywhere",
+              }}
+              className="qpb-rich-html"
+              dangerouslySetInnerHTML={{
+                __html: renderAcademicRichText(item.questionHtml || ""),
+              }}
+            />
+          )}
+
+          {contentKind === "IMAGE" && item.questionHtml?.trim() && (
+            <div
+              style={{
+                textAlign: styleConfig.questionTextAlign,
+                fontWeight: 500,
+                marginBottom: item.media.length > 0 ? "1.5mm" : 0,
+              }}
+              className="qpb-rich-html"
+              dangerouslySetInnerHTML={{
+                __html: renderAcademicRichText(item.questionHtml),
+              }}
+            />
+          )}
+
+          {contentKind === "TWO_COLUMN" && (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: `${
+                  item.contentBlock?.columnSplitPct ?? 50
+                }% minmax(0, ${100 - (item.contentBlock?.columnSplitPct ?? 50)}%)`,
+                gap: "5mm",
+                textAlign: styleConfig.questionTextAlign,
+              }}
+            >
+              <div
+                style={{ overflowWrap: "anywhere" }}
+                className="qpb-rich-html"
+                dangerouslySetInnerHTML={{
+                  __html: renderAcademicRichText(item.questionHtml || ""),
+                }}
+              />
+              <div
+                style={{ overflowWrap: "anywhere" }}
+                className="qpb-rich-html"
+                dangerouslySetInnerHTML={{
+                  __html: renderAcademicRichText(item.contentBlock?.rightHtml || ""),
+                }}
+              />
+            </div>
+          )}
+
+          {contentKind === "SIGNATURE_STRIP" && (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: `${
+                  item.contentBlock?.columnSplitPct ?? 50
+                }% minmax(0, ${100 - (item.contentBlock?.columnSplitPct ?? 50)}%)`,
+                gap: "12mm",
+                paddingTop: "6mm",
+              }}
+            >
+              <div style={{ textAlign: "center" }}>
+                <div style={{ borderTop: "1px solid #334155", paddingTop: "3px", fontSize: "0.9em", fontWeight: 600 }}>
+                  {item.questionHtml || "Invigilator Signature"}
+                </div>
+              </div>
+              <div style={{ textAlign: "center" }}>
+                <div style={{ borderTop: "1px solid #334155", paddingTop: "3px", fontSize: "0.9em", fontWeight: 600 }}>
+                  {item.contentBlock?.rightHtml || "Head Examiner Signature"}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Question Prompt / Stem Row (Standard Exam Questions) */}
+      {!isContentBlock && !isGroupedCreativeWithoutStem && (
         <div
           style={{
             display: "flex",
@@ -918,6 +1340,49 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
               __html: renderAcademicRichText(item.answerExplanationHtml),
             }}
           />
+        </div>
+      )}
+
+      {/* Email-Builder Style "+ Insert Block Below" Line (hidden on print) */}
+      {onInsertAfter && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={cn(
+            "print:hidden transition-opacity flex items-center justify-center -mb-2 pt-0.5",
+            insertMenuOpen
+              ? "opacity-100"
+              : "opacity-0 group-hover/q:opacity-100 focus-within:opacity-100"
+          )}
+        >
+          <Popover open={insertMenuOpen} onOpenChange={setInsertMenuOpen}>
+            <PopoverTrigger
+              className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-white/95 px-2 py-0 text-[9px] font-bold text-primary shadow-2xs hover:bg-primary hover:text-white transition-colors cursor-pointer"
+              title="Insert a question or block right below"
+            >
+              <Plus className="h-2.5 w-2.5" />
+              Insert Below
+            </PopoverTrigger>
+            <PopoverContent align="center" className="w-64 p-2 rounded-xl space-y-1.5">
+              <div className="text-[10px] font-bold uppercase text-muted-foreground px-1">
+                Insert Block Below
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                {QUICK_INSERT_OPTIONS.map((opt) => (
+                  <button
+                    key={`${opt.questionType}-${opt.contentBlockKind || "q"}`}
+                    type="button"
+                    onClick={() => {
+                      onInsertAfter(opt.questionType, opt.contentBlockKind);
+                      setInsertMenuOpen(false);
+                    }}
+                    className="rounded-lg border border-border/70 px-2 py-1 text-left text-[11px] font-medium hover:border-primary/60 hover:bg-primary/5 cursor-pointer truncate"
+                  >
+                    + {opt.label}
+                  </button>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
       )}
     </article>

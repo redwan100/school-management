@@ -25,6 +25,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { ShadcnSelect } from "@/components/ui/form-field";
 import { createBuilderId } from "../../schemas/paper.schema";
 import type {
+  ContentBlockKind,
+  DividerStyle,
   MarksBadgeStyle,
   MarksPosition,
   McqOptionLayout,
@@ -57,6 +59,7 @@ interface QuestionItemEditorProps {
   displayNumber: string;
   language: PaperLanguage;
   totalPages?: number;
+  allSections?: Array<{ id: string; title: string }>;
   isSelected?: boolean;
   onSelect?: () => void;
   dispatch: React.Dispatch<PaperBuilderAction>;
@@ -70,6 +73,19 @@ const TYPE_LABELS: Record<QuestionItem["type"], string> = {
   FILL_IN_BLANKS: "Fill Blanks",
   TRUE_FALSE: "True / False",
   MATCHING: "Matching",
+  CONTENT_BLOCK: "Content Block",
+};
+
+const CONTENT_KIND_LABELS: Record<ContentBlockKind, string> = {
+  TEXT: "Rich Text",
+  HEADING: "Heading Banner",
+  DIVIDER: "Divider Line",
+  SPACER: "Vertical Spacer",
+  CALLOUT: "Callout Box",
+  TWO_COLUMN: "2-Col Split",
+  IMAGE: "Image / Figure",
+  SIGNATURE_STRIP: "Signature Strip",
+  PAGE_BREAK: "Page Break",
 };
 
 export function QuestionItemEditor({
@@ -78,6 +94,7 @@ export function QuestionItemEditor({
   displayNumber,
   language,
   totalPages = 1,
+  allSections = [],
   isSelected,
   onSelect,
   dispatch,
@@ -216,10 +233,26 @@ export function QuestionItemEditor({
     if (target.kind === "prompt") restoreCursor(nextCursor);
   };
 
+  const isContentBlock = item.type === "CONTENT_BLOCK";
+  const contentKind: ContentBlockKind = item.contentBlock?.kind || "TEXT";
+  const compactBadgeText = isContentBlock
+    ? CONTENT_KIND_LABELS[contentKind]
+    : TYPE_LABELS[item.type];
+  const compactPreviewText = isContentBlock
+    ? contentKind === "DIVIDER"
+      ? `Horizontal ${item.contentBlock?.dividerStyle || "solid"} divider`
+      : contentKind === "SPACER"
+      ? `${item.contentBlock?.spacerMm ?? 8} mm blank gap`
+      : contentKind === "PAGE_BREAK"
+      ? "Starts remaining items on next page"
+      : (item.questionHtml || CONTENT_KIND_LABELS[contentKind]).replace(/<[^>]+>/g, "")
+    : (item.stemHtml || item.questionHtml || "Untitled Question").replace(/<[^>]+>/g, "");
+
   return (
     <div
       ref={setNodeRef}
       style={style}
+      data-qpb-editor-id={item.id}
       className={cn(
         "rounded-xl border border-border/80 bg-card transition-shadow",
         isSelected && "ring-2 ring-primary/50 border-primary/50",
@@ -233,7 +266,7 @@ export function QuestionItemEditor({
           {...attributes}
           {...listeners}
           className="text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing p-0.5 shrink-0"
-          title="Drag to reorder question"
+          title="Drag to reorder item"
         >
           <GripVertical className="h-3.5 w-3.5" />
         </button>
@@ -251,17 +284,16 @@ export function QuestionItemEditor({
           ) : (
             <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
           )}
-          <span className="text-xs font-bold text-primary shrink-0">
-            {displayNumber}
-          </span>
+          {!isContentBlock && (
+            <span className="text-xs font-bold text-primary shrink-0">
+              {displayNumber}
+            </span>
+          )}
           <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5 shrink-0">
-            {TYPE_LABELS[item.type]}
+            {compactBadgeText}
           </Badge>
           <span className="text-xs text-foreground truncate">
-            {(item.stemHtml || item.questionHtml || "Untitled Question").replace(
-              /<[^>]+>/g,
-              ""
-            )}
+            {compactPreviewText}
           </span>
         </button>
 
@@ -274,43 +306,47 @@ export function QuestionItemEditor({
           </Badge>
         )}
 
-        <Badge
-          variant="outline"
-          className={cn(
-            "text-[10px] font-semibold shrink-0",
-            item.showMarks === false || effectiveMarks === 0
-              ? "bg-muted text-muted-foreground border-border"
-              : "bg-primary/10 text-primary border-primary/25"
-          )}
-        >
-          {item.showMarks === false ? "No Mark" : `${formatMarksValue(effectiveMarks)}m`}
-        </Badge>
+        {!isContentBlock && (
+          <>
+            <Badge
+              variant="outline"
+              className={cn(
+                "text-[10px] font-semibold shrink-0",
+                item.showMarks === false || effectiveMarks === 0
+                  ? "bg-muted text-muted-foreground border-border"
+                  : "bg-primary/10 text-primary border-primary/25"
+              )}
+            >
+              {item.showMarks === false ? "No Mark" : `${formatMarksValue(effectiveMarks)}m`}
+            </Badge>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={() =>
-            updateItem({
-              showMarks: item.showMarks === false ? true : false,
-              ...(item.showMarks === false && item.marks === 0 && item.type !== "CREATIVE"
-                ? { marks: 1 }
-                : {}),
-            })
-          }
-          className="h-7 w-7 cursor-pointer shrink-0"
-          title={
-            item.showMarks === false
-              ? "Add/show mark for this question"
-              : "Remove/hide mark from this question"
-          }
-        >
-          {item.showMarks === false ? (
-            <Eye className="h-3 w-3 text-emerald-600" />
-          ) : (
-            <EyeOff className="h-3 w-3 text-muted-foreground" />
-          )}
-        </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() =>
+                updateItem({
+                  showMarks: item.showMarks === false ? true : false,
+                  ...(item.showMarks === false && item.marks === 0 && item.type !== "CREATIVE"
+                    ? { marks: 1 }
+                    : {}),
+                })
+              }
+              className="h-7 w-7 cursor-pointer shrink-0"
+              title={
+                item.showMarks === false
+                  ? "Add/show mark for this question"
+                  : "Remove/hide mark from this question"
+              }
+            >
+              {item.showMarks === false ? (
+                <Eye className="h-3 w-3 text-emerald-600" />
+              ) : (
+                <EyeOff className="h-3 w-3 text-muted-foreground" />
+              )}
+            </Button>
+          </>
+        )}
 
         <Button
           type="button"
@@ -350,7 +386,251 @@ export function QuestionItemEditor({
       {/* Detailed Editor Body */}
       {isExpanded && (
         <div className="p-3 pt-2 border-t border-border/60 space-y-3 bg-muted/20">
-          {item.type === "CREATIVE" ? (
+          {item.type === "CONTENT_BLOCK" ? (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-0.5">
+                  <span className="text-[10px] text-muted-foreground">Block Kind</span>
+                  <ShadcnSelect
+                    value={contentKind}
+                    onValueChange={(val) =>
+                      updateItem({
+                        contentBlock: {
+                          ...(item.contentBlock || {}),
+                          kind: val as ContentBlockKind,
+                        },
+                      })
+                    }
+                    options={Object.entries(CONTENT_KIND_LABELS).map(([val, label]) => ({
+                      value: val,
+                      label,
+                    }))}
+                  />
+                </div>
+                {(contentKind === "CALLOUT" || contentKind === "HEADING") && (
+                  <div className="space-y-0.5">
+                    <span className="text-[10px] text-muted-foreground">
+                      Badge / Tag (Optional)
+                    </span>
+                    <Input
+                      value={item.contentBlock?.badgeText || ""}
+                      onChange={(e) =>
+                        updateItem({
+                          contentBlock: {
+                            ...(item.contentBlock || { kind: contentKind }),
+                            badgeText: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="e.g. NOTE / PART A"
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {contentKind === "DIVIDER" && (
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="space-y-0.5">
+                    <span className="text-[10px] text-muted-foreground">Line Style</span>
+                    <ShadcnSelect
+                      value={item.contentBlock?.dividerStyle || "solid"}
+                      onValueChange={(val) =>
+                        updateItem({
+                          contentBlock: {
+                            ...(item.contentBlock || { kind: "DIVIDER" }),
+                            dividerStyle: val as DividerStyle,
+                          },
+                        })
+                      }
+                      options={[
+                        { value: "solid", label: "Solid" },
+                        { value: "dashed", label: "Dashed" },
+                        { value: "dotted", label: "Dotted" },
+                        { value: "double", label: "Double" },
+                      ]}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[10px] text-muted-foreground">Thickness (px)</span>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={12}
+                      value={item.contentBlock?.dividerThicknessPx ?? 1}
+                      onChange={(e) =>
+                        updateItem({
+                          contentBlock: {
+                            ...(item.contentBlock || { kind: "DIVIDER" }),
+                            dividerThicknessPx: Math.min(12, Math.max(1, Number(e.target.value) || 1)),
+                          },
+                        })
+                      }
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[10px] text-muted-foreground">Line Color</span>
+                    <input
+                      type="color"
+                      value={item.contentBlock?.dividerColor || "#94a3b8"}
+                      onChange={(e) =>
+                        updateItem({
+                          contentBlock: {
+                            ...(item.contentBlock || { kind: "DIVIDER" }),
+                            dividerColor: e.target.value,
+                          },
+                        })
+                      }
+                      className="h-8 w-full rounded border border-border cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {contentKind === "SPACER" && (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-muted-foreground">Vertical Gap Height</span>
+                    <span className="font-bold text-foreground">
+                      {item.contentBlock?.spacerMm ?? 8} mm
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={2}
+                    max={60}
+                    step={1}
+                    value={item.contentBlock?.spacerMm ?? 8}
+                    onChange={(e) =>
+                      updateItem({
+                        contentBlock: {
+                          ...(item.contentBlock || { kind: "SPACER" }),
+                          spacerMm: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-full accent-primary cursor-pointer"
+                  />
+                </div>
+              )}
+
+              {contentKind !== "DIVIDER" &&
+                contentKind !== "SPACER" &&
+                contentKind !== "PAGE_BREAK" && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label className="text-[11px] font-semibold">
+                        {contentKind === "TWO_COLUMN"
+                          ? "Left Column Content"
+                          : contentKind === "SIGNATURE_STRIP"
+                          ? "Left Signature Label"
+                          : "Block Content"}
+                      </Label>
+                      <div className="inline-flex rounded-md border border-border bg-background p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setUsePowerEditor(false)}
+                          className={cn(
+                            "px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer",
+                            !usePowerEditor
+                              ? "bg-primary text-primary-foreground"
+                              : "text-muted-foreground"
+                          )}
+                        >
+                          Quick Text
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setUsePowerEditor(true)}
+                          className={cn(
+                            "px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer",
+                            usePowerEditor
+                              ? "bg-primary text-primary-foreground"
+                              : "text-muted-foreground"
+                          )}
+                        >
+                          Power Editor
+                        </button>
+                      </div>
+                    </div>
+
+                    {usePowerEditor ? (
+                      <AcademicRichEditor
+                        value={item.questionHtml}
+                        onChange={(html) => updateItem({ questionHtml: html })}
+                        placeholder="Write formatted content, Arabic, math, bold, lists..."
+                      />
+                    ) : (
+                      <Textarea
+                        rows={contentKind === "SIGNATURE_STRIP" ? 2 : 3}
+                        dir={inputDir}
+                        value={item.questionHtml}
+                        onFocus={(e) => {
+                          activeTargetRef.current = { kind: "prompt", el: e.currentTarget };
+                          setActiveTargetLabel("Block Text");
+                        }}
+                        onChange={(e) => updateItem({ questionHtml: e.target.value })}
+                        placeholder="Write freeform text, passage, heading, or Arabic/Math..."
+                        className="text-xs"
+                      />
+                    )}
+                  </div>
+                )}
+
+              {(contentKind === "TWO_COLUMN" || contentKind === "SIGNATURE_STRIP") && (
+                <div className="space-y-2 pt-1 border-t border-border/50">
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-semibold">
+                      {contentKind === "SIGNATURE_STRIP"
+                        ? "Right Signature Label"
+                        : "Right Column Content"}
+                    </Label>
+                    <Textarea
+                      rows={contentKind === "SIGNATURE_STRIP" ? 2 : 3}
+                      dir={inputDir}
+                      value={item.contentBlock?.rightHtml || ""}
+                      onChange={(e) =>
+                        updateItem({
+                          contentBlock: {
+                            ...(item.contentBlock || { kind: contentKind }),
+                            rightHtml: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="Right side content..."
+                      className="text-xs"
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                      <span>Left / Right Split</span>
+                      <span className="font-semibold text-foreground">
+                        {item.contentBlock?.columnSplitPct ?? 50}% /{" "}
+                        {100 - (item.contentBlock?.columnSplitPct ?? 50)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={25}
+                      max={75}
+                      step={5}
+                      value={item.contentBlock?.columnSplitPct ?? 50}
+                      onChange={(e) =>
+                        updateItem({
+                          contentBlock: {
+                            ...(item.contentBlock || { kind: contentKind }),
+                            columnSplitPct: Number(e.target.value),
+                          },
+                        })
+                      }
+                      className="w-full accent-primary cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : item.type === "CREATIVE" ? (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <Label className="text-[11px] font-semibold">
@@ -1788,6 +2068,40 @@ export function QuestionItemEditor({
               </div>
 
               <div className="space-y-0.5">
+                <span className="text-[10px] text-muted-foreground">Bg Tint</span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="color"
+                    value={
+                      item.styleOverrides?.questionBackgroundColor &&
+                      item.styleOverrides.questionBackgroundColor !== "transparent"
+                        ? item.styleOverrides.questionBackgroundColor
+                        : "#ffffff"
+                    }
+                    onChange={(e) =>
+                      updateOverride({ questionBackgroundColor: e.target.value })
+                    }
+                    className="h-8 w-full rounded border border-border cursor-pointer"
+                  />
+                  {item.styleOverrides?.questionBackgroundColor &&
+                    item.styleOverrides.questionBackgroundColor !== "transparent" && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() =>
+                          updateOverride({ questionBackgroundColor: undefined })
+                        }
+                        className="h-7 w-7 shrink-0 cursor-pointer"
+                        title="Reset background tint"
+                      >
+                        <X className="h-3 w-3" />
+                      </Button>
+                    )}
+                </div>
+              </div>
+
+              <div className="space-y-0.5">
                 <span className="text-[10px] text-muted-foreground">Page Placement</span>
                 <ShadcnSelect
                   value={item.pageNumber ? String(item.pageNumber) : "AUTO"}
@@ -1808,6 +2122,33 @@ export function QuestionItemEditor({
                   ]}
                 />
               </div>
+
+              {allSections.length > 0 && (
+                <div className="space-y-0.5 col-span-2">
+                  <span className="text-[10px] text-muted-foreground">
+                    Move Block to Another Section
+                  </span>
+                  <ShadcnSelect
+                    value={sectionId}
+                    onValueChange={(targetSecId) => {
+                      if (!targetSecId || targetSecId === sectionId) return;
+                      dispatch({
+                        type: "MOVE_ITEM_ANYWHERE",
+                        sourceSectionId: sectionId,
+                        questionId: item.id,
+                        targetSectionId: targetSecId,
+                      });
+                    }}
+                    options={[
+                      ...allSections.map((s) => ({
+                        value: s.id,
+                        label: s.title,
+                      })),
+                      { value: "__NEW_FREEFORM__", label: "+ New Freeform Area" },
+                    ]}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-1">

@@ -20,9 +20,11 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  Copy,
   GripVertical,
   ImagePlus,
   Loader2,
+  Minus,
   Plus,
   RefreshCw,
   Trash2,
@@ -75,6 +77,7 @@ const BLOCK_LABELS: Record<HeaderBlockType, string> = {
   STUDENT_INFO_STRIP: "Student Info Strip (Name / Roll / Reg)",
   GENERAL_INSTRUCTIONS: "General Instructions",
   CUSTOM_NOTE: "Custom Header Note",
+  HEADER_DIVIDER: "Header Horizontal Divider",
 };
 
 function SortableHeaderBlockCard({
@@ -94,10 +97,14 @@ function SortableHeaderBlockCard({
     transition,
   };
 
+  const isCustomDeletable =
+    block.type === "CUSTOM_NOTE" || block.type === "HEADER_DIVIDER";
+
   return (
     <div
       ref={setNodeRef}
       style={style}
+      data-qpb-header-id={block.id}
       className={cn(
         "rounded-lg border border-border/80 bg-card p-2.5 space-y-2 transition-shadow",
         isHighlighted && "ring-2 ring-primary/60 border-primary/50",
@@ -166,6 +173,35 @@ function SortableHeaderBlockCard({
             }
           }}
         />
+
+        {isCustomDeletable && (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() =>
+                dispatch({ type: "DUPLICATE_HEADER_BLOCK", id: block.id })
+              }
+              className="h-6 w-6 cursor-pointer text-muted-foreground"
+              title="Duplicate header block"
+            >
+              <Copy className="h-3 w-3" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() =>
+                dispatch({ type: "DELETE_HEADER_BLOCK", id: block.id })
+              }
+              className="h-6 w-6 cursor-pointer text-destructive"
+              title="Delete header block"
+            >
+              <Trash2 className="h-3 w-3" />
+            </Button>
+          </>
+        )}
       </div>
 
       {block.visible && (
@@ -1423,21 +1459,47 @@ export function HeaderBuilderPanel({
 
       {/* Reorderable Header Blocks */}
       <Card className="rounded-xl border border-border/80 bg-card shadow-none">
-        <CardHeader className="p-3.5 pb-2 flex flex-row items-center justify-between gap-2">
+        <CardHeader className="p-3.5 pb-2 flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Header Blocks Order, Dividers &amp; Borders
           </CardTitle>
-          {!headerBlocks.some((b) => b.type === "CLASS_META") && (
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => dispatch({ type: "SPLIT_CLASS_SUBJECT_BLOCKS" })}
-              className="h-6 px-2 text-[10px] font-semibold cursor-pointer"
+              onClick={() =>
+                dispatch({ type: "ADD_HEADER_BLOCK", blockType: "CUSTOM_NOTE" })
+              }
+              className="h-6 px-2 text-[10px] font-semibold gap-1 cursor-pointer"
             >
-              Separate Class &amp; Subject
+              <Plus className="h-3 w-3" />
+              Add Note
             </Button>
-          )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                dispatch({ type: "ADD_HEADER_BLOCK", blockType: "HEADER_DIVIDER" })
+              }
+              className="h-6 px-2 text-[10px] font-semibold gap-1 cursor-pointer"
+            >
+              <Minus className="h-3 w-3" />
+              Add Line
+            </Button>
+            {!headerBlocks.some((b) => b.type === "CLASS_META") && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => dispatch({ type: "SPLIT_CLASS_SUBJECT_BLOCKS" })}
+                className="h-6 px-2 text-[10px] font-semibold cursor-pointer"
+              >
+                Separate Class &amp; Subject
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="p-3.5 pt-1 space-y-2">
           <DndContext

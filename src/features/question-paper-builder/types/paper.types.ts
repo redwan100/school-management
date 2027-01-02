@@ -48,6 +48,28 @@ export interface HandwritingExportConfig {
   includeTeacherSummaryBox: boolean;
 }
 
+export type ContentBlockKind =
+  | "TEXT"
+  | "HEADING"
+  | "DIVIDER"
+  | "SPACER"
+  | "CALLOUT"
+  | "TWO_COLUMN"
+  | "IMAGE"
+  | "SIGNATURE_STRIP"
+  | "PAGE_BREAK";
+
+export interface ContentBlockConfig {
+  kind: ContentBlockKind;
+  rightHtml?: string;
+  dividerStyle?: DividerStyle;
+  dividerColor?: string;
+  dividerThicknessPx?: number;
+  spacerMm?: number;
+  columnSplitPct?: number;
+  badgeText?: string;
+}
+
 export type QuestionItemType =
   | "MCQ"
   | "CREATIVE"
@@ -55,7 +77,8 @@ export type QuestionItemType =
   | "LONG_WRITTEN"
   | "FILL_IN_BLANKS"
   | "TRUE_FALSE"
-  | "MATCHING";
+  | "MATCHING"
+  | "CONTENT_BLOCK";
 
 export type FontFamilyPreset =
   | "geist"
@@ -181,7 +204,8 @@ export type HeaderBlockType =
   | "SET_CODE_BADGE"
   | "STUDENT_INFO_STRIP"
   | "GENERAL_INSTRUCTIONS"
-  | "CUSTOM_NOTE";
+  | "CUSTOM_NOTE"
+  | "HEADER_DIVIDER";
 
 export interface HeaderBlock {
   id: string;
@@ -328,6 +352,7 @@ export interface QuestionItem {
     shuffleRightColumn: boolean;
     pairs: MatchingPair[];
   };
+  contentBlock?: ContentBlockConfig;
 
   answerExplanationHtml?: string;
   showMarks?: boolean;
