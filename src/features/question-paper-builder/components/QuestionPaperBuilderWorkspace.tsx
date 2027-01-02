@@ -55,6 +55,7 @@ import { QuickExamStudioDialog } from "./QuickExamStudioDialog";
 import { SavedDraftsDialog } from "./SavedDraftsDialog";
 import { FinalizePaperDialog } from "./FinalizePaperDialog";
 import { FinalizedPapersLibrary } from "./FinalizedPapersLibrary";
+import { ArabicKeyboardDock } from "./ArabicKeyboardDock";
 import type {
   BuilderPaperRecord,
   PaperLanguage,
@@ -127,6 +128,7 @@ export default function QuestionPaperBuilderWorkspace() {
   }>({ open: false, mode: "FINALIZED" });
   const [quickStudioOpen, setQuickStudioOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [arabicKeyboardOpen, setArabicKeyboardOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(
     null
   );
@@ -493,6 +495,19 @@ export default function QuestionPaperBuilderWorkspace() {
                 </button>
               ))}
             </div>
+
+            {/* Arabic & Quranic Keyboard Dock Toggle */}
+            <Button
+              type="button"
+              variant={arabicKeyboardOpen ? "default" : "outline"}
+              size="sm"
+              onClick={() => setArabicKeyboardOpen((prev) => !prev)}
+              className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1 cursor-pointer"
+              title="Open floating Arabic & Quranic Keyboard (with Harakat & Phonetic typing)"
+            >
+              <Languages className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">عربي Keyboard</span>
+            </Button>
 
             {/* Live Marks Counter & Target Match */}
             <Badge
@@ -1013,6 +1028,11 @@ export default function QuestionPaperBuilderWorkspace() {
         confirmLabel="Delete Paper"
         isLoading={isDeleting}
         onConfirm={handleDeleteTarget}
+      />
+
+      <ArabicKeyboardDock
+        open={arabicKeyboardOpen}
+        onClose={() => setArabicKeyboardOpen(false)}
       />
     </div>
   );

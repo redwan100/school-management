@@ -46,6 +46,8 @@ const FONT_OPTIONS = [
   { value: "noto-bengali", label: "Noto Sans Bengali (বাংলা + EN)" },
   { value: "hind-siliguri", label: "Hind Siliguri (বাংলা Print)" },
   { value: "amiri", label: "Amiri (العربية Classic Print)" },
+  { value: "scheherazade", label: "Scheherazade New (القرآن الكريم / IndoPak)" },
+  { value: "amiri-quran", label: "Amiri Quran (المصحف الشريف)" },
   { value: "noto-arabic", label: "Noto Naskh Arabic (العربية Modern)" },
   { value: "times", label: "Times New Roman (Classic Exam)" },
   { value: "serif", label: "Georgia Serif" },

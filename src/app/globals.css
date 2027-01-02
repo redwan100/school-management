@@ -375,9 +375,25 @@
   margin: 0.25em 0;
 }
 
+[dir="rtl"],
+[dir="rtl"] * {
+  letter-spacing: 0 !important;
+  font-variant-ligatures: common-ligatures contextual;
+  font-feature-settings: "liga" 1, "clig" 1, "calt" 1, "rlig" 1, "mark" 1, "mkmk" 1;
+  text-rendering: optimizeLegibility;
+}
+
+.qpb-arabic-font {
+  font-family: var(--font-scheherazade), var(--font-amiri-quran), var(--font-amiri), var(--font-noto-arabic), serif;
+  letter-spacing: 0 !important;
+  font-variant-ligatures: common-ligatures contextual;
+  font-feature-settings: "liga" 1, "clig" 1, "calt" 1, "rlig" 1, "mark" 1, "mkmk" 1;
+  line-height: 1.85;
+}
+
 [dir="rtl"] .qpb-rich-html {
   unicode-bidi: plaintext;
-  line-height: 1.75;
+  line-height: 1.85;
 }
 
 @media print {

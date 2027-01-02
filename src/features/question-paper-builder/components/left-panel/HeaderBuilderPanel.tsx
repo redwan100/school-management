@@ -67,7 +67,9 @@ const BLOCK_LABELS: Record<HeaderBlockType, string> = {
   SCHOOL_NAME: "School Name",
   SCHOOL_ADDRESS: "Campus Address",
   EXAM_TITLE: "Exam Title",
-  CLASS_SUBJECT_META: "Class, Section & Subject",
+  CLASS_META: "Class & Section",
+  SUBJECT_META: "Subject & Code",
+  CLASS_SUBJECT_META: "Combined Class & Subject Strip",
   TIME_MARKS_STRIP: "Time, Full Marks, Pass Marks & Date",
   SET_CODE_BADGE: "Set Code Badge (A/B/C/D)",
   STUDENT_INFO_STRIP: "Student Info Strip (Name / Roll / Reg)",
@@ -427,6 +429,47 @@ function SortableHeaderBlockCard({
             </div>
           </div>
 
+          {(block.type === "CLASS_META" ||
+            block.type === "CLASS_SUBJECT_META" ||
+            block.type === "TIME_MARKS_STRIP" ||
+            block.type === "STUDENT_INFO_STRIP") && (
+            <div className="col-span-3 space-y-1 pt-0.5">
+              <span className="text-[10px] text-muted-foreground">
+                Layout Columns (Max 3)
+              </span>
+              <div className="grid grid-cols-4 gap-1">
+                {(
+                  [
+                    { val: "inline", label: block.type === "STUDENT_INFO_STRIP" ? "Auto" : "Inline" },
+                    { val: "1", label: "1 Col" },
+                    { val: "2", label: "2 Cols" },
+                    { val: "3", label: "3 Cols" },
+                  ] as const
+                ).map((colOpt) => (
+                  <button
+                    key={colOpt.val}
+                    type="button"
+                    onClick={() =>
+                      dispatch({
+                        type: "UPDATE_HEADER_BLOCK",
+                        id: block.id,
+                        patch: { layoutCols: colOpt.val },
+                      })
+                    }
+                    className={cn(
+                      "h-6 rounded border text-[10px] font-semibold transition-colors cursor-pointer",
+                      (block.layoutCols || "inline") === colOpt.val
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {colOpt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {block.type === "CUSTOM_NOTE" && (
             <div className="col-span-3 space-y-0.5">
               <span className="text-[10px] text-muted-foreground">Custom Note Text</span>
@@ -489,6 +532,10 @@ export function HeaderBuilderPanel({
 
   const setBadgeBlock = useMemo(
     () => headerBlocks.find((b) => b.type === "SET_CODE_BADGE"),
+    [headerBlocks]
+  );
+  const classSubjectBlock = useMemo(
+    () => headerBlocks.find((b) => b.type === "CLASS_SUBJECT_META"),
     [headerBlocks]
   );
   const isSetCodeEnabled =
@@ -771,6 +818,98 @@ export function HeaderBuilderPanel({
               />
             </div>
           </div>
+
+          <div className="grid grid-cols-12 gap-2">
+            <div className="col-span-5 space-y-1">
+              <Label className="text-[11px] font-semibold">
+                Class Name (Editable)
+              </Label>
+              <Input
+                dir="auto"
+                value={metadata.className}
+                onChange={(e) =>
+                  dispatch({
+                    type: "UPDATE_METADATA",
+                    patch: { className: e.target.value },
+                  })
+                }
+                placeholder="e.g. Class 1 / ১ম শ্রেণি"
+                className="h-8 text-xs"
+              />
+            </div>
+
+            <div className="col-span-5 space-y-1">
+              <Label className="text-[11px] font-semibold">
+                Subject Name (Editable)
+              </Label>
+              <Input
+                dir="auto"
+                value={metadata.subjectName}
+                onChange={(e) =>
+                  dispatch({
+                    type: "UPDATE_METADATA",
+                    patch: { subjectName: e.target.value },
+                  })
+                }
+                placeholder="e.g. Arabic / বাংলা"
+                className="h-8 text-xs"
+              />
+            </div>
+
+            <div className="col-span-2 space-y-1">
+              <Label className="text-[11px] font-semibold">Code</Label>
+              <Input
+                dir="auto"
+                value={metadata.subjectCode || ""}
+                onChange={(e) =>
+                  dispatch({
+                    type: "UPDATE_METADATA",
+                    patch: { subjectCode: e.target.value },
+                  })
+                }
+                placeholder="101"
+                className="h-8 text-xs px-2"
+              />
+            </div>
+          </div>
+
+          {classSubjectBlock && classSubjectBlock.visible && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/25 px-2.5 py-1.5">
+              <span className="text-[10px] font-semibold text-muted-foreground">
+                Class &amp; Subject Layout
+              </span>
+              <div className="inline-flex items-center gap-1">
+                {(
+                  [
+                    { val: "inline", label: "Inline" },
+                    { val: "1", label: "1 Col" },
+                    { val: "2", label: "2 Col" },
+                    { val: "3", label: "3 Col" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={`cs-top-${opt.val}`}
+                    type="button"
+                    onClick={() =>
+                      dispatch({
+                        type: "UPDATE_HEADER_BLOCK",
+                        id: classSubjectBlock.id,
+                        patch: { layoutCols: opt.val },
+                      })
+                    }
+                    className={cn(
+                      "h-6 px-2 rounded border text-[10px] font-semibold transition-colors cursor-pointer",
+                      (classSubjectBlock.layoutCols || "inline") === opt.val
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-3 gap-2">
             <div className="space-y-1">
@@ -1284,10 +1423,21 @@ export function HeaderBuilderPanel({
 
       {/* Reorderable Header Blocks */}
       <Card className="rounded-xl border border-border/80 bg-card shadow-none">
-        <CardHeader className="p-3.5 pb-2">
+        <CardHeader className="p-3.5 pb-2 flex flex-row items-center justify-between gap-2">
           <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Header Blocks Order, Dividers &amp; Borders
           </CardTitle>
+          {!headerBlocks.some((b) => b.type === "CLASS_META") && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => dispatch({ type: "SPLIT_CLASS_SUBJECT_BLOCKS" })}
+              className="h-6 px-2 text-[10px] font-semibold cursor-pointer"
+            >
+              Separate Class &amp; Subject
+            </Button>
+          )}
         </CardHeader>
         <CardContent className="p-3.5 pt-1 space-y-2">
           <DndContext

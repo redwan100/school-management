@@ -62,6 +62,8 @@ export type FontFamilyPreset =
   | "noto-bengali"
   | "hind-siliguri"
   | "amiri"
+  | "amiri-quran"
+  | "scheherazade"
   | "noto-arabic"
   | "serif"
   | "times";
@@ -172,6 +174,8 @@ export type HeaderBlockType =
   | "SCHOOL_NAME"
   | "SCHOOL_ADDRESS"
   | "EXAM_TITLE"
+  | "CLASS_META"
+  | "SUBJECT_META"
   | "CLASS_SUBJECT_META"
   | "TIME_MARKS_STRIP"
   | "SET_CODE_BADGE"
@@ -200,6 +204,7 @@ export interface HeaderBlock {
   borderColor?: string;
   paddingMm?: number;
   paddingXMm?: number;
+  layoutCols?: "inline" | "1" | "2" | "3";
   customText?: string;
 }
 

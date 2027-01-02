@@ -614,7 +614,7 @@ export const QuestionBlockView = React.memo(function QuestionBlockView({
                   display: "flex",
                   alignItems: "center",
                   gap: "5px",
-                  overflowWrap: "anywhere",
+                  overflowWrap: "break-word",
                   backgroundColor: highlightCorrect ? "#dcfce7" : undefined,
                   color: highlightCorrect ? "#166534" : undefined,
                   borderRadius: highlightCorrect ? "3px" : undefined,

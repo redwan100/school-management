@@ -156,7 +156,11 @@ export function AcademicRichEditor({
 
   const insertToken = (snippet: string) => {
     if (!editor) return;
-    editor.chain().focus().insertContent(snippet).run();
+    if (snippet.includes("<")) {
+      editor.chain().focus().insertContent(snippet).run();
+    } else {
+      editor.chain().focus().insertContent({ type: "text", text: snippet }).run();
+    }
   };
 
   if (!editor) {

@@ -45,6 +45,7 @@ export type PaperBuilderAction =
       patch: Partial<PaperLayoutConfig["defaults"]>;
     }
   | { type: "UPDATE_HEADER_BLOCK"; id: string; patch: Partial<HeaderBlock> }
+  | { type: "SPLIT_CLASS_SUBJECT_BLOCKS" }
   | { type: "REORDER_HEADER_BLOCKS"; activeId: string; overId: string }
   | { type: "ADD_SECTION"; title?: string; initialType?: QuestionItemType; empty?: boolean }
   | { type: "UPDATE_SECTION"; sectionId: string; patch: Partial<PaperSection> }
@@ -240,6 +241,80 @@ export function paperBuilderReducer(
       return withHistory(state, {
         ...state.present,
         headerBlocks: updated,
+      });
+    }
+
+    case "SPLIT_CLASS_SUBJECT_BLOCKS": {
+      const hasClass = state.present.headerBlocks.some((b) => b.type === "CLASS_META");
+      const hasSubject = state.present.headerBlocks.some((b) => b.type === "SUBJECT_META");
+      if (hasClass && hasSubject) return state;
+
+      const combinedIdx = state.present.headerBlocks.findIndex(
+        (b) => b.type === "CLASS_SUBJECT_META"
+      );
+      const source = combinedIdx >= 0 ? state.present.headerBlocks[combinedIdx] : undefined;
+      const baseStyle = {
+        visible: true,
+        align: source?.align || ("center" as const),
+        fontSizePt: source?.fontSizePt || 10.5,
+        fontWeight: source?.fontWeight || ("semibold" as const),
+        bottomDivider: source?.bottomDivider || ("none" as const),
+        dividerColor: source?.dividerColor || "#0f172a",
+        dividerThicknessPx: source?.dividerThicknessPx || 1,
+        textColor: source?.textColor,
+      };
+
+      const nextBlocks: HeaderBlock[] = [];
+      state.present.headerBlocks.forEach((b, idx) => {
+        if (idx === combinedIdx) {
+          if (!hasClass) {
+            nextBlocks.push({
+              id: "hb_class_meta",
+              type: "CLASS_META",
+              order: 0,
+              marginBottomMm: 1,
+              ...baseStyle,
+            });
+          }
+          if (!hasSubject) {
+            nextBlocks.push({
+              id: "hb_subject_meta",
+              type: "SUBJECT_META",
+              order: 0,
+              marginBottomMm: 1.5,
+              ...baseStyle,
+            });
+          }
+          nextBlocks.push({ ...b, visible: false });
+        } else {
+          nextBlocks.push(b);
+        }
+      });
+
+      if (combinedIdx < 0) {
+        if (!hasClass) {
+          nextBlocks.push({
+            id: "hb_class_meta",
+            type: "CLASS_META",
+            order: 0,
+            marginBottomMm: 1,
+            ...baseStyle,
+          });
+        }
+        if (!hasSubject) {
+          nextBlocks.push({
+            id: "hb_subject_meta",
+            type: "SUBJECT_META",
+            order: 0,
+            marginBottomMm: 1.5,
+            ...baseStyle,
+          });
+        }
+      }
+
+      return withHistory(state, {
+        ...state.present,
+        headerBlocks: nextBlocks.map((b, idx) => ({ ...b, order: idx })),
       });
     }
 

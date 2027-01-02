@@ -241,7 +241,7 @@ export function PaperHeaderView({
                     border: `1.5px solid ${block.borderColor || "#0f172a"}`,
                     borderRadius: "4px",
                     padding: "1px 10px",
-                    letterSpacing: "0.04em",
+                    letterSpacing: isAr ? 0 : "0.04em",
                     textTransform: "uppercase",
                   }}
                 >
@@ -249,6 +249,76 @@ export function PaperHeaderView({
                 </span>
               </div>
             );
+
+          case "CLASS_META": {
+            const localizedClass = formatHeaderClassName(
+              metadata.className,
+              metadata.language
+            );
+            const localizedSection = formatHeaderSectionName(
+              metadata.sectionName,
+              metadata.language
+            );
+            const classParts = [
+              `${isAr ? "الصف" : isBn ? "শ্রেণি" : "Class"}: ${localizedClass || "—"}`,
+              localizedSection
+                ? `${isAr ? "الشعبة" : isBn ? "শাখা" : "Section"}: ${localizedSection}`
+                : null,
+            ].filter(Boolean) as string[];
+            const colsMode = block.layoutCols || "inline";
+            if (colsMode !== "inline") {
+              const colCount = Math.min(3, Math.max(1, Number(colsMode) || 1));
+              return (
+                <div
+                  key={block.id}
+                  onClick={() => onSelectHeaderBlock?.(block.id)}
+                  className={clickableClass}
+                  style={{
+                    ...blockStyle,
+                    display: "grid",
+                    gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
+                    gap: "4px 12px",
+                  }}
+                >
+                  {classParts.map((part, pIdx) => (
+                    <span key={`cm-part-${pIdx}`}>{part}</span>
+                  ))}
+                </div>
+              );
+            }
+            return (
+              <div
+                key={block.id}
+                onClick={() => onSelectHeaderBlock?.(block.id)}
+                className={clickableClass}
+                style={blockStyle}
+              >
+                {classParts.join("  •  ")}
+              </div>
+            );
+          }
+
+          case "SUBJECT_META": {
+            const localizedSubject = formatHeaderSubjectName(
+              metadata.subjectName,
+              metadata.language
+            );
+            const localizedCode = metadata.subjectCode
+              ? fmtNum(metadata.subjectCode)
+              : "";
+            return (
+              <div
+                key={block.id}
+                onClick={() => onSelectHeaderBlock?.(block.id)}
+                className={clickableClass}
+                style={blockStyle}
+              >
+                {`${isAr ? "المادة" : isBn ? "বিষয়" : "Subject"}: ${
+                  localizedSubject || "—"
+                }${localizedCode ? ` (${localizedCode})` : ""}`}
+              </div>
+            );
+          }
 
           case "CLASS_SUBJECT_META": {
             const localizedClass = formatHeaderClassName(
@@ -274,7 +344,28 @@ export function PaperHeaderView({
               `${isAr ? "المادة" : isBn ? "বিষয়" : "Subject"}: ${localizedSubject || "—"}${
                 localizedCode ? ` (${localizedCode})` : ""
               }`,
-            ].filter(Boolean);
+            ].filter(Boolean) as string[];
+            const colsMode = block.layoutCols || "inline";
+            if (colsMode !== "inline") {
+              const colCount = Math.min(3, Math.max(1, Number(colsMode) || 1));
+              return (
+                <div
+                  key={block.id}
+                  onClick={() => onSelectHeaderBlock?.(block.id)}
+                  className={clickableClass}
+                  style={{
+                    ...blockStyle,
+                    display: "grid",
+                    gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
+                    gap: "4px 12px",
+                  }}
+                >
+                  {parts.map((part, pIdx) => (
+                    <span key={`cs-part-${pIdx}`}>{part}</span>
+                  ))}
+                </div>
+              );
+            }
             return (
               <div
                 key={block.id}
@@ -287,7 +378,49 @@ export function PaperHeaderView({
             );
           }
 
-          case "TIME_MARKS_STRIP":
+          case "TIME_MARKS_STRIP": {
+            const tmCols = block.layoutCols || "inline";
+            const tmItems = [
+              `${isAr ? "الوقت" : isBn ? "সময়" : "Time"}: ${fmtNum(
+                metadata.durationMinutes
+              )} ${isAr ? "دقيقة" : isBn ? "মিনিট" : "Mins"}`,
+              metadata.examDate
+                ? `${isAr ? "التاريخ" : isBn ? "তারিখ" : "Date"}: ${fmtNum(
+                    metadata.examDate
+                  )}`
+                : null,
+              `${isAr ? "الدرجة الكلية" : isBn ? "পূর্ণমান" : "Full Marks"}: ${fmtNum(
+                formatMarksValue(metadata.targetFullMarks)
+              )}${
+                metadata.passMarks !== null && metadata.passMarks !== undefined
+                  ? ` (${isAr ? "النجاح" : isBn ? "পাস" : "Pass"}: ${fmtNum(
+                      formatMarksValue(metadata.passMarks)
+                    )})`
+                  : ""
+              }`,
+            ].filter(Boolean) as string[];
+
+            if (tmCols !== "inline") {
+              const colCount = Math.min(3, Math.max(1, Number(tmCols) || 1));
+              return (
+                <div
+                  key={block.id}
+                  onClick={() => onSelectHeaderBlock?.(block.id)}
+                  className={clickableClass}
+                  style={{
+                    ...blockStyle,
+                    display: "grid",
+                    gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
+                    gap: "4px 12px",
+                  }}
+                >
+                  {tmItems.map((item, tIdx) => (
+                    <span key={`tm-part-${tIdx}`}>{item}</span>
+                  ))}
+                </div>
+              );
+            }
+
             return (
               <div
                 key={block.id}
@@ -301,31 +434,19 @@ export function PaperHeaderView({
                   gap: "8px",
                 }}
               >
-                <span>
-                  {isAr ? "الوقت" : isBn ? "সময়" : "Time"}:{" "}
-                  {fmtNum(metadata.durationMinutes)}{" "}
-                  {isAr ? "دقيقة" : isBn ? "মিনিট" : "Mins"}
-                </span>
-                {metadata.examDate && (
-                  <span>
-                    {isAr ? "التاريخ" : isBn ? "তারিখ" : "Date"}:{" "}
-                    {fmtNum(metadata.examDate)}
-                  </span>
-                )}
-                <span>
-                  {isAr ? "الدرجة الكلية" : isBn ? "পূর্ণমান" : "Full Marks"}:{" "}
-                  {fmtNum(formatMarksValue(metadata.targetFullMarks))}
-                  {metadata.passMarks !== null && metadata.passMarks !== undefined
-                    ? ` (${isAr ? "النجاح" : isBn ? "পাস" : "Pass"}: ${fmtNum(
-                        formatMarksValue(metadata.passMarks)
-                      )})`
-                    : ""}
-                </span>
+                {tmItems.map((item, tIdx) => (
+                  <span key={`tm-inline-${tIdx}`}>{item}</span>
+                ))}
               </div>
             );
+          }
 
-          case "STUDENT_INFO_STRIP":
+          case "STUDENT_INFO_STRIP": {
             if (!metadata.studentInfoFields.length) return null;
+            const sfCols =
+              block.layoutCols && block.layoutCols !== "inline"
+                ? Math.min(3, Math.max(1, Number(block.layoutCols) || 3))
+                : Math.min(3, metadata.studentInfoFields.length);
             return (
               <div
                 key={block.id}
@@ -334,10 +455,7 @@ export function PaperHeaderView({
                 style={{
                   ...blockStyle,
                   display: "grid",
-                  gridTemplateColumns: `repeat(${Math.min(
-                    3,
-                    metadata.studentInfoFields.length
-                  )}, minmax(0, 1fr))`,
+                  gridTemplateColumns: `repeat(${sfCols}, minmax(0, 1fr))`,
                   gap: "10px",
                 }}
               >
@@ -363,6 +481,7 @@ export function PaperHeaderView({
                 ))}
               </div>
             );
+          }
 
           case "GENERAL_INSTRUCTIONS":
             if (!metadata.instructions.length) return null;

@@ -1,5 +1,13 @@
 import type { Metadata } from "next";
-import { Amiri, Geist, Hind_Siliguri, Noto_Naskh_Arabic, Noto_Sans_Bengali } from "next/font/google";
+import {
+  Amiri,
+  Amiri_Quran,
+  Geist,
+  Hind_Siliguri,
+  Noto_Naskh_Arabic,
+  Noto_Sans_Bengali,
+  Scheherazade_New,
+} from "next/font/google";
 import "./globals.css";
 import ReduxProvider from "@/redux/provider";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -37,6 +45,18 @@ const notoNaskhArabic = Noto_Naskh_Arabic({
   weight: ["400", "500", "600", "700"],
 });
 
+const scheherazadeNew = Scheherazade_New({
+  variable: "--font-scheherazade",
+  subsets: ["arabic", "latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const amiriQuran = Amiri_Quran({
+  variable: "--font-amiri-quran",
+  subsets: ["arabic", "latin"],
+  weight: ["400"],
+});
+
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -62,7 +82,7 @@ export default async function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${notoSansBengali.variable} ${hindSiliguri.variable} ${amiri.variable} ${notoNaskhArabic.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${notoSansBengali.variable} ${hindSiliguri.variable} ${amiri.variable} ${notoNaskhArabic.variable} ${scheherazadeNew.variable} ${amiriQuran.variable} h-full antialiased`}
     >
       <head>
         <style
