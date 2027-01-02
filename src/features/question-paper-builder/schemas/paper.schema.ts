@@ -402,7 +402,7 @@ export const questionPaperDocumentSchema = z.object({
   }),
   layoutConfig: paperLayoutConfigSchema,
   headerBlocks: z.array(headerBlockSchema),
-  sections: z.array(paperSectionSchema).min(1),
+  sections: z.array(paperSectionSchema),
   updatedAtIso: z.string(),
 });
 
@@ -514,7 +514,7 @@ export function createDefaultHeaderBlocks(): HeaderBlock[] {
     {
       id: "hb_logo",
       type: "SCHOOL_LOGO",
-      visible: true,
+      visible: false,
       order: 0,
       align: "center",
       fontSizePt: 11,
@@ -604,7 +604,7 @@ export function createDefaultHeaderBlocks(): HeaderBlock[] {
     {
       id: "hb_student_info",
       type: "STUDENT_INFO_STRIP",
-      visible: true,
+      visible: false,
       order: 7,
       align: "left",
       fontSizePt: 9.5,
@@ -617,7 +617,7 @@ export function createDefaultHeaderBlocks(): HeaderBlock[] {
     {
       id: "hb_instructions",
       type: "GENERAL_INSTRUCTIONS",
-      visible: true,
+      visible: false,
       order: 8,
       align: "left",
       fontSizePt: 9.5,
@@ -803,7 +803,8 @@ export function createPaperSection(
   order: number,
   title?: string,
   language: PaperLanguage = "EN",
-  initialType: QuestionItemType = "SHORT_WRITTEN"
+  initialType: QuestionItemType = "SHORT_WRITTEN",
+  empty = false
 ): PaperSection {
   const isBn = language === "BN";
   return {
@@ -825,7 +826,7 @@ export function createPaperSection(
     headerBorderWidthPx: 1,
     headerBackgroundColor: "transparent",
     numberingMode: "RESTART_PER_SECTION",
-    items: [createQuestionItem(initialType, 0, language)],
+    items: empty ? [] : [createQuestionItem(initialType, 0, language)],
   };
 }
 
@@ -861,11 +862,12 @@ export function createDefaultQuestionPaperDocument(options?: {
       subjectName: options?.subjectName || "General Science",
       subjectCode: options?.subjectCode || "",
       chapterTag: "",
-      examDate: new Date().toISOString().slice(0, 10),
+      examDate: "",
       durationMinutes: 90,
       targetFullMarks: 30,
       passMarks: 10,
       setCode: "A",
+      showSetCode: true,
       language,
       difficulty: "MIXED",
       instructions: isBn
@@ -883,54 +885,7 @@ export function createDefaultQuestionPaperDocument(options?: {
     },
     layoutConfig: createDefaultLayoutConfig(language, schoolName, options?.schoolLogoUrl),
     headerBlocks: createDefaultHeaderBlocks(),
-    sections: [
-      {
-        id: createBuilderId("sec"),
-        order: 0,
-        title: isBn ? "ক বিভাগ — বহুনির্বাচনি প্রশ্ন (MCQ)" : "Section A — Multiple Choice Questions",
-        subtitle: "",
-        instructions: isBn
-          ? "সঠিক উত্তরটি নির্বাচন করো।"
-          : "Choose the best option for each question.",
-        columnCount: 2,
-        columnGapMm: 7,
-        columnDivider: false,
-        columnDividerWidthPx: 1,
-        columnDividerColor: "#cbd5e1",
-        columnDividerStyle: "solid",
-        headerBorderStyle: "none",
-        headerBorderColor: "#cbd5e1",
-        headerBorderWidthPx: 1,
-        numberingMode: "RESTART_PER_SECTION",
-        items: [
-          createQuestionItem("MCQ", 0, language),
-          createQuestionItem("MCQ", 1, language),
-        ],
-      },
-      {
-        id: createBuilderId("sec"),
-        order: 1,
-        title: isBn ? "খ বিভাগ — সৃজনশীল ও সংক্ষিপ্ত প্রশ্ন" : "Section B — Written & Structured Questions",
-        subtitle: "",
-        instructions: isBn
-          ? "যেকোনো দুটি প্রশ্নের উত্তর দাও।"
-          : "Answer all questions with clear steps.",
-        columnCount: 1,
-        columnGapMm: 7,
-        columnDivider: false,
-        columnDividerWidthPx: 1,
-        columnDividerColor: "#cbd5e1",
-        columnDividerStyle: "solid",
-        headerBorderStyle: "none",
-        headerBorderColor: "#cbd5e1",
-        headerBorderWidthPx: 1,
-        numberingMode: "RESTART_PER_SECTION",
-        items: [
-          createQuestionItem("SHORT_WRITTEN", 0, language),
-          createQuestionItem("CREATIVE", 1, language),
-        ],
-      },
-    ],
+    sections: [],
     updatedAtIso: new Date().toISOString(),
   };
 }

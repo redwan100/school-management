@@ -1366,6 +1366,38 @@ export function SectionEditor({
 
   return (
     <div className="space-y-3">
+      {sections.length === 0 && (
+        <div className="rounded-xl border border-dashed border-border bg-muted/20 p-4 space-y-3 text-center">
+          <div className="space-y-1">
+            <p className="text-xs font-bold text-foreground">
+              Paper Body Is Empty
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              Only the header is shown on the paper. Start by adding a section or insert any question type below.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {QUESTION_TYPE_BUTTONS.map((btn) => (
+              <Button
+                key={`empty-add-${btn.type}`}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  dispatch({
+                    type: "ADD_SECTION",
+                    initialType: btn.type,
+                  })
+                }
+                className="h-7 px-2.5 text-[11px] font-medium cursor-pointer bg-card"
+              >
+                {btn.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -1381,7 +1413,7 @@ export function SectionEditor({
                 key={section.id}
                 section={section}
                 sectionStartPaperIndex={sectionStartIndices[sIdx] ?? 0}
-                canDeleteSection={sections.length > 1}
+                canDeleteSection={sections.length > 0}
                 globalDefaults={globalDefaults}
                 language={language}
                 totalPages={totalPages}
@@ -1394,15 +1426,26 @@ export function SectionEditor({
         </SortableContext>
       </DndContext>
 
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => dispatch({ type: "ADD_SECTION" })}
-        className="w-full h-9 rounded-xl border-dashed text-xs font-semibold gap-1.5 cursor-pointer"
-      >
-        <Plus className="h-3.5 w-3.5" />
-        Add New Section
-      </Button>
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => dispatch({ type: "ADD_SECTION" })}
+          className="w-full h-9 rounded-xl border-dashed text-xs font-semibold gap-1.5 cursor-pointer"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add Section + Question
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => dispatch({ type: "ADD_SECTION", empty: true })}
+          className="w-full h-9 rounded-xl border border-dashed border-border text-xs font-semibold gap-1.5 cursor-pointer"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add Empty Section
+        </Button>
+      </div>
     </div>
   );
 }

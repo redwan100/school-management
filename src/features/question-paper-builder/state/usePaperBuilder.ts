@@ -6,7 +6,7 @@ import {
   useCreateBuilderPaperMutation,
   useSaveBuilderPaperMutation,
 } from "@/redux/api/baseApi";
-import type { QuestionPaperDocument } from "../types/paper.types";
+import type { PaperMetadata, QuestionPaperDocument } from "../types/paper.types";
 import { computePaperMarksSummary } from "../utils/marks-calculator";
 import {
   createInitialBuilderState,
@@ -105,9 +105,17 @@ export function usePaperBuilder({
   }, []);
 
   const persistNow = useCallback(
-    async (overrideStatus?: "DRAFT" | "FINALIZED", silent = false) => {
+    async (
+      overrideStatus?: "DRAFT" | "FINALIZED",
+      silent = false,
+      metadataOverride?: Partial<PaperMetadata>
+    ) => {
       const currentDoc = stateRef.current.present;
-      if (!currentDoc.metadata.classId || !currentDoc.metadata.subjectId) {
+      const mergedMetadata: PaperMetadata = {
+        ...currentDoc.metadata,
+        ...(metadataOverride || {}),
+      };
+      if (!mergedMetadata.classId || !mergedMetadata.subjectId) {
         if (!silent) {
           toast.error("Please select Class and Subject before saving.");
         }
@@ -116,6 +124,7 @@ export function usePaperBuilder({
 
       const docToSave: QuestionPaperDocument = {
         ...currentDoc,
+        metadata: mergedMetadata,
         status: overrideStatus || currentDoc.status,
         updatedAtIso: new Date().toISOString(),
       };
@@ -135,13 +144,14 @@ export function usePaperBuilder({
             savedAtIso: savedAt,
             paperId: docToSave.metadata.paperId,
             status: docToSave.status,
+            metadataPatch: metadataOverride,
           });
           setAutoSaveStatus("saved");
           if (!silent) {
             toast.success(
               docToSave.status === "FINALIZED"
-                ? "Question paper finalized!"
-                : "Draft updated and saved!"
+                ? `Saved "${mergedMetadata.title}" to Finalized Question Papers!`
+                : `Draft "${mergedMetadata.title}" updated and saved!`
             );
           }
           onSavedPaper?.(docToSave.metadata.paperId);
@@ -159,13 +169,14 @@ export function usePaperBuilder({
           savedAtIso: savedAt,
           paperId: createdId,
           status: docToSave.status,
+          metadataPatch: metadataOverride,
         });
         setAutoSaveStatus("saved");
         if (!silent) {
           toast.success(
             docToSave.status === "FINALIZED"
-              ? "Question paper finalized!"
-              : "Saved as Draft! View it in the Drafts list."
+              ? `Saved "${mergedMetadata.title}" to Finalized Question Papers!`
+              : `Saved "${mergedMetadata.title}" to Drafts!`
           );
         }
         if (createdId) {

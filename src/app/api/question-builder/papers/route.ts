@@ -70,7 +70,7 @@ export async function GET(request: Request) {
           createdBy: { select: { id: true, name: true, email: true, role: true } },
         },
         orderBy: { updatedAt: "desc" },
-        take: 100,
+        take: 200,
       }),
       prisma.tenant.findUnique({
         where: { id: caller.tenantId },

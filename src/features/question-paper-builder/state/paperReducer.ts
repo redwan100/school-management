@@ -33,6 +33,7 @@ export type PaperBuilderAction =
       savedAtIso: string;
       paperId?: string;
       status?: "DRAFT" | "FINALIZED";
+      metadataPatch?: Partial<PaperMetadata>;
     }
   | { type: "UPDATE_METADATA"; patch: Partial<PaperMetadata> }
   | { type: "UPDATE_LAYOUT"; patch: Partial<PaperLayoutConfig> }
@@ -42,7 +43,7 @@ export type PaperBuilderAction =
     }
   | { type: "UPDATE_HEADER_BLOCK"; id: string; patch: Partial<HeaderBlock> }
   | { type: "REORDER_HEADER_BLOCKS"; activeId: string; overId: string }
-  | { type: "ADD_SECTION"; title?: string; initialType?: QuestionItemType }
+  | { type: "ADD_SECTION"; title?: string; initialType?: QuestionItemType; empty?: boolean }
   | { type: "UPDATE_SECTION"; sectionId: string; patch: Partial<PaperSection> }
   | {
       type: "UPDATE_SECTION_STYLE_OVERRIDES";
@@ -168,9 +169,12 @@ export function paperBuilderReducer(
         present: {
           ...state.present,
           status: action.status || state.present.status,
-          metadata: action.paperId
-            ? { ...state.present.metadata, paperId: action.paperId }
-            : state.present.metadata,
+          metadata: {
+            ...state.present.metadata,
+            ...(action.metadataPatch || {}),
+            ...(action.paperId ? { paperId: action.paperId } : {}),
+          },
+          updatedAtIso: action.savedAtIso,
         },
         isDirty: false,
         lastSavedAtIso: action.savedAtIso,
@@ -236,7 +240,8 @@ export function paperBuilderReducer(
         state.present.sections.length,
         action.title,
         state.present.metadata.language,
-        action.initialType || "SHORT_WRITTEN"
+        action.initialType || "SHORT_WRITTEN",
+        Boolean(action.empty)
       );
       return withHistory(state, {
         ...state.present,
@@ -273,7 +278,6 @@ export function paperBuilderReducer(
     }
 
     case "DELETE_SECTION": {
-      if (state.present.sections.length <= 1) return state;
       const remaining = state.present.sections.filter((s) => s.id !== action.sectionId);
       return withHistory(state, {
         ...state.present,

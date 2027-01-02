@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAppSelector } from "@/redux/hooks";
 import {
@@ -51,6 +52,9 @@ import { type CanvasPaperMode, LivePaperCanvas } from "./preview/LivePaperCanvas
 import { PaperTemplatesDialog } from "./PaperTemplatesDialog";
 import { QuickExamStudioDialog } from "./QuickExamStudioDialog";
 import { SavedDraftsDialog } from "./SavedDraftsDialog";
+import { FinalizePaperDialog } from "./FinalizePaperDialog";
+import { FinalizedPapersLibrary } from "./FinalizedPapersLibrary";
+import type { BuilderPaperRecord, PaperMetadata } from "../types/paper.types";
 import { cn } from "@/lib/utils";
 
 type ViewMode = "split" | "builder" | "preview";
@@ -63,6 +67,7 @@ interface ClassOption {
 }
 
 export default function QuestionPaperBuilderWorkspace() {
+  const searchParams = useSearchParams();
   const { activeTenantId } = useAppSelector((state) => state.auth);
   const { branding } = useInstitutionBranding();
 
@@ -99,6 +104,9 @@ export default function QuestionPaperBuilderWorkspace() {
   }, [branding.address, branding.logoUrl, branding.name, classes]);
 
   const [selectedPaperId, setSelectedPaperId] = useState<string>("NEW");
+  const [workspaceSection, setWorkspaceSection] = useState<"builder" | "finalized">(
+    () => (searchParams.get("view") === "finalized" ? "finalized" : "builder")
+  );
   const [viewMode, setViewMode] = useState<ViewMode>("split");
   const [inspectorTab, setInspectorTab] = useState<
     "sections" | "header" | "page" | "import"
@@ -108,12 +116,17 @@ export default function QuestionPaperBuilderWorkspace() {
   const [paperMode, setPaperMode] = useState<CanvasPaperMode>("paper");
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [draftsDialogOpen, setDraftsDialogOpen] = useState(false);
+  const [saveDialogState, setSaveDialogState] = useState<{
+    open: boolean;
+    mode: "FINALIZED" | "DRAFT";
+  }>({ open: false, mode: "FINALIZED" });
   const [quickStudioOpen, setQuickStudioOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(
     null
   );
   const syncedInitialClassRef = useRef(false);
+  const handledUrlParamRef = useRef<string | null>(null);
 
   const {
     document: doc,
@@ -184,38 +197,103 @@ export default function QuestionPaperBuilderWorkspace() {
     selectedPaperId,
   ]);
 
-  const handleSelectPaper = (value: string) => {
-    if (value === "NEW") {
-      setSelectedPaperId("NEW");
-      const firstClass = classes[0];
-      const firstSub = firstClass?.subjects?.[0];
-      dispatch({
-        type: "LOAD_DOCUMENT",
-        document: createDefaultQuestionPaperDocument({
-          schoolName: branding.name,
-          schoolAddress: branding.address || "",
-          schoolLogoUrl: branding.logoUrl || null,
-          classId: firstClass?.id || "",
-          className: firstClass?.name || "Class 10",
-          subjectId: firstSub?.id || "",
-          subjectName: firstSub?.name || "General Science",
-          subjectCode: firstSub?.code || "",
-        }),
-        markClean: true,
+  const handleSelectPaper = useCallback(
+    (value: string) => {
+      if (value === "NEW") {
+        setSelectedPaperId("NEW");
+        setSelectedQuestionId(null);
+        setWorkspaceSection("builder");
+        const firstClass = classes[0];
+        const firstSub = firstClass?.subjects?.[0];
+        dispatch({
+          type: "LOAD_DOCUMENT",
+          document: createDefaultQuestionPaperDocument({
+            schoolName: branding.name,
+            schoolAddress: branding.address || "",
+            schoolLogoUrl: branding.logoUrl || null,
+            classId: firstClass?.id || "",
+            className: firstClass?.name || "Class 10",
+            subjectId: firstSub?.id || "",
+            subjectName: firstSub?.name || "General Science",
+            subjectCode: firstSub?.code || "",
+          }),
+          markClean: true,
+        });
+        return;
+      }
+
+      const found = savedPapers.find((p) => p.id === value);
+      if (found?.document) {
+        setSelectedPaperId(found.id);
+        setWorkspaceSection("builder");
+        dispatch({
+          type: "LOAD_DOCUMENT",
+          document: found.document,
+          markClean: true,
+        });
+      }
+    },
+    [branding.address, branding.logoUrl, branding.name, classes, dispatch, savedPapers]
+  );
+
+  const handlePrintMode = useCallback(
+    (targetMode: CanvasPaperMode) => {
+      if (typeof window === "undefined") return;
+      setExportMenuOpen(false);
+      setPaperMode(targetMode);
+      if (viewMode === "builder") {
+        setViewMode("split");
+      }
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          window.document.body.classList.add("qpb-printing");
+          const cleanup = () => {
+            window.document.body.classList.remove("qpb-printing");
+            window.removeEventListener("afterprint", cleanup);
+          };
+          window.addEventListener("afterprint", cleanup);
+          window.print();
+          setTimeout(cleanup, 60000);
+        }, 120);
       });
-      return;
+    },
+    [viewMode]
+  );
+
+  // Sync URL ?paperId=... / ?new=1 / ?print=1 when navigating from Finalized Papers page
+  useEffect(() => {
+    const urlPaperId = searchParams.get("paperId");
+    const urlNew = searchParams.get("new");
+    const urlPrint = searchParams.get("print") === "1";
+
+    if (urlNew === "1" && handledUrlParamRef.current !== "NEW") {
+      handledUrlParamRef.current = "NEW";
+      const timer = setTimeout(() => {
+        handleSelectPaper("NEW");
+      }, 0);
+      return () => clearTimeout(timer);
     }
 
-    const found = savedPapers.find((p) => p.id === value);
-    if (found?.document) {
-      setSelectedPaperId(found.id);
-      dispatch({
-        type: "LOAD_DOCUMENT",
-        document: found.document,
-        markClean: true,
-      });
+    if (urlPaperId && handledUrlParamRef.current !== `${urlPaperId}:${urlPrint}`) {
+      const found = savedPapers.find((p) => p.id === urlPaperId);
+      if (found?.document) {
+        handledUrlParamRef.current = `${urlPaperId}:${urlPrint}`;
+        const timer = setTimeout(() => {
+          setSelectedPaperId(found.id);
+          setWorkspaceSection("builder");
+          dispatch({
+            type: "LOAD_DOCUMENT",
+            document: found.document,
+            markClean: true,
+          });
+          if (urlPrint) {
+            setTimeout(() => handlePrintMode("paper"), 250);
+          }
+        }, 0);
+        return () => clearTimeout(timer);
+      }
     }
-  };
+  }, [dispatch, handlePrintMode, handleSelectPaper, savedPapers, searchParams]);
 
   const handleDeleteTarget = async () => {
     if (!deleteTarget) return;
@@ -236,31 +314,29 @@ export default function QuestionPaperBuilderWorkspace() {
     }
   };
 
-  const handlePrintMode = (targetMode: CanvasPaperMode) => {
-    if (typeof window === "undefined") return;
-    setExportMenuOpen(false);
-    setPaperMode(targetMode);
-    if (viewMode === "builder") {
-      setViewMode("split");
-    }
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        window.document.body.classList.add("qpb-printing");
-        const cleanup = () => {
-          window.document.body.classList.remove("qpb-printing");
-          window.removeEventListener("afterprint", cleanup);
-        };
-        window.addEventListener("afterprint", cleanup);
-        window.print();
-        setTimeout(cleanup, 60000);
-      }, 120);
-    });
-  };
-
   const draftCount = useMemo(
     () => savedPapers.filter((p) => p.status === "DRAFT").length,
     [savedPapers]
   );
+
+  const finalizedCount = useMemo(
+    () => savedPapers.filter((p) => p.status === "FINALIZED").length,
+    [savedPapers]
+  );
+
+  const handleConfirmSaveDialog = async (
+    targetStatus: "FINALIZED" | "DRAFT",
+    metadataPatch: Partial<PaperMetadata>,
+    openListAfter?: boolean
+  ) => {
+    const saved = await persistNow(targetStatus, false, metadataPatch);
+    if (saved) {
+      setSaveDialogState((prev) => ({ ...prev, open: false }));
+      if (targetStatus === "FINALIZED" && openListAfter) {
+        setWorkspaceSection("finalized");
+      }
+    }
+  };
 
   const paperOptions = useMemo(
     () => [
@@ -322,6 +398,39 @@ export default function QuestionPaperBuilderWorkspace() {
                 className="text-[10px] font-bold px-1.5 py-0 h-5 bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/35"
               >
                 {draftCount}
+              </Badge>
+            </Button>
+
+            <Button
+              type="button"
+              variant={workspaceSection === "finalized" ? "default" : "outline"}
+              size="sm"
+              onClick={() =>
+                setWorkspaceSection((prev) =>
+                  prev === "finalized" ? "builder" : "finalized"
+                )
+              }
+              className="h-9 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer"
+            >
+              <CheckCircle2
+                className={cn(
+                  "h-3.5 w-3.5",
+                  workspaceSection === "finalized"
+                    ? "text-primary-foreground"
+                    : "text-emerald-600 dark:text-emerald-400"
+                )}
+              />
+              Finalized List
+              <Badge
+                variant="outline"
+                className={cn(
+                  "text-[10px] font-bold px-1.5 py-0 h-5",
+                  workspaceSection === "finalized"
+                    ? "bg-white/15 text-primary-foreground border-white/30"
+                    : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/35"
+                )}
+              >
+                {finalizedCount}
               </Badge>
             </Button>
 
@@ -496,9 +605,8 @@ export default function QuestionPaperBuilderWorkspace() {
                 size="sm"
                 disabled={isSaving}
                 onClick={() => {
-                  if (!doc.metadata.classId || !doc.metadata.subjectId) {
-                    setInspectorTab("header");
-                    toast.error("Please select Class & Subject in Header & Meta first.");
+                  if (!doc.metadata.paperId || !doc.metadata.classId || !doc.metadata.subjectId) {
+                    setSaveDialogState({ open: true, mode: "DRAFT" });
                     return;
                   }
                   void persistNow("DRAFT");
@@ -522,20 +630,13 @@ export default function QuestionPaperBuilderWorkspace() {
                 variant={doc.status === "FINALIZED" ? "default" : "outline"}
                 size="sm"
                 disabled={isSaving}
-                onClick={() => {
-                  if (!doc.metadata.classId || !doc.metadata.subjectId) {
-                    setInspectorTab("header");
-                    toast.error("Please select Class & Subject in Header & Meta first.");
-                    return;
-                  }
-                  void persistNow("FINALIZED");
-                }}
+                onClick={() => setSaveDialogState({ open: true, mode: "FINALIZED" })}
                 className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1 cursor-pointer"
-                title="Mark paper as Finalized"
+                title="Save with Title to Finalized Question Papers list"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">
-                  {doc.status === "FINALIZED" ? "Finalized" : "Finalize"}
+                  {doc.status === "FINALIZED" ? "Finalized (Save)" : "Finalize & Save"}
                 </span>
               </Button>
             </div>
@@ -592,15 +693,43 @@ export default function QuestionPaperBuilderWorkspace() {
         </div>
       </Card>
 
-      {/* Main Split Workspace */}
-      <div
-        className={cn(
-          "grid gap-4 items-start",
-          viewMode === "split"
-            ? "grid-cols-1 xl:grid-cols-12"
-            : "grid-cols-1"
-        )}
-      >
+      {workspaceSection === "finalized" ? (
+        <FinalizedPapersLibrary
+          embedded
+          activePaperId={doc.metadata.paperId}
+          onBackToBuilder={() => setWorkspaceSection("builder")}
+          onCreateNew={() => handleSelectPaper("NEW")}
+          onEditPaper={(paper: BuilderPaperRecord) => {
+            setSelectedPaperId(paper.id);
+            setWorkspaceSection("builder");
+            dispatch({
+              type: "LOAD_DOCUMENT",
+              document: paper.document,
+              markClean: true,
+            });
+            setInspectorTab("sections");
+            if (viewMode === "preview") setViewMode("split");
+          }}
+          onPrintPaper={(paper: BuilderPaperRecord) => {
+            setSelectedPaperId(paper.id);
+            setWorkspaceSection("builder");
+            dispatch({
+              type: "LOAD_DOCUMENT",
+              document: paper.document,
+              markClean: true,
+            });
+            setTimeout(() => handlePrintMode("paper"), 180);
+          }}
+        />
+      ) : (
+        <div
+          className={cn(
+            "grid gap-4 items-start",
+            viewMode === "split"
+              ? "grid-cols-1 xl:grid-cols-12"
+              : "grid-cols-1"
+          )}
+        >
         {/* LEFT: Builder / Inspector Panel */}
         {viewMode !== "preview" && (
           <Card
@@ -767,7 +896,19 @@ export default function QuestionPaperBuilderWorkspace() {
             />
           </Card>
         )}
-      </div>
+        </div>
+      )}
+
+      <FinalizePaperDialog
+        open={saveDialogState.open}
+        onOpenChange={(open) => setSaveDialogState((prev) => ({ ...prev, open }))}
+        mode={saveDialogState.mode}
+        document={doc}
+        computedTotalMarks={marksSummary.computedTotalMarks}
+        classes={classes}
+        isSaving={isSaving}
+        onConfirmSave={handleConfirmSaveDialog}
+      />
 
       <PaperTemplatesDialog
         open={templatesOpen}

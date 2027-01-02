@@ -289,6 +289,12 @@ function getNavigationItemsForRole(role: string): NavDef[] {
       icon: FileSpreadsheet,
     },
     {
+      tab: "question-papers",
+      label: "Finalized Question Papers",
+      keywords: ["saved papers", "question list", "finalized", "archive", "exam"],
+      icon: FileSpreadsheet,
+    },
+    {
       tab: "exams",
       label: isStudentOrParent ? "Exam Marksheet" : "Exams & Marksheet",
       keywords: ["marks", "grades", "assessment"],
